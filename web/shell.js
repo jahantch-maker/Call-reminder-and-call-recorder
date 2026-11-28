@@ -46,8 +46,9 @@
 
   function tabsFor(sec) {
     const lvl = RB.level(sec);
-    if (sec === "app") return [["people", "Overview"], ["person", "Person"]];
-    if (sec === "meetings") return lvl === "edit" ? [["home", "Start meeting"], ["actions", "Actions"], ["minutes", "Minutes"]] : [["actions", "Actions"], ["minutes", "Minutes"]];
+    if (sec === "app") return [["people", "Overview"], ["person", "Person"], ["reasons", "Late reasons"]];
+    // 29 Nov (M2, M20) Start meeting · Past meetings · Meeting tasks; "View" has no Start meeting.
+    if (sec === "meetings") return lvl === "edit" || RB.isOwner() ? [["home", "Start meeting"], ["minutes", "Past meetings"], ["actions", "Meeting tasks"]] : [["minutes", "Past meetings"], ["actions", "Meeting tasks"]];
     return RB.sections[sec] ? RB.sections[sec].tabs() : [];
   }
   const curTab = (sec) => (sec === "app" || sec === "meetings" ? S.view : S.tab[sec]);
@@ -75,7 +76,8 @@
     const ownerSeat = RB.seatOfUid(RB.uidOf());
     const hi = "Hi, " + esc(RB.first(meRow.name || (D.team.ownerUid === RB.uidOf() ? "Jahanzaib" : "there")));
     const working = D.seats.filter((s) => s.status === "filled").length;
-    const rail = allowed.map((k) => `<button class="ri-w" data-sec="${k}" title="${NAMES[k]}"><span class="ri ${k === sec ? "on" : ""}">${ICONS[k]}${badge(k) ? `<b class="bd amb" title="No timetable">${badge(k)}</b>` : ""}</span><span class="tip">${NAMES[k]}</span></button>`).join("");
+    const live = RB.meet.running();   // M3 a running meeting: green dot on the Meetings icon; on its page only the main menu stays
+    const rail = allowed.map((k) => `<button class="ri-w" data-sec="${k}" title="${NAMES[k]}"><span class="ri ${k === sec ? "on" : ""}">${ICONS[k]}${badge(k) ? `<b class="bd amb" title="No timetable">${badge(k)}</b>` : ""}${k === "meetings" && live ? '<i class="mlive" aria-label="Meeting running"></i>' : ""}</span><span class="tip">${NAMES[k]}</span></button>`).join("");
     const running = RB.meet.running() && sec !== "meetings" ? `<div class="banner">Meeting running · <a href="#" class="link" data-sec="meetings">back to the meeting</a></div>` : "";
     // Fade in only when the page itself changes (section or tab); a click on the same page redraws without any flash.
     const sig = sec + "/" + tab, anim = sig !== RB._sig; RB._sig = sig;
@@ -85,7 +87,7 @@
     // The top keeps its folded (slim) state through the redraw; else the scroll spot lands on the taller unfolded page.
     const oldPc = !anim && root.querySelector(".pc"), pcCls = oldPc ? oldPc.className : "";
     const keepC = !anim && oldC ? oldC.scrollTop : 0, keepS = !anim && oldS ? oldS.scrollTop : 0, keepM = !anim && oldM ? oldM.scrollTop : 0;
-    root.innerHTML = `<div class="app${anim ? "" : " still"}"><nav class="rail"><div class="rl"><img src="logo.svg" alt="Rafiq Builders"></div>${rail}<div class="grow"></div><button class="ri-w out" id="signout" title="Sign out"><span class="ri">⇥</span><span class="tip">Sign out</span></button></nav>
+    root.innerHTML = `<div class="app${anim ? "" : " still"}${live && sec === "meetings" ? " mrun" : ""}"><nav class="rail"><div class="rl"><img src="logo.svg" alt="Rafiq Builders"></div>${rail}<div class="grow"></div><button class="ri-w out" id="signout" title="Sign out"><span class="ri">⇥</span><span class="tip">Sign out</span></button></nav>
       <div class="pmain"><div class="pc">
         <div class="top"><div><h1>${page.title || hi}</h1><div class="s">${page.sub || (dt.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" }) + " · " + working + " people in the team")}</div></div><div class="sp"></div>
           <label class="srch"><span>⌕</span><input id="gq" placeholder="Search" value="${esc(S.q)}" autocomplete="off"></label><button class="bell" id="bell" title="Notices">🔔${noticeCount() ? `<b class="bd">${noticeCount()}</b>` : ""}</button></div>
@@ -108,7 +110,7 @@
     const content = document.getElementById("content");
     slimTop(root.querySelector(".pc"), content);
     if (wait) return;
-    if (sec === "app" || sec === "meetings") RB.meet.bind(content);
+    if (sec === "meetings") RB.meet.bind(content);
     if (RB.sections[sec].bind) RB.sections[sec].bind(content, document.getElementById("side"));
     if (RB.ownLockBind) RB.ownLockBind();   // 28 Nov (T2) the lock card sits on top of the phone menu
     if (page.afterBind) page.afterBind();
@@ -117,8 +119,8 @@
   /** The left menu (computer) and, on phones and narrow windows, one "Section ▾" picker in its place. */
   function gnav(grp, tab) {
     const all = grp.flatMap((g) => g[1]), cur = all.find((x) => x[0] === tab) || all[0] || ["", "", ""];
-    return `<nav class="gnav" aria-label="Sections">${grp.map(([g, it]) => (g ? `<h6>${esc(g)}</h6>` : "") + it.map(([k, l, ic]) => `<button data-tab="${k}" class="${k === tab ? "on" : ""}" ${k === tab ? 'aria-current="page"' : ""}>${ic || ""}<span>${esc(l)}</span></button>`).join("")).join("")}</nav>
-      <label class="gpick">${cur[2] || ""}<b>${esc(cur[1])}</b><span>Section ▾</span><select id="gpick" aria-label="Section">${grp.map(([g, it]) => `${g ? `<optgroup label="${esc(g)}">` : ""}${it.map(([k, l]) => `<option value="${k}" ${k === tab ? "selected" : ""}>${esc(l)}</option>`).join("")}${g ? "</optgroup>" : ""}`).join("")}</select></label>`;
+    return `<nav class="gnav" aria-label="Sections">${grp.map(([g, it]) => (g ? `<h6>${esc(g)}</h6>` : "") + it.map(([k, l, ic, , sub, cnt]) => `<button data-tab="${k}" class="${k === tab ? "on" : ""}${sub ? " two" : ""}" ${k === tab ? 'aria-current="page"' : ""}>${ic || ""}<span>${esc(l)}${cnt ? `<b class="gcnt">${cnt}</b>` : ""}${sub ? `<small>${esc(sub)}</small>` : ""}</span></button>`).join("")).join("")}</nav>
+      <label class="gpick">${cur[2] || ""}<b>${esc(cur[1])}</b><span>Section ▾</span><select id="gpick" aria-label="Section">${grp.map(([g, it]) => `${g ? `<optgroup label="${esc(g)}">` : ""}${it.map(([k, l, , , , cnt]) => `<option value="${k}" ${k === tab ? "selected" : ""}>${esc(l)}${cnt ? " · " + cnt : ""}</option>`).join("")}${g ? "</optgroup>" : ""}`).join("")}</select></label>`;
   }
   /** The open section's big name and one line on what it does (scrolls away with the page). */
   function ghead(grp, tab) {

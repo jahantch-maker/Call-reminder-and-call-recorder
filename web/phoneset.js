@@ -30,6 +30,8 @@
   RB.PHONE = [
     { id: "newplot", title: "New plot file", grp: "PLOT FILES", ic: "add", tone: "#B08A5A", desc: "Open a file for a new plot owner.", cards: [
       ["New plot file", [{ id: "openPlot", g: "app", t: "New plot file button on his phone", c: "sw", k: "web", d: "On: his phone shows the “New plot file” button in Settings, so he can open a file for a new plot owner. Off: it is hidden (until set, the owner and whoever does the first step have it). Seeing the Plot files page on this website is a different switch: Settings › Permissions › In the portal › “Plot files page on the website”." }]] ] },
+    { id: "meetpoint", title: "New point for next meeting", grp: "MEETINGS", ic: "handshake", tone: "#6B4FC8", desc: "Note something to discuss in the next meeting.", cards: [
+      ["New point for next meeting", [{ id: "meetPoint", g: "app", t: "New point for next meeting button on his phone", c: "sw", k: "web", d: "On: his phone shows “New point for next meeting” in Settings (under New plot file). He types a point and it waits in the next meeting's Today's points with his name. Off: it is hidden. Until set, everyone has it." }]] ] },
     { id: "appearance", title: "Appearance", grp: "GENERAL", ic: "palette", tone: "#8E7CFF", desc: "Theme, accent colour and size of his phone app.", cards: [
       ["Theme", [{ id: "theme", t: "Theme", c: "seg", o: [[0, "System"], [1, "Light"], [2, "Dark"]] }]],
       ["Accent colour", [{ id: "accent", t: "Accent colour", c: "seg", o: ["Indigo", "Ocean", "Teal", "Violet", "Rose", "Amber"].map((n, i) => [i, n]) }]],
@@ -50,7 +52,7 @@
         { id: "locked", t: "Deadline locked", c: "sw", d: "On: once the person picks a deadline on a task he gave, they can only ask him to extend it. Off: they can change it themselves." },
         { id: "freeExt", t: "Extend without asking", c: "sel", o: [[0, "Never"], [1, "1×"], [2, "2×"], [3, "3×"]], d: "How many times the person may move their own deadline without asking him. Never = always asks." },
         // 28 Nov (T7) Late reasons moved here from Settings › Late reasons: one list for the whole office, edited below the cards.
-        { id: "lateReasons", t: "Late reasons", k: "office", d: "Picked by the person DOING a task, when he moves a deadline, asks for more time or finishes late. One list for the whole office (no Locked / His choice). “Their own” reasons count in his score; “Outside” ones (material, payment, client) don't. They feed the Meetings “Top late reasons” chart. Not the same as Not done reasons." },
+        { id: "lateReasons", t: "Late reasons", k: "office", d: "Picked by the person DOING a task, when he moves a deadline, asks for more time or finishes late. One list for the whole office (no Locked / His choice). “Their own” reasons count in his score; “Outside” ones (material, payment, client) don't. They feed Team Performance › Late reasons (also in the meeting). Not the same as Not done reasons." },
         { id: "notDone", t: "Not done reasons", c: "lines", d: "Picked by the person who GAVE a task, when he sends it back with ↩ Not done yet (for example “Photo missing”). Can differ per designation or person. One per line. Not the same as Late reasons." }]],
       ["Tasks you get", [
         { id: "urgHours", t: "Urgent, no deadline · remind me", c: "sel", o: [1, 2, 3, 4, 6, 8].map((h) => [h, h + " h"]), k: "web", d: "An urgent task he gets with no deadline: the first reminder comes after this many working hours. The task giver is told each time too. Stops as soon as a deadline is set." },

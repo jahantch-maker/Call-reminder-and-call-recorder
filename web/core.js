@@ -3,7 +3,7 @@
  */
 (function () {
   "use strict";
-  const RB = (window.RB = { D: { plot: [], plotTasks: [], plotSop: null, plotSopX: null, plotSopV: [], holidays: null, me: null, team: null, members: [], seats: [], docs: [], reading: {}, changelog: [], tasks: [], own: {}, reasons: null, cfg: null, meetings: [], desig: null, dossier: {}, days: {} }, S: {}, DEMO: /[?&]demo\b/.test(location.search) });
+  const RB = (window.RB = { D: { plot: [], plotTasks: [], plotSop: null, plotSopX: null, plotSopV: [], holidays: null, me: null, team: null, members: [], seats: [], docs: [], reading: {}, changelog: [], tasks: [], own: {}, reasons: null, cfg: null, meetings: [], points: [], desig: null, dossier: {}, days: {} }, S: {}, DEMO: /[?&]demo\b/.test(location.search) });
   const D = RB.D;
   const DAY = 86400000;
   RB.DAY = DAY;
@@ -68,6 +68,7 @@
     ["popupHours", "Can change after-call popup hours", "His “Only in duty hours” switch", true],
     ["quietHours", "Can change quiet hours", "His “Quiet hours” switch", true],
     ["openPlot", "New plot file button on his phone", "Shows “New plot file” in his phone", false],
+    ["meetPoint", "New point for next meeting on his phone", "Shows “New point for next meeting” in his phone", true],
     ["seeHealth", "See phone health", "Team › People: each phone's permissions", false],
     ["seeRules", "See Rules", "Settings › Rules: how every rule works", false],
   ];
@@ -192,7 +193,7 @@
   };
 
   // ------------------------------------------------------------------ store (Firebase or demo)
-  const COLL = { members: "members", seats: "seats", docs: "docs", changelog: "changelog", tasks: "tasks", meetings: "meetings", plotfiles: "plot", plotsopv: "plotSopV" };
+  const COLL = { members: "members", seats: "seats", docs: "docs", changelog: "changelog", tasks: "tasks", meetings: "meetings", points: "points", plotfiles: "plot", plotsopv: "plotSopV" };
   // WEB10 A save shows at once (Firestore applies it on this page straight away) and the window closes without waiting for the
   // server. If the server refuses it, the change goes back and this message says so.
   // Background writes (seat sync, history lines) stay quiet: the message only follows something the person just did.
@@ -257,6 +258,16 @@
       const data = Object.assign({}, m); delete data.id;
       const ref = m.id ? teamRef.collection("meetings").doc(m.id) : teamRef.collection("meetings").doc();
       fire(ref.set(data)); m.id = ref.id; return ref.id;
+    },
+    /** ✎ in the meeting's Read-back: a task given minutes ago gets the right person or date (a fix, not a move). */
+    async fixAction(id, toUid, due) {
+      const t = D.tasks.find((x) => x.id === id), to = RB.member(toUid), me = RB.member(uid) || { name: "Owner", managers: [] };
+      if (!t || !to) return;
+      const viewers = Array.from(new Set([t.fromUid, toUid].concat(to.managers || [], me.managers || [])));
+      const ev = { at: Date.now(), text: "Fixed in the meeting · " + RB.first(to.name) + " · 📅 Deadline " + RB.fmtWhen(due) };
+      const data = { toUid, toName: to.name, toPhone: to.phone || "", viewers, due, firstDue: due, deadline: due, updatedAt: Date.now(), events: (t.events || []).concat(ev) };
+      Object.assign(t, data);
+      if (!RB.DEMO) fire(teamRef.collection("tasks").doc(id).set(data, { merge: true }));
     },
     async saveConfig(doc, data) { return RB.Store.put("config", doc, data); },
     async msgs(taskId) {
@@ -481,6 +492,8 @@
     // Plot files: the step tasks of every file (the rules let Plot files access read tasks marked plot: true).
     if (RB.level("plot") !== "none") on(teamRef.collection("tasks").where("plot", "==", true), "plotTasks", (s) => { D.plotTasks = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); RB.soft(); }, onErr);
     if (RB.isOwner()) snap("plotsopv", (s) => (D.plotSopV = s.docs.map((d) => Object.assign({ id: d.id }, d.data()))));
+    // 29 Nov Points for the next meeting (staff note them on the phone; the meeting handles them). Meeting runners read all.
+    if (RB.level("meetings") === "edit" || RB.isOwner()) on(teamRef.collection("points"), "points", (s) => { D.points = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); RB.soft(); }, onErr);
     if (RB.level("meetings") !== "none") on(teamRef.collection("meetings").orderBy("startedAt", "desc").limit(100), "meetings", (s) => { D.meetings = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); RB.soft(); }, onErr);
   }
 })();

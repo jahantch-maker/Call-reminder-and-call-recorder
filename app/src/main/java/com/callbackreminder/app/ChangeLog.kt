@@ -29,6 +29,13 @@ object ChangeLog {
 
     val entries = listOf(
         Entry(
+            "0.64.0", "29 Nov",
+            new = listOf(
+                "Settings › New point for next meeting: note something to discuss and it waits in the next meeting with your name. Your points show below until the meeting handles them",
+            ),
+            fixed = emptyList(),
+        ),
+        Entry(
             "0.63.2", "28 Nov",
             new = listOf(
                 "Settings set by the office now show as grey rows with 🔒 after their name; tap one to see who set it",
