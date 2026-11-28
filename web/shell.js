@@ -264,3 +264,16 @@
     const first = m.querySelector("[data-k]"); if (first) first.focus();
   };
 })();
+
+// Urdu typed by the team (task titles, notes, names) shows in Noto Nastaliq Urdu with room for its tall letters.
+(function () {
+  const UR = /[؀-ۿ]/;
+  const mark = (n) => {
+    if (n.nodeType === 3) { if (UR.test(n.data) && n.parentElement && !n.parentElement.closest(".ur,.urt")) n.parentElement.classList.add("urt"); return; }
+    if (n.nodeType !== 1 || !UR.test(n.textContent)) return;
+    const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT); let t; while ((t = w.nextNode())) mark(t);
+  };
+  new MutationObserver((ms) => ms.forEach((m) => { if (m.type === "characterData") mark(m.target); else m.addedNodes.forEach(mark); }))
+    .observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+  if (document.body) mark(document.body);
+})();
