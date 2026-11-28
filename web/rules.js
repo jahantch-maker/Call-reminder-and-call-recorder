@@ -130,10 +130,11 @@
       ["Rows look", "Rows in lists and tables are light blue strips with a dark blue line on the left, the selected or hovered one darker, so they never blend into the white card.", "Plot files, Documents, Reading progress, Change log.", "0.63.1"],
       ["Switches and ticks save at once", "In Settings, a switch or a tick box saves the moment you click it, and “✓ Saved” shows at the bottom.", "Turning off “Needs help box” in Team Performance hides it for everyone straight away.", ""],
       ["Numbers wait for Save", "A typed number or a picked choice is not live yet: the changed row turns darker blue and a bar at the bottom shows “1 change not saved yet” with Undo and Save. Typed numbers stay even if you open another section and come back.", "Change “Red row when the score is under” from 60 to 55: nothing changes for the team until you press Save.", ""],
+      ["Urdu text", "Urdu typed by the team (task titles, notes, names) shows in the Noto Nastaliq Urdu font, and its row grows a little so the tall letters are not cut.", "“سکول کے سٹور کا کام” shows in Nastaliq, the rest of the row in the normal font.", "0.64.0"],
     ]],
   ];
 
-  const LATEST = "0.63.0";   // bump with each build: rules changed in it get the green tag
+  const LATEST = "0.64.0";   // bump with each build: rules changed in it get the green tag
   RB.rulesHtml = () => {
     const n = RB.RULES.reduce((t, [, rs]) => t + rs.length, 0);
     // The search sits in the card's frozen top, so it stays in view while the rules scroll (Settings redesign J4).
