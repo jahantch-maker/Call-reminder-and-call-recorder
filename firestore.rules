@@ -231,6 +231,15 @@ service cloud.firestore {
         allow write: if signedIn() && portalEdit(t, 'meetings');
       }
 
+      // 29 Nov Points for the next meeting. Anyone active notes his own from the phone (by = himself, open); he reads his
+      // own; Meetings "Edit" reads all and handles them (task, notes, next meeting).
+      match /points/{p} {
+        allow read: if signedIn() && isActive(t) && (portalEdit(t, 'meetings') || resource.data.by == me());
+        allow create: if signedIn() && isActive(t) && (portalEdit(t, 'meetings')
+          || (request.resource.data.by == me() && request.resource.data.src == 'phone' && request.resource.data.status == 'open'));
+        allow update, delete: if signedIn() && portalEdit(t, 'meetings');
+      }
+
       // Each person's day (tasks, follow-ups, dossier ticks; 🔒 private ones only counted), for the people above.
       match /days/{uid} {
         allow write: if signedIn() && uid == me() && isActive(t);

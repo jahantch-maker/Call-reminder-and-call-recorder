@@ -12,7 +12,7 @@
   Object.assign(S, {
     tpPeriod: S.tpPeriod || null, tpSort: S.tpSort || ["score", -1], tpSel: S.tpSel || null, tpRepTab: S.tpRepTab || "over", tpAllOld: false,
     tpPerson: S.tpPerson || null, tpTab: S.tpTab || "all", tpChip: S.tpChip || "all", tpDoneSub: S.tpDoneSub || "", tpDonePer: S.tpDonePer || "week",
-    tpOpen: null, tpDosOpen: false, tpDosPer: S.tpDosPer || "week", tpDosDay: null,
+    tpReason: S.tpReason || null, tpOpen: null, tpDosOpen: false, tpDosPer: S.tpDosPer || "week", tpDosDay: null,
     tpCalView: S.tpCalView || "day", tpCalFit: S.tpCalFit !== false, tpCalDay: 0, tpCalWeek: 0,
   });
   const msgs = {};   // task id -> its Timeline talk (loaded when the Timeline opens)
@@ -329,7 +329,7 @@
   function dossierTab(uid, now) {
     const c = T.cfg(), [a, b] = T.range(S.tpDosPer, now), days = T.dosDays(uid, a, b, now), d = T.dosPct(days);
     const team = T.avg(T.people().map((m) => T.dosPct(T.dosDays(m.uid, a, b, now)).pct));
-    const edit = RB.isOwner() ? `<button class="btnt" data-tpeditdos="${esc(uid)}">Edit dossier ›</button>` : "";
+    const edit = RB.isOwner() && S.sec !== "meetings" ? `<button class="btnt" data-tpeditdos="${esc(uid)}">Edit dossier ›</button>` : "";
     if (!T.hasDossier(uid)) return `<div class="tp-empty">No dossier days from this person's phone yet. They come with app version 0.59 or later.${edit ? "<br><br>" + edit : ""}</div>`;
     const pick = days.find((x) => x.t === S.tpDosDay) || days.filter((x) => x.items.length && !x.future).slice(-1)[0] || days[0];
     S.tpDosDay = pick ? pick.t : null;
@@ -439,11 +439,47 @@
       <div class="tp-hint" style="margin-top:4px">📞3 = 3 follow-ups in that hour · hover shows who · click a day name for the Day view · faded ✓ = done</div>`;
   }
 
+  // ------------------------------------------------------------------ one task row with who and its status (29 Nov, M4/M5)
+  const nDays = (n) => n + " day" + (n === 1 ? "" : "s");
+  /** The same row in Meetings and Late reasons: green tick when done, amber "Done late", light red row + "Late · N days"
+   *  when open past its date, else its due date. Timeline opens in place. o: {label, chip, btn} to change a part. */
+  function stRow(x, who, now, o) {
+    o = o || {};
+    const open = S.tpOpen === x.id, dl = (a, b) => Math.max(1, Math.round((T.sod(a) - T.sod(b)) / DAY));
+    const late = x.done && x.promise && x.doneAt - x.promise > T.GRACE, over = !x.done && x.promise && x.promise < now;
+    const chip = o.chip != null ? o.chip : x.done ? (late ? `<span class="tp-st amb">Done late · ${nDays(dl(x.doneAt, x.promise))}</span>` : '<span class="tp-st grn">✓ On time</span>')
+      : over ? `<span class="tp-st red">Late · ${nDays(dl(now, x.promise))}</span>` : `<span class="tp-st due">${x.due ? "Due " + dday(x.due) : "No date"}</span>`;
+    const btn = o.btn != null ? o.btn : `<button class="tp-tlb ${open ? "on" : ""}" data-tptl="${esc(x.id)}">Timeline ${open ? "▴" : "›"}</button>`;
+    return `<div class="tp-task st4 ${over ? "late" : "norm"}"><span class="tp-tt">${x.done ? '<span class="tp-tick">✓</span>' : ""}${esc(x.title)}${o.label || ""}</span><span class="tp-who">${esc(who)}</span>${chip}${btn}</div>${open && o.btn == null ? timeline(x, now) : ""}`;
+  }
+  /** A team task (tasks/{id}) in the Team Performance shape, for its row and Timeline. */
+  const itemOf = (t) => T.items(t.toUid).find((x) => x.taskId === t.id) || { kind: "given", id: "t" + t.id, taskId: t.id, raw: t, title: t.title || "", promise: t.due || 0, due: t.due || 0,
+    done: t.status === "done" || t.status === "checked", doneAt: t.doneAt || 0, moves: 0, created: t.createdAt || 0, from: t.fromName || "", reasons: t.lateReasons || [], events: t.events || [] };
+
+  // ------------------------------------------------------------------ Late reasons tab (29 Nov, M25/M26)
+  /** Why tasks were late in the period: tinted bars like the Overview (red = their own, grey = outside), the tasks of the picked reason on the right. */
+  function reasonsTab() {
+    const now = Date.now(), p = period(), [a, b] = T.range(p, now), outN = new Set(((RB.calc && RB.calc.reasonsCfg().outside) || []).map((x) => x.name)), by = {};
+    T.people().filter(matchQ).forEach((m) => T.items(m.uid).forEach((x) => (x.reasons || []).forEach((r) => {
+      if (!(r.at >= a && r.at < b)) return;
+      const k = r.r || "Other", e = (by[k] = by[k] || { out: !!r.o || outN.has(k), its: [] });
+      if (!e.its.some((y) => y.x === x)) e.its.push({ x, m });
+    })));
+    const list = Object.entries(by).sort((q, r) => r[1].its.length - q[1].its.length), total = list.reduce((n, [, v]) => n + v.its.length, 0), top = list.length ? list[0][1].its.length : 1;
+    if (!list.some(([k]) => k === S.tpReason)) S.tpReason = list.length ? list[0][0] : null;
+    const bars = list.map(([k, v]) => `<button class="tp-rr ${v.out ? "out" : ""} ${k === S.tpReason ? "on" : ""}" data-tpreason="${esc(k)}"><span>${esc(k)}${v.out ? ' <span class="tp-hint">outside</span>' : ""}</span><span class="tp-rb"><i style="width:${Math.max(4, Math.round((v.its.length / top) * 100))}%"></i></span><span class="tp-rn">${v.its.length} task${v.its.length === 1 ? "" : "s"} · ${Math.round((v.its.length / total) * 100)}%</span></button>`).join("");
+    const sel = list.find(([k]) => k === S.tpReason);
+    const right = sel ? `<div class="tp-ct">${esc(sel[0])} · ${sel[1].its.length} task${sel[1].its.length === 1 ? "" : "s"}</div><div class="tp-hint" style="margin:-4px 0 4px">Tap a reason to see its late tasks</div>${sel[1].its.slice().sort((q, r) => (r.x.doneAt || now) - (q.x.doneAt || now)).map(({ x, m }) => stRow(x, first(m.name), now)).join("")}` : '<div class="tp-hint">Nothing to show.</div>';
+    return { html: `<div class="tp-two2"><div class="card"><div class="tp-ct">Why tasks were late · ${esc(pName(p).toLowerCase())}</div><div class="tp-hint" style="margin:-4px 0 6px">Pick the top 1 or 2 reasons and agree one fix each. Grey = outside reasons, still worth fixing.</div>
+      ${bars || '<div class="tp-empty">No late reasons in this period. They come when people move a date, ask for more time or finish late.</div>'}</div><div class="card">${right}</div></div>`, tabsExtra: periodChips(p, "tpper") };
+  }
+
   // ------------------------------------------------------------------ section
   RB.sections.app = {
     render(tab) {
       const sub = "View only · from everyone's phone";
       if (tab === "person") return Object.assign(personTab(), { title: "Team Performance", sub });
+      if (tab === "reasons") return Object.assign(reasonsTab(), { title: "Team Performance", sub });
       return Object.assign(overview(), { title: "Team Performance", sub });
     },
     bind(root) {
@@ -464,7 +500,7 @@
       root.querySelectorAll("[data-tpimg]").forEach((b) => (b.onclick = (ev) => { ev.stopPropagation(); const m = findMsg(b.dataset.tpimg); if (m && RB.photoView) RB.photoView("data:image/jpeg;base64," + b64(m.data)); }));
       const tx = document.querySelector(".tabx");   // the period chips live in the shell tab row, outside root
       root.onclick = (ev) => {
-        const e = ev.target.closest("[data-tpper],[data-tpsort],[data-tpsel],[data-tpclose],[data-tpopen],[data-tpreptab],[data-tpallold],[data-tpperson],[data-tptab],[data-tpchip],[data-tpdsub],[data-tptl],[data-tpdos],[data-tpdday],[data-tpcv],[data-tpcn],[data-tpfit],[data-tpwday],[data-tpeditdos],[data-tpwa]");
+        const e = ev.target.closest("[data-tpper],[data-tpsort],[data-tpsel],[data-tpclose],[data-tpopen],[data-tpreptab],[data-tpallold],[data-tpperson],[data-tptab],[data-tpchip],[data-tpdsub],[data-tptl],[data-tpdos],[data-tpdday],[data-tpcv],[data-tpcn],[data-tpfit],[data-tpwday],[data-tpeditdos],[data-tpwa],[data-tpreason]");
         if (!e || !(root.contains(e) || (tx && tx.contains(e)))) return;
         const ds = e.dataset;
         if (ds.tpper) S.tpPeriod = ds.tpper;
@@ -473,7 +509,8 @@
         else if (ds.tpclose) { S.tpSel = null; S._tpAnim = "close"; }
         else if (ds.tpeditdos) { S.dosSel = ds.tpeditdos; S.dosEdit = null; RB.go("team", "dossier"); return; }
         else if (ds.tpwa) { waPicker(ds.tpwa); return; }
-        else if (ds.tpopen) { S.tpPerson = ds.tpopen; S.tpTab = "all"; S.tpChip = "all"; S.tpSel = null; RB.go("app", "person"); return; }
+        else if (ds.tpopen) { S.tpPerson = ds.tpopen; S.tpTab = "all"; S.tpChip = "all"; S.tpSel = null; if (S.sec === "meetings") S.mtpTab = "person"; else { RB.go("app", "person"); return; } }   // in a meeting the click stays there (M23)
+        else if (ds.tpreason) { S.tpReason = ds.tpreason; S.tpOpen = null; }
         else if (ds.tpreptab) { S.tpRepTab = ds.tpreptab; S.tpAllOld = false; }
         else if (ds.tpallold) S.tpAllOld = !S.tpAllOld;
         else if (ds.tpperson) { S._tpFresh = "body"; S.tpPerson = ds.tpperson; S.tpOpen = null; S.tpDosDay = null; }
@@ -495,8 +532,9 @@
   };
   // Esc closes the person report (when no window is open on top).
   document.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape" || S.sec !== "app" || S.view !== "people" || !S.tpSel) return;
+    if (e.key !== "Escape" || !S.tpSel || !((S.sec === "app" && S.view === "people") || (S.sec === "meetings" && S.mtpTab === "people"))) return;
     const m = document.getElementById("modal"); if (m && m.innerHTML.trim()) return;
     S.tpSel = null; S._tpAnim = "close"; RB.render();
   });
+  RB.tpv = { row: stRow, itemOf, timeline, dday };
 })();

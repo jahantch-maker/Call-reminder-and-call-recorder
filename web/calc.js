@@ -6,10 +6,11 @@
   const OWN_DEFAULT = ["Forgot", "Too much work", "Waiting on staff", "Date was too tight", "Priority changed"];
   const OUT_DEFAULT = ["Material late", "Payment held", "Client / vendor delay", "Weather"];
   const RED_DEFAULT = { overdue: 2, late: 3, moved: 5, noDate: 3, avgLate: 3 };
-  const STEP_NAMES = { attendance: "Attendance", lastActions: "Last actions", trend: "Team trend", reasons: "Top late reasons", people: "People → Person", readback: "Read-back", minutes: "Minutes" };
+  // 29 Nov (M26-M28) six steps; "close" (Minutes and close) is always on and always last.
+  const STEP_NAMES = { attendance: "Attendance", lastTasks: "Last tasks", tp: "Team Performance", points: "Today's points", readback: "Read-back", close: "Minutes and close" };
   const STEPS_DEFAULT = {
-    daily: [["attendance", 1, true], ["lastActions", 1, true], ["people", 6, true], ["trend", 3, false], ["reasons", 5, false], ["readback", 1, true], ["minutes", 1, true]],
-    weekly: [["attendance", 2, true], ["lastActions", 5, true], ["trend", 3, true], ["reasons", 12, true], ["people", 10, true], ["readback", 3, true], ["minutes", 5, true]],
+    daily: [["attendance", 1, true], ["lastTasks", 2, true], ["tp", 3, false], ["points", 3, true], ["readback", 1, true], ["close", 2, true]],
+    weekly: [["attendance", 2, true], ["lastTasks", 5, true], ["tp", 15, true], ["points", 10, true], ["readback", 3, true], ["close", 5, true]],
   };
 
   // ------------------------------------------------------------------ state
@@ -21,7 +22,15 @@
   };
   const outsideSet = () => new Set(reasonsCfg().outside.map((x) => x.name));
   const red = () => Object.assign({}, RED_DEFAULT, (D.cfg && D.cfg.red) || {});
-  const stepsFor = (type) => ((D.cfg && D.cfg.steps && D.cfg.steps[type]) || STEPS_DEFAULT[type]).map((x) => x.slice());
+  /** Saved steps in their saved order; old step names (before 29 Nov) are renamed or dropped and any new step is added. */
+  const OLD = { lastActions: "lastTasks", minutes: "close" };
+  const stepsFor = (type) => {
+    const saved = ((D.cfg && D.cfg.steps && D.cfg.steps[type]) || []).map((x) => [OLD[x[0]] || x[0], x[1], x[2]]).filter((x) => STEP_NAMES[x[0]] && x[0] !== "close");
+    const out = saved.filter((x, i) => saved.findIndex((y) => y[0] === x[0]) === i);
+    STEPS_DEFAULT[type].forEach((d, i) => { if (d[0] !== "close" && !out.some((x) => x[0] === d[0])) out.splice(Math.min(i, out.length), 0, d.slice()); });
+    const close = ((D.cfg && D.cfg.steps && D.cfg.steps[type]) || []).find((x) => x[0] === "close" || x[0] === "minutes");
+    return out.concat([["close", close ? close[1] : STEPS_DEFAULT[type][5][1], true]]);
+  };
 
   // ------------------------------------------------------------------ data model
   function people() {

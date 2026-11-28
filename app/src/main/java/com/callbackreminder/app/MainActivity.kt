@@ -455,6 +455,7 @@ private object Screen {
     const val WHATS_NEW = 40
     const val NEW_PLOT_FILE = 41
     const val TASK_RULES = 42
+    const val MEETING_POINT = 43
 }
 
 /** The tab (and the list inside it) that shows a task from Home, People, a person page or Your day. */
@@ -659,6 +660,7 @@ private fun AppRoot(
                     onOpenTeam = { open(Screen.TEAM_SETTINGS) },
                     onOpenWhatsNew = { open(Screen.WHATS_NEW) },
                     onOpenNewPlotFile = { open(Screen.NEW_PLOT_FILE) },
+                    onOpenMeetingPoint = { open(Screen.MEETING_POINT) },
                     onOpenTaskRules = { open(Screen.TASK_RULES) },
                     onOpenSetting = { key -> settingScreen(key)?.let { open(it) } },
                 )
@@ -681,6 +683,7 @@ private fun AppRoot(
                 Screen.TEAM_SETTINGS -> TeamSettingsScreen(onBack = { back() })
                 Screen.WHATS_NEW -> WhatsNewScreen(onBack = { back() })
                 Screen.NEW_PLOT_FILE -> NewPlotFileScreen(onBack = { back() })
+                Screen.MEETING_POINT -> MeetingPointScreen(onBack = { back() })
                 Screen.TEAM_DAY -> TeamDayScreen(onBack = { back() })
                 Screen.TEAM_TIMELINE -> TeamTimelineScreen(onBack = { back() })
                 Screen.DAILY_WA -> DailyWhatsAppScreen(resumeKey = resumeKey, onBack = { back() })
