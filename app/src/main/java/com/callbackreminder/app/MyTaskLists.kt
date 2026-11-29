@@ -114,7 +114,11 @@ internal val NoTimeFg: Color @Composable get() = Tones.amber.fg
 @Composable
 internal fun ListTabs(tabs: List<UTab>, selected: Int, onSelect: (Int) -> Unit, pos: () -> Float, onNewList: () -> Unit) {
     UnderlineTabs(tabs, selected, onSelect, pos) {
-        TextButton(onClick = onNewList, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("＋ New list", fontWeight = FontWeight.SemiBold, fontSize = TAB_TEXT) }
+        // Built like a tab (not a TextButton, whose taller touch size pushed this row 4 dp lower than Follow-ups).
+        Column(Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onNewList).padding(horizontal = 9.dp, vertical = 4.dp)) {
+            Text("＋ New list", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, fontSize = TAB_TEXT, maxLines = 1)
+            Spacer(Modifier.height(6.dp))
+        }
     }
 }
 
