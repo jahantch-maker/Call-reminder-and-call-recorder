@@ -464,6 +464,7 @@
       ["portal", "plot", "Plot files page on the website", "On: sees every plot file and its steps, writes notes in a step and edits the plot owner details. Steps are done only on the phone.", "On: he can open the Plot files page on this website: sees every plot file, writes notes and edits plot owner details. Off: no Plot files page. Opening a NEW plot file is a different switch: Settings › Phone app settings › New plot file › “New plot file button on his phone”.", null, null, false, "FILES AND SETTINGS"],
       ["portal", "docs", "Documents", "View: own reading list, work documents, policies shared with them. Edit: adds SOPs, job descriptions, policies; sees everyone's reading progress.", "View: his reading list and shared documents. Edit: adds documents and sees everyone's reading."],
       ["portal", "settings", "Settings", "Off for everyone until you turn it on. View: reads the ticked tabs. Edit: changes them.", "None: no Settings page. View: reads the ticked tabs. Edit: changes them."],
+      ["portal", "dossier", "Set dossiers", "Team › Dossier: adds, changes and deletes everyone's dossier tasks, owners too", "On: he gets Team › Dossier on the website and can add, change and delete the dossier tasks of every person, owners too, the same as the owner. Off: no Dossier tab; only the owner sets dossiers.", null, null, true],
       ["app", "seeHealth", "See phone health", "Team › People: each phone's permissions", "On: in Team › People he sees each person's Phone health card (app version, last online, permissions) and the red dot. Owners always see it."],
       ["app", "seeRules", "See Rules", "Settings › Rules: how every rule works", "On: he sees Settings › Rules (read only). Owners always see it."],
     ] },
@@ -497,7 +498,7 @@
     const extra = (label, html) => `<div class="accx"><span class="mh2" style="margin:0 4px 0 0">${label}</span>${html}</div>`;
     const tabsOn = (key, all) => (Array.isArray(e.portal[key]) ? e.portal[key] : []).filter((t) => all.some((a) => a[0] === t));
     const portalCtl = (k) => k === "app" ? [lv("app", [["none", "Off"], ["view", "On"]]), e.portal.app !== "none" ? extra("HOW FAR", RB.SCOPES.map(([v, l]) => `<button class="sc ${e.portal.appScope === v ? "on" : ""}" style="${dis}" data-lvl="appScope:${v}">${e.portal.appScope === v ? "✓ " : ""}${l}</button>`).join("")) : ""]
-      : k === "plot" ? [lv("plot", [["none", "Off"], ["edit", "On"]]), ""]
+      : k === "plot" || k === "dossier" ? [lv(k, [["none", "Off"], ["edit", "On"]]), ""]
       : k === "team" ? [lv("team", NVE), e.portal.team !== "none" ? extra("TABS", RB.TEAM_TABS.map(([v, l]) => chip("teamTabs", v, l, tabsOn("teamTabs", RB.TEAM_TABS).includes(v))).join("") + lock("Offboard (owners only)")) : ""]
       : k === "settings" ? [lv("settings", NVE), e.portal.settings !== "none" ? extra("TABS", RB.SET_TABS.map(([v, l]) => chip("settingsTabs", v, l, tabsOn("settingsTabs", RB.SET_TABS).includes(v))).join("") + lock("Phone app settings and Permissions (owners only)") + lock("Check for updates · Appearance (always on)")) : ""]
       : [lv(k, NVE), ""];
@@ -857,7 +858,7 @@
 
   // ------------------------------------------------------------------ section object
   RB.sections.team = {
-    tabs: () => { const ok = RB.teamTabs(); return RB.TEAM_TABS.filter((t) => ok.includes(t[0])).concat(RB.isOwner() ? [["dossier", "Dossier"]] : []); },
+    tabs: () => { const ok = RB.teamTabs(); return RB.TEAM_TABS.filter((t) => ok.includes(t[0])).concat(RB.canDossier() ? [["dossier", "Dossier"]] : []); },
     render(tab) {
       RB.reconcile();
       const p = tab === "chart" ? chart() : tab === "desig" ? desigs() : tab === "dept" ? depts() : tab === "timetables" ? timetables() : tab === "dossier" ? RB.dossierEd.page() : people();

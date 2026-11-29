@@ -189,12 +189,13 @@ service cloud.firestore {
         }
       }
 
-      // Each member's Dossier: he and the people above him read it. Locked 25 Nov: only the Owner sets dossiers (web Team ›
+      // Each member's Dossier: he and the people above him read it. Locked 25 Nov: only the Owner (and, from 29 Nov, people with "Set dossiers") sets dossiers (web Team ›
       // Dossier). His own phone only writes "seen" (he tapped OK on a new or changed task) and, once on update day, "oldOwn"
       // (the list of the dossier he had made himself, so the owner can re-add the real ones).
       match /dossier/{uid} {
-        allow read: if signedIn() && isActive(t) && (uid == me() || isOwner(t) || seesAll(t) || me() in resource.data.viewers);
-        allow write: if signedIn() && isActive(t) && isOwner(t);
+        // 29 Nov "Set dossiers" (Access › In the portal): that person reads and sets everyone's dossier, like the owner.
+        allow read: if signedIn() && isActive(t) && (uid == me() || isOwner(t) || seesAll(t) || lvl(t, 'dossier') == 'edit' || me() in resource.data.viewers);
+        allow write: if signedIn() && isActive(t) && (isOwner(t) || lvl(t, 'dossier') == 'edit');
         allow create: if signedIn() && isActive(t) && uid == me() && request.resource.data.keys().hasOnly(['seen', 'oldOwn', 'viewers']);
         allow update: if signedIn() && isActive(t) && uid == me() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen', 'oldOwn']);
       }

@@ -29,6 +29,13 @@ object ChangeLog {
 
     val entries = listOf(
         Entry(
+            "0.65.3", "29 Nov",
+            new = listOf(
+                "The owner can let one more person set everyone's dossier from the website",
+            ),
+            fixed = listOf(),
+        ),
+        Entry(
             "0.65.2", "29 Nov",
             new = listOf(
                 "The office can let a person give tasks to everyone in the team, owners too: their Team list then shows every person",
