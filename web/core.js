@@ -61,6 +61,7 @@
     ["approveExt", "Approve extension requests", "From his own people", true],
     ["seeNumbers", "See how my people are doing", "Late and due-today counts", false],
     ["seeDay", "See own people's day", "People below him in the chart", true],
+    ["giveAll", "Give tasks to everyone", "Every seat, owners too", false],
     ["giveDown", "Give tasks down his branch", "", true],
     ["giveSide", "Give tasks sideways", "Colleagues with the same head", true],
     ["callRec", "Call recording", "Stays on his phone", false],
@@ -177,6 +178,8 @@
     if (!s) return [];
     if (s.role === "owner") return D.seats.filter((x) => x.id !== s.id);
     const e = RB.effective(s).app, set = new Map();
+    // 29 Nov "Give tasks to everyone": every seat, owners too; down and sideways then don't matter.
+    if (e.giveAll) return D.seats.filter((x) => x.id !== s.id);
     if (e.giveDown) RB.descendants(s.id).forEach((x) => set.set(x.id, x));
     if (e.giveSide) D.seats.filter((x) => x.id !== s.id && x.role !== "owner" && (x.reportsTo || "") === (s.reportsTo || "")).forEach((x) => set.set(x.id, x));
     D.seats.forEach((x) => { if ((x.extraGivers || []).includes(s.id) && x.id !== s.id) set.set(x.id, x); });

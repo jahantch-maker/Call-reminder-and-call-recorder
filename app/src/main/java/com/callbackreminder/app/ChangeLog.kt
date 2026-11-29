@@ -29,6 +29,13 @@ object ChangeLog {
 
     val entries = listOf(
         Entry(
+            "0.65.2", "29 Nov",
+            new = listOf(
+                "The office can let a person give tasks to everyone in the team, owners too: their Team list then shows every person",
+            ),
+            fixed = listOf(),
+        ),
+        Entry(
             "0.65.1", "29 Nov",
             new = listOf(
                 "My tasks lists and Follow-ups people now slide with your finger, and the line under the tab slides along",

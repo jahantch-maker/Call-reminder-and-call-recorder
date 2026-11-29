@@ -453,7 +453,8 @@
       ["app", "approveExt", "Approve extension requests", "From his own people", "On: when one of his own people asks for more time on a task he gave, he can approve or keep the deadline on his phone. Off: only the task giver's own phone can't approve; the request waits for someone who can.", "sw", null, false, "SEEING AND APPROVING"],
       ["app", "seeNumbers", "See how my people are doing", "Late and due-today counts", "On: in his phone's Team page he sees how many tasks are late or due today for each person he gave tasks to. Off: he doesn't see these numbers."],
       ["app", "seeDay", "See own people's day", "People below him in the chart", "On: he can open the day (tasks and calendar) of people below him in the chart. Off: he only sees his own day."],
-      ["app", "giveDown", "Give tasks down his branch", "", "On: he can give tasks to anyone below him in the chart. Off: he can't give tasks down.", "sw", null, false, "GIVING TASKS"],
+      ["app", "giveAll", "Give tasks to everyone", "Every seat, owners too", "On: he can give tasks to every person in the team, owners too, and the two switches below show on and greyed. Off: the two switches below decide again, with the values they had before.", "sw", null, true, "GIVING TASKS"],
+      ["app", "giveDown", "Give tasks down his branch", "", "On: he can give tasks to anyone below him in the chart. Off: he can't give tasks down."],
       ["app", "giveSide", "Give tasks sideways", "Colleagues with the same head", "On: he can give tasks to colleagues who have the same head. Off: not to them."],
     ] },
     { id: "portal", title: "In the portal", grp: "perm", col: 1, rows: [
@@ -510,7 +511,9 @@
       } else if (g === "portal") { const [x, y] = portalCtl(k); c = x; more = y; tags = stag("portal." + k, "portal.appScope", "portal.teamTabs", "portal.settingsTabs"); }
       else {
         tags = stag(g + "." + k, ...(k === "n_plotHeads" ? ["set.plotHeadsMin"] : []));
-        c = ctl === "sel" ? sel(g + "." + k, opts) : ctl === "seg" ? seg(g + "." + k, opts) : sw(g, k);
+        // 29 Nov "Give tasks to everyone" on: down and sideways show on and greyed; their own values come back when it goes off.
+        const all = (k === "giveDown" || k === "giveSide") && getK(e, "app.giveAll");
+        c = ctl === "sel" ? sel(g + "." + k, opts) : ctl === "seg" ? seg(g + "." + k, opts) : all ? `<div class="sw on dis" role="switch" aria-checked="true" aria-disabled="true" title="On because “Give tasks to everyone” is on"></div>` : sw(g, k);
         if (k === "n_plotHeads" && getK(e, "set.n_plotHeads") !== "off") more = `<div class="accx">${sel("set.plotHeadsMin", [15, 30, 60, 120, 240, 1440].map((m) => [m, (m >= 1440 ? "1 day" : m >= 60 ? m / 60 + " hour" + (m > 60 ? "s" : "") : m + " min") + " before"]))}</div>`;
       }
       const ph = sec.grp === "phone" ? "📱 On the phone: Settings › " + (PH[k] || sec.phone) : "";
