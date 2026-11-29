@@ -1724,6 +1724,7 @@ private fun MonthGrid(t: DossierTask, open: LocalDate, now: Long) {
                             val (mark, bg, fg) = when {
                                 !t.isOn(d) -> Triple("–", Color.Transparent, MaterialTheme.colorScheme.outline)
                                 rec?.done == true -> Triple("✓", Teal, Color.White)
+                                t.lateFirst(d) && Dossier.isLocked(d, now) -> Triple("–", Color.Transparent, MaterialTheme.colorScheme.outline)
                                 Dossier.isLocked(d, now) -> Triple("✕", MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.error)
                                 else -> Triple("?", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
                             }

@@ -909,7 +909,8 @@ object TeamSync {
             if (on.isEmpty()) return@mapNotNull null
             mapOf(
                 "d" to d.toString(),
-                "i" to on.map { t ->
+                // 29 Nov Added after its time and left unticked: not counted that day, so it isn't sent as Missed.
+                "i" to on.filter { !(it.lateFirst(d) && DossierStore.record(it.id, d)?.done != true && Dossier.isLocked(d, now)) }.map { t ->
                     val rec = DossierStore.record(t.id, d)
                     mapOf(
                         "t" to t.title, "m" to t.minute, "e" to t.endMinute,
