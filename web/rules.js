@@ -126,7 +126,7 @@
     ]],
     ["Phone lists", [
       ["Needs you lines", "Every Needs you line on Home opens its section with only those tasks, outlined for a moment, with a chip like “📅 Need your deadline · 5 ✕”. The list is live: a task leaves when it no longer fits (deadline set) and a new one joins. When the last one goes: “✓ All done” for 2 seconds, then the normal view. Leaving the tab clears it; a Timeline opened and closed keeps it.", "“5 tasks need your deadline” → My tasks with those 5.", "0.65.0"],
-      ["Swipe lists", "My tasks: swipe left or right to change the list (All → Plot files → Assigned to me → …). Follow-ups: a name row under Open | Done (All, then the people with follow-ups in that tab, most first, ties A–Z, “No person” last); swipe moves along it. Leaving the tab and coming back lands on All.", "", "0.65.0"],
+      ["Swipe lists", "My tasks: swipe left or right to change the list (All → Plot files → Assigned to me → …). Follow-ups: a name row under Open | Done (All, then the people with follow-ups in that tab, most first, ties A–Z, “No person” last); swipe moves along it. The page slides with your finger anywhere on the screen, and the line under the tab slides along; a tap on a tab slides there too. Both rows have the same height, badges and gaps. Leaving the tab and coming back lands on All.", "Swipe left on All in Follow-ups: the next person's follow-ups slide in from the right.", "0.65.1"],
       ["Contacts button", "Contacts opens the phone's own Contacts app straight away. If it can't, the usual Android choice shows.", "", "0.65.0"],
       ["Cards", "An opened card shows no name · number line (the chip has the name) and the list only when it is a real list; “No list” is never shown.", "", "0.65.0"],
     ]],
@@ -149,7 +149,7 @@
     ]],
   ];
 
-  const LATEST = "0.65.0";   // bump with each build: rules changed in it get the green tag
+  const LATEST = "0.65.1";   // bump with each build: rules changed in it get the green tag
   RB.rulesHtml = () => {
     const n = RB.RULES.reduce((t, [, rs]) => t + rs.length, 0);
     // The search sits in the card's frozen top, so it stays in view while the rules scroll (Settings redesign J4).

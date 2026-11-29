@@ -227,6 +227,7 @@ fun FollowUpsBar(
     starredOnly: Boolean,
     people: List<UTab>,
     personIndex: Int,
+    pos: () -> Float,
     onDoneTab: (Boolean) -> Unit,
     onSort: (Int) -> Unit,
     onStarred: (Boolean) -> Unit,
@@ -234,13 +235,13 @@ fun FollowUpsBar(
 ) {
     var menu by remember { mutableStateOf(false) }
     val sorts = listOf(FollowUpsUi.SORT_DUE to "Due time", FollowUpsUi.SORT_CREATED to "Created", FollowUpsUi.SORT_PERSON to "Person")
-    // N16 the same gap under the title as My tasks (its list spacing).
-    Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    // N18 The header's own 10 dp gaps space these rows, the same as My tasks.
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         BoxTabs(listOf("Open · $openCount", "Done · $doneCount"), if (done) 1 else 0, { onDoneTab(it == 1) }, Modifier.weight(1f))
         StarToggle(starredOnly, onStarred)
     }
-    UnderlineTabs(people, personIndex, onPerson)
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+    UnderlineTabs(people, personIndex, onPerson, pos)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box {
             SmallChip(RowChip("↕ ${sorts.firstOrNull { it.first == sort }?.second ?: "Due time"} ▾", ChipTone.MUTED, onClick = { menu = true }))
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -452,7 +453,13 @@ private fun FollowUpsAll(
         }
     ) { padding ->
         PullRefresh(Modifier.fillMaxSize()) {
-        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        // N18 The people slide like Google Tasks: one page per person, the header above them.
+        val selKey = personKey ?: "all"
+        val keys = if (needKind == null) people.map { it.key } else listOf(selKey)
+        val pages = remember { PageLists() }
+        val pager = rememberTabPager(keys, selKey) { k -> onPerson(k.takeIf { it != "all" }) }
+        val pagerScope = androidx.compose.runtime.rememberCoroutineScope()
+        val listState = pages.of(selKey)
         var outlined by remember { mutableStateOf<String?>(null) }
         // Cleared only at the end: clearing it first restarted this effect and cancelled the scroll.
         LaunchedEffect(reveal) {
@@ -463,18 +470,11 @@ private fun FollowUpsAll(
             if (outlined == key) outlined = null
             onRevealed()
         }
-        LazyColumn(
-            state = listState,
-            // N17 swipe left / right moves along the name row.
-            modifier = if (needKind == null) Modifier.swipeTabs(people.size, personIndex) { onPerson(people[it].key.takeIf { k -> k != "all" }) } else Modifier,
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = padding.calculateTopPadding() + 8.dp,
-                bottom = padding.calculateBottomPadding() + 96.dp
-            ),
-        ) {
-            item(key = "header") {
+        TabPagerLayout(pager, keys, pages, swipe = keys.size > 1, header = {
+            Column(
+                Modifier.fillMaxWidth().background(cs.background).padding(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 PageTitleRow(
                     "Follow-ups",
                     when {
@@ -488,8 +488,7 @@ private fun FollowUpsAll(
                     noTime = waiting,
                     onNoTime = onOpenToSchedule,
                 )
-            }
-            item(key = "switch") {
+                val swiping = keys.size > 1
                 FollowUpsBar(
                     done = showDone,
                     openCount = all.size,
@@ -497,13 +496,43 @@ private fun FollowUpsAll(
                     sort = sort,
                     starredOnly = starredOnly,
                     people = people,
-                    personIndex = personIndex,
+                    personIndex = if (swiping) pager.currentPage else personIndex,
+                    pos = { if (swiping) pager.currentPage + pager.currentPageOffsetFraction else personIndex.toFloat() },
                     onDoneTab = onDoneTab,
                     onSort = onSort,
                     onStarred = onStarred,
-                    onPerson = { onPerson(people[it].key.takeIf { k -> k != "all" }) },
+                    onPerson = { i ->
+                        if (swiping) pagerScope.launch { pager.animateScrollToPage(i) }
+                        else onPerson(people[i].key.takeIf { k -> k != "all" })
+                    },
                 )
             }
+        }) { pageKey, state, top ->
+        // This page's follow-ups (the same filters as before, for its own person).
+        val pk = pageKey.takeIf { it != "all" }
+        val shown = every.filter { (!starredOnly || starred(it)) && (pk == null || keyOf[it.key] == pk) }
+        val all = shown.filter { it.open && !it.hidden }
+        val pinned = if (needKind == FollowUpsUi.NO_DATE) all.filter { it.key in noDate }.sortedBy { it.at }
+            else all.filter { it.key in kinds && (needKind == null || kinds[it.key] == needKind) }.sortedWith(compareBy({ kinds[it.key] }, { it.at }))
+        val rest = if (needKind != null) emptyList() else all.filter { it.key !in kinds }
+        val review = rest.filter { it.inReview }.sortedByDescending { it.at }
+        val open = rest.filter { !it.inReview }.sortedBy { it.at }
+        val overdue = open.filter { it.callPending && it.at <= now }
+        val ahead = open.filter { !(it.callPending && it.at <= now) }
+        val finished = shown.filter { !it.open }.sortedByDescending { it.finishedAt }
+        val noTimeHere = if (pk == null || showDone) emptyList() else
+            toSchedule.filter { (!starredOnly || it.starred) && FollowUpsUi.personKey(it.number, it.name) == pk }.sortedBy { it.createdAt }
+        LazyColumn(
+            state = state,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                bottom = padding.calculateBottomPadding() + 96.dp
+            ),
+        ) {
+            // Room for the header, which scrolls away with this list; then the same 10 dp gap as My tasks.
+            item(key = "top") { Spacer(Modifier.height(top + 10.dp)) }
 
             fun block(key: String, title: String, count: String, color: Color, list: List<FuEntry>) {
                 if (list.isEmpty()) return
@@ -539,7 +568,7 @@ private fun FollowUpsAll(
                     }
                 }
                 // Plot files: steps you are CC on (start / done / late), read-only.
-                val ccRows = if (needKind != null || personKey != null || starredOnly) emptyList() else teamTasks.mapNotNull { t ->
+                val ccRows = if (needKind != null || pk != null || starredOnly) emptyList() else teamTasks.mapNotNull { t ->
                     TeamRepo.uid?.let { me -> PlotUi.ccStatus(t, me, now) }?.let { t to it }
                 }.sortedBy { it.first.due }
                 if (ccRows.isNotEmpty()) {
@@ -553,7 +582,7 @@ private fun FollowUpsAll(
                     item(key = "empty") {
                         EmptyPicture(
                             Icons.Rounded.PhoneCallback,
-                            if (starredOnly || personKey != null) "Nothing here" else "Nothing to follow up",
+                            if (starredOnly || pk != null) "Nothing here" else "Nothing to follow up",
                             "Remind yourself to call someone, text them, or both.",
                             button = "＋ Follow-up",
                             onButton = { showNew = true }
@@ -583,6 +612,7 @@ private fun FollowUpsAll(
                     }
                 }
             }
+        }
         }
         SlimTitleBar(listState, "Follow-ups", padding.calculateTopPadding(), Modifier.align(Alignment.TopCenter))
         }
