@@ -27,6 +27,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -288,7 +289,7 @@ fun StarToggle(on: Boolean, onChange: (Boolean) -> Unit) {
  */
 fun Modifier.swipeTabs(count: Int, index: Int, onIndex: (Int) -> Unit): Modifier = this.pointerInput(count, index) {
     var dx = 0f
-    androidx.compose.foundation.gestures.detectHorizontalDragGestures(
+    detectHorizontalDragGestures(
         onDragStart = { dx = 0f },
         onDragEnd = {
             val min = 72.dp.toPx()

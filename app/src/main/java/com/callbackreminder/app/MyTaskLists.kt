@@ -140,7 +140,7 @@ const val PLOT_LIST = -4L
 internal val TAB_TEXT = 13.sp
 
 /** One underlined tab: [badge] a blue dot count (new ones) or, with [blue] false, a grey count. */
-internal data class UTab(val key: String, val label: String, val badge: Int = 0, val blue: Boolean = false)
+data class UTab(val key: String, val label: String, val badge: Int = 0, val blue: Boolean = false)
 
 /**
  * 29 Nov (N16, N17) The one underlined tab row (My tasks lists, Follow-ups people): small text like the chip rows,
