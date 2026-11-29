@@ -108,6 +108,12 @@ data class DossierTask(
         }
     }
 
+    /**
+     * 29 Nov Added after its time on its first day: it shows that day and can be ticked until 3:00 AM,
+     * but left unticked it is never Missed (not counted at all).
+     */
+    fun lateFirst(date: LocalDate): Boolean = date == start && createdAt > dueAt(date)
+
     /** Like "9:00 AM - 10:30 AM". */
     val rangeLabel: String get() = Dossier.timeLabel(minute) + " - " + Dossier.timeLabel(endMinute % (24 * 60))
 
@@ -614,6 +620,13 @@ object DossierStore {
         appCtx = context.applicationContext
         _tasks.value = loadTasks()
         _records.value = loadRecords()
+        // 29 Nov Tasks added after their time used to start the next day: they start on the day they were added again.
+        val open = Dossier.openDay()
+        val moved = _tasks.value.map { t ->
+            val added = Dossier.openDay(t.createdAt)
+            if (t.createdAt > 0 && t.start.isAfter(open) && t.start == added.plusDays(1) && t.createdAt > t.dueAt(added)) t.copy(startDate = added.toString()) else t
+        }
+        if (moved != _tasks.value) saveTasks(moved)
     }
 
     private fun prefs() = appCtx.getSharedPreferences("dossier", Context.MODE_PRIVATE)
@@ -718,14 +731,11 @@ object DossierStore {
     fun record(taskId: Long, date: LocalDate): DossierRecord? = _records.value[key(taskId, date)]
 
     /**
-     * The first day a new task counts: today if its time has not passed yet, otherwise tomorrow,
-     * so a task added in the evening is not Missed on its first day.
+     * 29 Nov The first day a new task counts is always the open day, also when its time has passed:
+     * then it can still be ticked until 3:00 AM but is never Missed that day ([DossierTask.lateFirst]).
      */
-    private fun firstDay(minute: Int, now: Long): LocalDate {
-        val today = Dossier.openDay(now)
-        val dueToday = today.atTime(minute / 60, minute % 60).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        return if (dueToday > now) today else today.plusDays(1)
-    }
+    @Suppress("UNUSED_PARAMETER")
+    private fun firstDay(minute: Int, now: Long): LocalDate = Dossier.openDay(now)
 
     @Synchronized
     fun add(
@@ -862,7 +872,7 @@ object DossierStore {
         var d = open
         var n = 0
         while (!d.isBefore(t.start) && n < limit) {
-            if (t.isOn(d)) {
+            if (t.isOn(d) && !(t.lateFirst(d) && record(t.id, d)?.done != true && Dossier.isLocked(d, now))) {
                 val r = record(t.id, d)
                 val status = when {
                     r?.done == true -> DossierDay.Status.DONE
@@ -890,7 +900,7 @@ object DossierStore {
         while (!d.isAfter(open)) {
             if (t.isOn(d)) {
                 val ticked = record(t.id, d)?.done == true
-                if (ticked || Dossier.isLocked(d, now)) {
+                if (ticked || (Dossier.isLocked(d, now) && !t.lateFirst(d))) {
                     total++
                     if (ticked) done++
                 }

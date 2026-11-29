@@ -29,6 +29,13 @@ object ChangeLog {
 
     val entries = listOf(
         Entry(
+            "0.65.4", "29 Nov",
+            new = listOf(),
+            fixed = listOf(
+                "A dossier task added after its time shows under today and can be ticked until 3 AM; left unticked, it is not counted as Missed that day",
+            ),
+        ),
+        Entry(
             "0.65.3", "29 Nov",
             new = listOf(
                 "The owner can let one more person set everyone's dossier from the website",
