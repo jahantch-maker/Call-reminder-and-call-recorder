@@ -20,12 +20,25 @@ object Reopen {
     /** A done text goes back to To review (it has no time of its own to ask for). */
     fun text(id: Long) = SmsStore.reopen(id)
 
-    /** A My task: open again, at [newAt] when given. */
+    /** A My task: open again, at [newAt] when given. A task he got from the team opens again for the giver too (N10). */
     fun myTask(c: Context, id: Long, newAt: Long?) {
+        if (!allowed(c, id)) return
         MyTaskStore.setDone(id, false)
         if (newAt != null) MyTaskStore.setDue(id, newAt)
-        tellTeam(c, TeamLinks.map(c, "recv").entries.firstOrNull { it.value == id.toString() }?.key)
+        recvTask(c, id)?.let { TeamSync.reopenLater(c, it.id) }
     }
+
+    /** The team task behind his My task, if any. */
+    private fun recvTask(c: Context, id: Long): TeamTask? {
+        val key = TeamLinks.map(c, "recv").entries.firstOrNull { it.value == id.toString() }?.key ?: return null
+        return TeamRepo.tasks.value.firstOrNull { it.id == key }
+    }
+
+    /** N10 Not offered once the giver tapped Received ✓ (or the task is no longer his). */
+    fun allowed(c: Context, myTaskId: Long): Boolean = recvTask(c, myTaskId)?.let { it.open || cloudDone(it) } ?: true
+
+    /** Done in the cloud and not checked yet (a task he gave himself, e.g. in a meeting, closes at Done: it may reopen too). */
+    fun cloudDone(t: TeamTask): Boolean = !t.plot && (t.status == Team.DONE || (t.status == Team.CHECKED && t.fromUid == t.toUid))
 
     private fun tellTeam(c: Context, teamTaskId: String?) {
         teamTaskId ?: return

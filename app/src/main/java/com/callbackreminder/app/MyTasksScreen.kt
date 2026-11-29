@@ -126,6 +126,14 @@ object MyTasksUi {
     /** Counts up once the list has scrolled to the outlined task: its row then brings all of itself into view. */
     val bring = MutableStateFlow(0)
     val showDossier = MutableStateFlow<Long?>(null)
+
+    /** 29 Nov (N14) Home's Needs you line: only these tasks, live, with a chip "📅 Need your deadline · 5 ✕". */
+    val needKind = MutableStateFlow<Int?>(null)
+    const val NEED_DEADLINE = 0
+    const val NEED_SENT_BACK = 1
+
+    /** N17 You left the tab (Home or another tab): next visit lands on All, with no Needs you filter. */
+    val leftTab = MutableStateFlow(false)
 }
 
 private val Teal = Color(0xFF0FA68E)
@@ -168,6 +176,25 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
     val snack = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
+    val left by MyTasksUi.leftTab.collectAsState()
+    LaunchedEffect(left) {
+        if (!left) return@LaunchedEffect
+        MyTasksUi.leftTab.value = false
+        listSel = ALL_LISTS
+        fromSel = null
+    }
+    val needKind by MyTasksUi.needKind.collectAsState()
+    var needFlash by remember { mutableStateOf(false) }
+    LaunchedEffect(needKind) {
+        if (needKind == null) return@LaunchedEffect
+        sub = MyTasksUi.ONE_TIME
+        listSel = ALL_LISTS
+        starredOnly = false
+        completedOpen = false
+        needFlash = true
+        delay(2_000L)
+        needFlash = false
+    }
     val tabRequest by MyTasksUi.tabRequest.collectAsState()
     LaunchedEffect(tabRequest) {
         val t = tabRequest ?: return@LaunchedEffect
@@ -258,8 +285,25 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
     var stickyNew by remember(listSel) { mutableStateOf(setOf<Long>()) }
     LaunchedEffect(liveNew, listSel) { if (!liveNew.all { it in stickyNew }) stickyNew = stickyNew + liveNew }
     val newIds = liveNew + stickyNew.filter { id -> teamOf[id]?.open == true }
-    val viewPending = inView.filter { !it.done && (!starredOnly || it.starred) }
-    val viewDone = inView.filter { it.done && (!starredOnly || it.starred) }.sortedByDescending { it.doneAt }
+    // N14 Live: a task leaves the moment it no longer fits (deadline set) and a new one joins.
+    fun fitsNeed(t: MyTask): Boolean = teamOf[t.id]?.let { tt ->
+        when (needKind) {
+            MyTasksUi.NEED_DEADLINE -> TeamUi.needsMyDeadline(tt)
+            MyTasksUi.NEED_SENT_BACK -> tt.status == Team.REOPENED
+            else -> true
+        }
+    } ?: (needKind == null)
+    val viewPending = inView.filter { !it.done && (!starredOnly || it.starred) && fitsNeed(it) }
+    val viewDone = if (needKind != null) emptyList() else inView.filter { it.done && (!starredOnly || it.starred) }.sortedByDescending { it.doneAt }
+    // The last one cleared: "✓ All done" for 2 seconds, then the normal view by itself.
+    var allDone by remember { mutableStateOf(false) }
+    LaunchedEffect(needKind, viewPending.isEmpty()) {
+        if (needKind == null || viewPending.isNotEmpty()) return@LaunchedEffect
+        allDone = true
+        delay(2_000L)
+        allDone = false
+        MyTasksUi.needKind.value = null
+    }
 
     // Ticking done plays first (circle fills, ✓ pops, buzz, strike), then the row slides away and only
     // then is it marked done; marking it at once moved it out of the list before anything could be seen.
@@ -272,6 +316,8 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
     fun tick(t: MyTask) {
         val before = t
         if (t.done) {
+            // N10 Once the giver tapped Received ✓ it stays done.
+            if (!Reopen.allowed(ctx, t.id)) { scope.launch { snack.currentSnackbarData?.dismiss(); snack.showSnackbar("Received ✓ by the giver · it can't be reopened") }; return }
             Arrivals.arrive("mt-${t.id}")
             Reopen.myTask(ctx, t.id, null)
             scope.offerUndo(snack, "Reopened · ${t.title}") { Arrivals.arrive("mt-${t.id}"); MyTaskStore.restore(before) }
@@ -344,8 +390,8 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
                     t = t,
                     finishing = t.id in ticking,
                     now = now,
-                    listName = if (showList) MyTaskStore.listName(t.listId) else null,
-                    highlighted = t.id == highlightId,
+                    listName = if (showList) MyTaskStore.realListName(t.listId) else null,
+                    highlighted = t.id == highlightId || (needFlash && needKind != null),
                     handle = handle,
                     expanded = openTask == t.id,
                     onToggle = { openTask = if (openTask == t.id) null else t.id },
@@ -393,8 +439,13 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
             delay(3_000L)
             if (highlightId == id) highlightId = null
         }
+        // N16 swipe left / right changes the list (All → Plot files → Assigned to me → …).
+        val swipeTabs = listTabs(lists, inTeam, assignedNew, inTeam, helpingNew, plotCount)
         LazyColumn(
             state = listState,
+            modifier = if (sub == MyTasksUi.ONE_TIME && needKind == null) Modifier.swipeTabs(swipeTabs.size, swipeTabs.indexOfFirst { it.key == listSel.toString() }) {
+                listSel = swipeTabs[it].key.toLong(); completedOpen = false
+            } else Modifier,
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
@@ -422,12 +473,17 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
             if (dossierNews.isNotEmpty()) item(key = "dossier-news") { DossierNewsCard(dossierNews) { TeamDossier.ack(ctx) } }
 
             item(key = "sub") {
-                KindTabs(
-                    selected = sub,
-                    oneTimeLabel = "Tasks · ${pending.size}",
-                    dossierLabel = "Dossier · $doneToday/${allTodays.size}",
-                    onSelect = { sub = it }
-                )
+                // N16 ☆ sits next to Tasks · Dossier, like Follow-ups (Dossier keeps its own Starred chip).
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    KindTabs(
+                        selected = sub,
+                        oneTimeLabel = "Tasks · ${pending.size}",
+                        dossierLabel = "Dossier · $doneToday/${allTodays.size}",
+                        onSelect = { sub = it },
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (sub == MyTasksUi.ONE_TIME) StarToggle(starredOnly) { starredOnly = it } else Spacer(Modifier.size(48.dp))
+                }
             }
 
             if (sub == MyTasksUi.ONE_TIME) {
@@ -442,7 +498,6 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
                                 plotCount = plotCount,
                             )
                         }
-                        StarToggle(starredOnly) { starredOnly = it }
                         Box {
                             IconButton(onClick = { listMenu = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = "List menu") }
                             DropdownMenu(expanded = listMenu, onDismissRequest = { listMenu = false }) {
@@ -478,6 +533,14 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
                             }
                         }
                     }
+                }
+                if (needKind != null) item(key = "need-chip") {
+                    val n = viewPending.size
+                    SmallChip(when {
+                        allDone -> RowChip("✓ All done", ChipTone.GREEN)
+                        needKind == MyTasksUi.NEED_SENT_BACK -> RowChip("↩ Sent back · $n  ✕", ChipTone.RED, onClick = { MyTasksUi.needKind.value = null })
+                        else -> RowChip("📅 Need your deadline · $n  ✕", ChipTone.ORANGE, onClick = { MyTasksUi.needKind.value = null })
+                    })
                 }
                 if (listSel == ASSIGNED_LIST && givers.size > 1) {
                     item(key = "from") {
@@ -579,7 +642,8 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
                 }
             } else {
                 item(key = "progress") { DossierProgress(day, now, doneToday, allTodays.size) }
-                item(key = "dossier-star") { StarredFilterChip(dossierStarred) { dossierStarred = it } }
+                // N16 the same size as every other chip.
+                item(key = "dossier-star") { SmallChip(RowChip("★ Starred", if (dossierStarred) ChipTone.BLUE else ChipTone.MUTED, onClick = { dossierStarred = !dossierStarred })) }
                 if (shownDossier.isEmpty()) {
                     item(key = "empty-dossier") {
                         if (dossierStarred) HintText("No starred dossier tasks.")
@@ -782,9 +846,9 @@ private fun HintText(text: String) {
 
 /** One-time / Dossier switch, used on the tab and in the New task window. */
 @Composable
-private fun KindTabs(selected: Int, oneTimeLabel: String, dossierLabel: String, onSelect: (Int) -> Unit) {
+private fun KindTabs(selected: Int, oneTimeLabel: String, dossierLabel: String, modifier: Modifier = Modifier.fillMaxWidth(), onSelect: (Int) -> Unit) {
     val kinds = listOf(MyTasksUi.ONE_TIME, MyTasksUi.DOSSIER)
-    BoxTabs(listOf(oneTimeLabel, dossierLabel), kinds.indexOf(selected).coerceAtLeast(0), { onSelect(kinds[it]) })
+    BoxTabs(listOf(oneTimeLabel, dossierLabel), kinds.indexOf(selected).coerceAtLeast(0), { onSelect(kinds[it]) }, modifier)
 }
 
 /** The round tick box. Ticking fills it with a soft pop, draws the check in and gives a light buzz. */

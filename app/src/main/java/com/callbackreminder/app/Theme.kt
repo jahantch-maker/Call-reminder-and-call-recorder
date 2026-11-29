@@ -312,3 +312,29 @@ object Tones {
     /** 🔴 Urgent card fill: a deep red tint (light pink by day), clearly apart from the ⚠ Stuck red. */
     val urgentCard: Color @Composable get() = if (LocalDarkTheme.current) Color(0xFF3B1619) else Color(0xFFFFEAEE)
 }
+
+/**
+ * 29 Nov (N16) A window of its own (a full-screen dialog, a bottom sheet) starts again from the phone's density and
+ * forgets the app's Display size, so its text looked bigger than the screen under it. This puts the size back. When
+ * the window already has it, nothing changes.
+ */
+@Composable
+fun KeepAppScale(content: @Composable () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val cur = androidx.compose.ui.platform.LocalDensity.current
+    val raw = ctx.resources.displayMetrics.density
+    val k = Appearance.scale(ctx)
+    if (k == 1f || kotlin.math.abs(cur.density - raw) > 0.01f) return content()
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(raw * k, cur.fontScale),
+        content = content,
+    )
+}
+
+/** A full-screen dialog that keeps the app's Display size (see [KeepAppScale]). */
+@Composable
+fun ScaledDialog(
+    onDismissRequest: () -> Unit,
+    properties: androidx.compose.ui.window.DialogProperties = androidx.compose.ui.window.DialogProperties(),
+    content: @Composable () -> Unit,
+) = androidx.compose.ui.window.Dialog(onDismissRequest, properties) { KeepAppScale(content) }

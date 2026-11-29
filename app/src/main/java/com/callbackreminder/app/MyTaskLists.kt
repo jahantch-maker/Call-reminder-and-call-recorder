@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -102,8 +103,8 @@ internal val NoTimeBg: Color @Composable get() = Tones.amber.bg
 internal val NoTimeFg: Color @Composable get() = Tones.amber.fg
 
 /**
- * The list tabs under "Tasks": All, 📥 Assigned to me (in a team; a blue dot counts the new ones), your lists,
- * ＋ New list. Tasks in no list show only in All. [selected] -1 is All, -2 Assigned to me.
+ * The list tabs under "Tasks": All, Plot files, 📥 Assigned to me (in a team; a blue dot counts the new ones),
+ * 🤝 Helping, your lists, ＋ New list. Tasks in no list show only in All. [selected] -1 is All, -2 Assigned to me.
  */
 @Composable
 internal fun ListTabs(
@@ -113,18 +114,21 @@ internal fun ListTabs(
     /** Plot files: open plot step tasks; the tab is hidden when there are none. */
     plotCount: Int = 0,
 ) {
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        ListTab("All", selected == ALL_LISTS) { onSelect(ALL_LISTS) }
-        if (plotCount > 0) ListTab("Plot files", selected == PLOT_LIST, dot = plotCount) { onSelect(PLOT_LIST) }
-        if (assigned) ListTab("Assigned to me", selected == ASSIGNED_LIST, dot = assignedNew) { onSelect(ASSIGNED_LIST) }
-        if (helping) ListTab("🤝 Helping", selected == HELPING_LIST, dot = helpingNew) { onSelect(HELPING_LIST) }
-        lists.filter { it.id != MyTaskStore.UNSORTED }.forEach { l -> ListTab(l.name, selected == l.id) { onSelect(l.id) } }
-        TextButton(onClick = onNewList) { Text("＋ New list", fontWeight = FontWeight.SemiBold) }
+    val tabs = listTabs(lists, assigned, assignedNew, helping, helpingNew, plotCount)
+    UnderlineTabs(tabs, tabs.indexOfFirst { it.key == selected.toString() }, { onSelect(tabs[it].key.toLong()) }) {
+        TextButton(onClick = onNewList, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("＋ New list", fontWeight = FontWeight.SemiBold, fontSize = TAB_TEXT) }
     }
+}
+
+/** The list tabs in their order (the same order swiping follows). */
+internal fun listTabs(
+    lists: List<TaskList>, assigned: Boolean, assignedNew: Int, helping: Boolean, helpingNew: Int, plotCount: Int,
+): List<UTab> = buildList {
+    add(UTab(ALL_LISTS.toString(), "All"))
+    if (plotCount > 0) add(UTab(PLOT_LIST.toString(), "Plot files", plotCount, blue = true))
+    if (assigned) add(UTab(ASSIGNED_LIST.toString(), "Assigned to me", assignedNew, blue = true))
+    if (helping) add(UTab(HELPING_LIST.toString(), "🤝 Helping", helpingNew, blue = true))
+    lists.filter { it.id != MyTaskStore.UNSORTED }.forEach { l -> add(UTab(l.id.toString(), l.name)) }
 }
 
 const val ALL_LISTS = -1L
@@ -132,31 +136,55 @@ const val ASSIGNED_LIST = -2L
 const val HELPING_LIST = -3L
 const val PLOT_LIST = -4L
 
+/** N16 One text size for every tab row and filter chip row (My tasks lists, Follow-ups people). */
+internal val TAB_TEXT = 13.sp
+
+/** One underlined tab: [badge] a blue dot count (new ones) or, with [blue] false, a grey count. */
+internal data class UTab(val key: String, val label: String, val badge: Int = 0, val blue: Boolean = false)
+
+/**
+ * 29 Nov (N16, N17) The one underlined tab row (My tasks lists, Follow-ups people): small text like the chip rows,
+ * the picked tab always scrolled into view, [trailing] after the last tab.
+ */
 @Composable
-private fun ListTab(text: String, on: Boolean, dot: Int = 0, onClick: () -> Unit) {
+internal fun UnderlineTabs(tabs: List<UTab>, selected: Int, onSelect: (Int) -> Unit, trailing: (@Composable () -> Unit)? = null) {
+    val state = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(selected, tabs.size) { if (selected in tabs.indices) state.animateScrollToItem(maxOf(0, selected - 1)) }
+    androidx.compose.foundation.lazy.LazyRow(
+        state = state,
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items(tabs.size, key = { tabs[it].key }) { i -> ListTab(tabs[i], i == selected) { onSelect(i) } }
+        if (trailing != null) item(key = "trailing") { trailing() }
+    }
+}
+
+@Composable
+private fun ListTab(t: UTab, on: Boolean, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Column(
-        Modifier.clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 8.dp),
+        Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 9.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text,
+                t.label,
                 color = if (on) cs.primary else cs.onSurfaceVariant,
                 fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+                fontSize = TAB_TEXT,
                 maxLines = 1
             )
-            if (dot > 0) {
+            if (t.badge > 0) {
                 Spacer(Modifier.width(4.dp))
-                Surface(color = Tones.blue.fg, shape = RoundedCornerShape(50)) {
-                    Text(
-                        "$dot", color = Tones.blue.bg, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 6.dp)
-                    )
+                val (bg, fg) = if (t.blue) Tones.blue.fg to Tones.blue.bg else (if (on) cs.primary else cs.surfaceVariant) to (if (on) cs.onPrimary else cs.onSurfaceVariant)
+                Surface(color = bg, shape = RoundedCornerShape(50)) {
+                    Text("${t.badge}", color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp))
                 }
             }
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(3.dp))
         Surface(
             color = if (on) cs.primary else Color.Transparent,
             shape = RoundedCornerShape(2.dp),
@@ -297,12 +325,10 @@ internal fun MyTaskCard(
                 return@TaskCard
             }
             CardPanel(
+                // N16 the person is already on the card (no name · number line); the list only when it is a real one.
                 details = listOfNotNull(
                     t.note.takeIf { it.isNotBlank() }?.let { "Note: $it" },
-                    listOfNotNull(
-                        "List ${MyTaskStore.listName(t.listId)}",
-                        t.personTitle.takeIf { t.hasPerson }?.let { p -> if (t.name.isNotBlank()) "$p · ${t.number}" else p },
-                    ).joinToString(" · "),
+                    MyTaskStore.realListName(t.listId)?.takeIf { listName == null }?.let { "List $it" },
                 ),
                 onNewTime = if (t.done) null else onNewTime,
                 buttonLabel = if (t.timed) "New time" else "Set time",
@@ -632,6 +658,7 @@ internal fun MyTaskDialog(
     }
 
     ModalBottomSheet(onDismissRequest = cancel, sheetState = sheetState) {
+        KeepAppScale {
         Column(
             Modifier
                 .padding(start = 20.dp, end = 12.dp, bottom = 16.dp + navBarMissing())
@@ -672,7 +699,9 @@ internal fun MyTaskDialog(
             if (showTime) {
                 // WHEN, IN (urgent ones), HOW LONG first, then the free slots for that length and Recent:
                 // the same rows and headings as the review session's My task card.
-                Column(Modifier.padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                // N16 the same gap between every block (WHEN / IN / HOW LONG / BEST FREE SLOTS / RECENT) and the same
+                // 3dp from each heading to its chips.
+                Column(Modifier.padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         RowLabel("WHEN")
                         Spacer(Modifier.width(6.dp))
@@ -691,13 +720,18 @@ internal fun MyTaskDialog(
                             Text("No time", fontSize = 13.sp, color = MaterialTheme.colorScheme.outline)
                         }
                     }
-                    ChipHeading("IN")
-                    PlusRow(compact = true) { pickTime(it) }
-                    HowLongRow(length, onLength = { length = it })
-                    if (needLength) {
-                        Text("Pick how long to save it with a time", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = NeedOrange)
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        ChipHeading("IN")
+                        PlusRow(compact = true) { pickTime(it) }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        HowLongRow(length, onLength = { length = it })
+                        if (needLength) {
+                            Text("Pick how long to save it with a time", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = NeedOrange)
+                        }
                     }
                     FreeSlotsRow(length, existing?.id ?: -1L, due.takeIf { it > 0L }, onPick = { pickTime(it) }, compact = true)
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     ChipHeading("RECENT")
                     RecentChips(
                         recent, openedAt, due.takeIf { it > 0L }, compact = true,
@@ -705,6 +739,7 @@ internal fun MyTaskDialog(
                         busy = PickBusy(length, existing?.id ?: -1L), enabled = length > 0,
                         onMore = { pickAnother = true },
                     ) { pickTime(it) }
+                    }
                 }
                 val clashes = remember(due, length, existing?.id) {
                     if (due > 0L && length > 0) CalendarData.clashes(ctx, due, length, existing?.id ?: -1L) else emptyList()
@@ -843,6 +878,7 @@ internal fun MyTaskDialog(
                     )
                 }
             }
+        }
         }
     }
 

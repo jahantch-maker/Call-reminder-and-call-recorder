@@ -108,6 +108,16 @@ object FollowUpsUi {
     val needKind = MutableStateFlow<Int?>(null)
     const val STUCK = 0
     const val EXTEND = 1
+    /** N14 tasks you gave still waiting for his deadline. */
+    const val NO_DATE = 2
+
+    /** N17 You left the tab: next visit lands on All, with no Needs you filter. */
+    val leftTab = MutableStateFlow(false)
+
+    /** N17 One tab per person in the name row: a team member, else the number, else the name; [NO_PERSON] last. */
+    const val NO_PERSON = "none"
+    fun personKey(number: String, name: String): String =
+        Work.personKey(number).ifEmpty { if (name.isBlank()) NO_PERSON else "n:" + name.trim().lowercase() }
 
     /** "Show in Follow-ups ›": this follow-up (its row key) is scrolled to and outlined for a moment. */
     val showEntry = MutableStateFlow<String?>(null)
@@ -115,14 +125,20 @@ object FollowUpsUi {
 
 /**
  * The Follow-ups tab: every follow-up once, a call and its texts together, as the same card as My tasks. Open | Done
- * in the box at the top with ★, then "↕ Due time ▾" and "👤 Everyone ▾".
+ * in the box at the top with ★, then the name row (All · names, swipe to change) and "↕ Due time ▾".
  */
 @Composable
 fun FollowUpsScreen(resumeKey: Int, onOpenTextSettings: () -> Unit, onOpenToSchedule: () -> Unit) {
     val ctx = LocalContext.current
     var done by rememberSaveable { mutableStateOf(false) }
-    var personName by rememberSaveable { mutableStateOf<String?>(null) }
-    var personNumbers by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    var personKey by rememberSaveable { mutableStateOf<String?>(null) }
+    // N17 Leaving the tab (Home or any tab) and coming back lands on All; a Timeline opened and closed keeps it.
+    val left by FollowUpsUi.leftTab.collectAsState()
+    LaunchedEffect(left) {
+        if (!left) return@LaunchedEffect
+        FollowUpsUi.leftTab.value = false
+        personKey = null
+    }
     var sort by rememberSaveable { mutableIntStateOf(FollowUpsUi.SORT_DUE) }
     var starredOnly by rememberSaveable { mutableStateOf(false) }
     var reveal by remember { mutableStateOf<String?>(null) }
@@ -136,8 +152,7 @@ fun FollowUpsScreen(resumeKey: Int, onOpenTextSettings: () -> Unit, onOpenToSche
     /** Shows this follow-up: the filters that could hide it are cleared, Open or Done as it is, then scrolled to. */
     fun show(e: FuEntry?) {
         e ?: return
-        personName = null
-        personNumbers = emptyList()
+        personKey = null
         starredOnly = false
         done = !e.open
         reveal = e.key
@@ -188,9 +203,8 @@ fun FollowUpsScreen(resumeKey: Int, onOpenTextSettings: () -> Unit, onOpenToSche
         showDone = done,
         sort = sort,
         starredOnly = starredOnly,
-        personName = personName,
-        personNumbers = personNumbers,
-        onPerson = { p -> personName = p?.name; personNumbers = p?.let { x -> listOf(x.number).filter { it.isNotBlank() } + TeamRepo.numbersOf(x.number) }?.distinct() ?: emptyList() },
+        personKey = personKey,
+        onPerson = { personKey = it },
         onDoneTab = { done = it },
         onSort = { sort = it },
         onStarred = { starredOnly = it },
@@ -202,10 +216,7 @@ fun FollowUpsScreen(resumeKey: Int, onOpenTextSettings: () -> Unit, onOpenToSche
     )
 }
 
-/** Whose follow-ups the list shows: a team member or anyone you follow up with (by number, else by name). */
-internal data class PersonPick(val name: String, val number: String)
-
-/** Open | Done in the box with ★, then one slim row: "↕ Due time ▾" and "👤 Everyone ▾". */
+/** Open | Done in the box with ★, then the name row (N17), then "↕ Due time ▾". */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FollowUpsBar(
@@ -214,20 +225,22 @@ fun FollowUpsBar(
     doneCount: Int,
     sort: Int,
     starredOnly: Boolean,
-    person: String?,
+    people: List<UTab>,
+    personIndex: Int,
     onDoneTab: (Boolean) -> Unit,
     onSort: (Int) -> Unit,
     onStarred: (Boolean) -> Unit,
-    onPickPerson: () -> Unit,
-    onClearPerson: () -> Unit,
+    onPerson: (Int) -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     val sorts = listOf(FollowUpsUi.SORT_DUE to "Due time", FollowUpsUi.SORT_CREATED to "Created", FollowUpsUi.SORT_PERSON to "Person")
-    Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    // N16 the same gap under the title as My tasks (its list spacing).
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         BoxTabs(listOf("Open · $openCount", "Done · $doneCount"), if (done) 1 else 0, { onDoneTab(it == 1) }, Modifier.weight(1f))
         StarToggle(starredOnly, onStarred)
     }
-    Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+    UnderlineTabs(people, personIndex, onPerson)
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box {
             SmallChip(RowChip("↕ ${sorts.firstOrNull { it.first == sort }?.second ?: "Due time"} ▾", ChipTone.MUTED, onClick = { menu = true }))
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -241,70 +254,8 @@ fun FollowUpsBar(
                 }
             }
         }
-        if (person == null) SmallChip(RowChip("👤 Everyone ▾", ChipTone.MUTED, onClick = onPickPerson))
-        else SmallChip(RowChip("👤 ${Names.first(person) ?: person}  ✕", ChipTone.BLUE, onClick = onClearPerson))
     }
 }
-
-/** "Show tasks for": search, TEAM first, then OTHERS, each with their open follow-ups. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun PersonFilterSheet(entries: List<FuEntry>, onPick: (PersonPick) -> Unit, onDismiss: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    val members by TeamRepo.members.collectAsState()
-    var q by remember { mutableStateOf("") }
-    val open = entries.filter { it.open && !it.hidden }
-    val team = remember(members) { if (TeamRepo.activeNow) members.filter { it.uid != TeamRepo.uid && it.phone.isNotBlank() } else emptyList() }
-    val teamPicks = team.map { PersonPick(it.name, it.phone) to it.numbers }
-    val others = entries.map { PersonPick(it.person, it.number) }
-        .distinctBy { it.number.filter(Char::isDigit).takeLast(9).ifBlank { "n:" + it.name.lowercase() } }
-        .filter { p -> teamPicks.none { (_, nums) -> p.number.isNotBlank() && nums.any { SmsStore.sameNumber(it, p.number) } } }
-        .sortedBy { it.name.lowercase() }
-    fun count(nums: List<String>, name: String) = open.count { e -> matches(e, nums, name) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 28.dp + navBarMissing()),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text("Show tasks for", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            OutlinedTextField(q, { q = it }, placeholder = { Text("Search people") }, singleLine = true,
-                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp))
-            @Composable
-            fun Line(p: PersonPick, n: Int) {
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onPick(p) }.padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(p.name.ifBlank { p.number }, size = 34.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Text(p.name.ifBlank { p.number }, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1,
-                        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    if (n > 0) Text("$n open", fontSize = 12.sp, color = cs.primary, fontWeight = FontWeight.Bold)
-                }
-            }
-            fun hit(p: PersonPick) = q.isBlank() || p.name.contains(q, ignoreCase = true) || p.number.contains(q.trim())
-            val t = teamPicks.filter { hit(it.first) }
-            if (t.isNotEmpty()) {
-                ChipHeading("TEAM", modifier = Modifier.padding(top = 6.dp))
-                t.forEach { (p, nums) -> Line(p, count(nums, p.name)) }
-            }
-            val o = others.filter { hit(it) }
-            if (o.isNotEmpty()) {
-                ChipHeading("OTHERS", modifier = Modifier.padding(top = 6.dp))
-                o.forEach { p -> Line(p, count(listOf(p.number).filter { it.isNotBlank() }, p.name)) }
-            }
-            if (t.isEmpty() && o.isEmpty()) Text("Nobody found", color = cs.onSurfaceVariant)
-        }
-    }
-}
-
-/** This follow-up is with this person: any of their numbers, else the same name when there is no number. */
-internal fun matches(e: FuEntry, numbers: List<String>, name: String): Boolean =
-    if (numbers.isNotEmpty()) e.number.isNotBlank() && numbers.any { SmsStore.sameNumber(it, e.number) }
-    else e.number.isBlank() && e.person.equals(name, ignoreCase = true)
-
-/** The same for a follow-up waiting in To schedule. */
-internal fun matchesSched(t: ToScheduleItem, numbers: List<String>, name: String): Boolean =
-    if (numbers.isNotEmpty()) t.number.isNotBlank() && numbers.any { SmsStore.sameNumber(it, t.number) }
-    else t.number.isBlank() && t.name.equals(name, ignoreCase = true)
 
 @Composable
 private fun MenuHeading(text: String) =
@@ -373,9 +324,8 @@ private fun FollowUpsAll(
     showDone: Boolean,
     sort: Int,
     starredOnly: Boolean,
-    personName: String?,
-    personNumbers: List<String>,
-    onPerson: (PersonPick?) -> Unit,
+    personKey: String?,
+    onPerson: (String?) -> Unit,
     onDoneTab: (Boolean) -> Unit,
     onSort: (Int) -> Unit,
     onStarred: (Boolean) -> Unit,
@@ -393,7 +343,6 @@ private fun FollowUpsAll(
     val stars by FuStars.keys.collectAsState()
     LaunchedEffect(Unit) { FuStars.load(ctx) }
     var showNew by remember { mutableStateOf(false) }
-    var pickPerson by remember { mutableStateOf(false) }
     val snack = remember { SnackbarHostState() }
     val fu = rememberFuController(snack)
     val schedScope = androidx.compose.runtime.rememberCoroutineScope()
@@ -416,8 +365,23 @@ private fun FollowUpsAll(
 
     fun starred(e: FuEntry): Boolean = e.call?.starred ?: (e.key in stars)
     val every = entries(calls, texts)
+    // N17 The name row: the people with follow-ups in THIS tab (Open counts on Open, Done on Done), most first,
+    // ties A-Z, "No person" last; the picked one stays picked when the order changes.
+    val keyOf = remember(every) { every.associate { it.key to FollowUpsUi.personKey(it.number, it.person) } }
+    val inTab = every.filter { (!starredOnly || starred(it)) && if (showDone) !it.open else it.open && !it.hidden }
+    val people = remember(inTab, personKey) {
+        val groups = inTab.groupBy { keyOf[it.key] ?: FollowUpsUi.NO_PERSON }.toMutableMap()
+        if (personKey != null && personKey !in groups) groups[personKey] = emptyList()
+        val named = groups.filterKeys { it != FollowUpsUi.NO_PERSON }.map { (k, l) ->
+            val any = l.firstOrNull() ?: every.firstOrNull { keyOf[it.key] == k }
+            val label = any?.let { e -> TeamRepo.memberByNumber(e.number)?.first ?: Names.first(e.person) ?: e.person.ifBlank { e.number } } ?: "?"
+            UTab(k, label, l.size)
+        }.sortedWith(compareBy({ -it.badge }, { it.label.lowercase() }))
+        listOf(UTab("all", "All", inTab.size)) + named + listOfNotNull(groups[FollowUpsUi.NO_PERSON]?.let { UTab(FollowUpsUi.NO_PERSON, "No person", it.size) })
+    }
+    val personIndex = people.indexOfFirst { it.key == (personKey ?: "all") }.coerceAtLeast(0)
     val shown = every.filter {
-        (!starredOnly || starred(it)) && (personName == null || matches(it, personNumbers, personName))
+        (!starredOnly || starred(it)) && (personKey == null || keyOf[it.key] == personKey)
     }
     val all = shown.filter { it.open && !it.hidden }
     // WAITING ON YOU: tasks you gave where he is stuck, asks to extend or asked a question, pinned on top until answered.
@@ -434,8 +398,33 @@ private fun FollowUpsAll(
             }?.let { e.key to it }
         }.toMap()
     }
-    val pinned = all.filter { it.key in kinds && (needKind == null || kinds[it.key] == needKind) }
-        .sortedWith(compareBy({ kinds[it.key] }, { it.at }))
+    // N14 "📅 n deadline pending": the tasks you gave still waiting for his deadline (live, like Stuck and Extend).
+    val noDate = remember(teamTasks, calls, texts, now) {
+        if (!TeamRepo.activeNow) emptySet() else every.mapNotNull { e ->
+            TeamUi.taskOfLink(ctx, e.call?.linkId?.takeIf { it != 0L } ?: e.text?.linkId ?: 0L, teamTasks)
+                ?.takeIf { it.fromUid == TeamRepo.uid && TeamUi.deadlinePending(ctx, it, now) }?.let { e.key }
+        }.toSet()
+    }
+    val pinned = if (needKind == FollowUpsUi.NO_DATE) all.filter { it.key in noDate }.sortedBy { it.at }
+        else all.filter { it.key in kinds && (needKind == null || kinds[it.key] == needKind) }.sortedWith(compareBy({ kinds[it.key] }, { it.at }))
+    // A Needs you line opened this: Open tab, everyone, every follow-up; all outlined for a moment.
+    var needFlash by remember { mutableStateOf(false) }
+    LaunchedEffect(needKind) {
+        if (needKind == null) return@LaunchedEffect
+        onDoneTab(false); onPerson(null); onStarred(false)
+        needFlash = true
+        delay(2_000L)
+        needFlash = false
+    }
+    // The last one cleared: "✓ All done" for 2 seconds, then the normal view by itself.
+    var allDone by remember { mutableStateOf(false) }
+    LaunchedEffect(needKind, pinned.isEmpty()) {
+        if (needKind == null || pinned.isNotEmpty()) return@LaunchedEffect
+        allDone = true
+        delay(2_000L)
+        allDone = false
+        FollowUpsUi.needKind.value = null
+    }
     val rest = if (needKind != null) emptyList() else all.filter { it.key !in kinds }
     val review = rest.filter { it.inReview }.sortedByDescending { it.at }
     val open = rest.filter { !it.inReview }.sortedBy { it.at }
@@ -444,8 +433,8 @@ private fun FollowUpsAll(
     val finished = shown.filter { !it.open }.sortedByDescending { it.finishedAt }
     val waiting = toSchedule.size
     // Filtered to one person: that person's follow-ups with no time yet show on top (they have no place on the time list).
-    val noTimeHere = if (personName == null || showDone) emptyList() else
-        toSchedule.filter { (!starredOnly || it.starred) && matchesSched(it, personNumbers, personName) }.sortedBy { it.createdAt }
+    val noTimeHere = if (personKey == null || showDone) emptyList() else
+        toSchedule.filter { (!starredOnly || it.starred) && FollowUpsUi.personKey(it.number, it.name) == personKey }.sortedBy { it.createdAt }
     val today = LocalDate.now(ZoneId.systemDefault())
     val cs = MaterialTheme.colorScheme
 
@@ -476,6 +465,8 @@ private fun FollowUpsAll(
         }
         LazyColumn(
             state = listState,
+            // N17 swipe left / right moves along the name row.
+            modifier = if (needKind == null) Modifier.swipeTabs(people.size, personIndex) { onPerson(people[it].key.takeIf { k -> k != "all" }) } else Modifier,
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
@@ -505,12 +496,12 @@ private fun FollowUpsAll(
                     doneCount = finished.size,
                     sort = sort,
                     starredOnly = starredOnly,
-                    person = personName,
+                    people = people,
+                    personIndex = personIndex,
                     onDoneTab = onDoneTab,
                     onSort = onSort,
                     onStarred = onStarred,
-                    onPickPerson = { pickPerson = true },
-                    onClearPerson = { onPerson(null) },
+                    onPerson = { onPerson(people[it].key.takeIf { k -> k != "all" }) },
                 )
             }
 
@@ -518,7 +509,7 @@ private fun FollowUpsAll(
                 if (list.isEmpty()) return
                 item(key = "group-$key") { Box(Modifier.animateItem()) { DayHeader(title, count, color) } }
                 itemsIndexed(list, key = { _, e -> e.key }) { i, e ->
-                    Box(Modifier.animateItem()) { fu.Card(e, rowPos(i, list.size), now, starred(e), highlighted = outlined == e.key) }
+                    Box(Modifier.animateItem()) { fu.Card(e, rowPos(i, list.size), now, starred(e), highlighted = outlined == e.key || (needFlash && key == "waiting")) }
                 }
             }
 
@@ -534,8 +525,10 @@ private fun FollowUpsAll(
             } else {
                 if (needKind != null) {
                     item(key = "need-kind") {
+                        val label = when (needKind) { FollowUpsUi.STUCK -> "⚠ Stuck"; FollowUpsUi.EXTEND -> "📅 Deadline requests"; else -> "📅 Deadline pending" }
                         Box(Modifier.padding(bottom = 6.dp)) {
-                            SmallChip(RowChip("✕ Show all", ChipTone.BLUE, onClick = { FollowUpsUi.needKind.value = null }))
+                            SmallChip(if (allDone) RowChip("✓ All done", ChipTone.GREEN)
+                                else RowChip("$label · ${pinned.size}  ✕", ChipTone.BLUE, onClick = { FollowUpsUi.needKind.value = null }))
                         }
                     }
                 }
@@ -546,7 +539,7 @@ private fun FollowUpsAll(
                     }
                 }
                 // Plot files: steps you are CC on (start / done / late), read-only.
-                val ccRows = if (needKind != null || personName != null || starredOnly) emptyList() else teamTasks.mapNotNull { t ->
+                val ccRows = if (needKind != null || personKey != null || starredOnly) emptyList() else teamTasks.mapNotNull { t ->
                     TeamRepo.uid?.let { me -> PlotUi.ccStatus(t, me, now) }?.let { t to it }
                 }.sortedBy { it.first.due }
                 if (ccRows.isNotEmpty()) {
@@ -560,7 +553,7 @@ private fun FollowUpsAll(
                     item(key = "empty") {
                         EmptyPicture(
                             Icons.Rounded.PhoneCallback,
-                            if (starredOnly || personName != null) "Nothing here" else "Nothing to follow up",
+                            if (starredOnly || personKey != null) "Nothing here" else "Nothing to follow up",
                             "Remind yourself to call someone, text them, or both.",
                             button = "＋ Follow-up",
                             onButton = { showNew = true }
@@ -596,7 +589,6 @@ private fun FollowUpsAll(
     }
 
     if (showNew) FollowUpDialog(onDismiss = { showNew = false })
-    if (pickPerson) PersonFilterSheet(every, onPick = { pickPerson = false; onPerson(it) }, onDismiss = { pickPerson = false })
     fu.Sheets()
     sched.Sheets()
 }
@@ -673,6 +665,8 @@ internal fun FollowUpCard(
     val teamV by TeamSync.version.collectAsState()
     val teamLink = call?.linkId?.takeIf { it != 0L } ?: text?.linkId ?: 0L
     val teamTask = remember(teamLink, teamTasks, teamV) { if (TeamRepo.activeNow) TeamUi.taskOfLink(ctx, teamLink, teamTasks) else null }
+    // N11 Handed to someone outside the team: a plain follow-up now, keeping the old task's Timeline.
+    val handed = remember(teamLink, teamTasks, teamV) { if (teamTask == null) TeamLinks.handedOfLink(ctx, teamLink)?.let { id -> teamTasks.firstOrNull { it.id == id } } else null }
     val giver = teamTask != null && teamTask.fromUid == TeamRepo.uid
     // Passed down to you (his side): the task is the giver's, so only its Timeline.
     val passed = teamTask != null && teamTask.toUid == TeamRepo.uid
@@ -741,7 +735,6 @@ internal fun FollowUpCard(
             "Skip my call if ${Names.first(e.person) ?: "they"} replies".takeIf { !finished && call != null && call.autopilot && text != null },
         )
         if (more.isNotEmpty()) add(more.joinToString(" · "))
-        if (e.name.isNotBlank() && hasNumber) add("${e.person} · ${e.number}")
     }
 
     TaskCard(
@@ -770,8 +763,9 @@ internal fun FollowUpCard(
     ) {
         teamTask?.let { TeamBriefStrip(it) }
         // A team task's Timeline is its conversation.
-        val timeline: () -> Unit = teamTask?.let { tt -> { TeamUi.openTimeline(tt.id) } } ?: onTimeline
-        val tlLabel = teamTask?.let { TeamUi.timelineLabel(it) } ?: timelineLabel
+        val tlTask = teamTask ?: handed
+        val timeline: () -> Unit = tlTask?.let { tt -> { TeamUi.openTimeline(tt.id) } } ?: onTimeline
+        val tlLabel = tlTask?.let { TeamUi.timelineLabel(it) } ?: timelineLabel
         // His Done waits for your check: ✓ Received, thanks · ↩ Not done yet, the same on every card.
         val check = teamTask?.takeIf { giver && it.doneCheck && !finished }
         var notYet by remember(check?.id) { mutableStateOf(false) }

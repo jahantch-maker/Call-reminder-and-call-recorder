@@ -22,6 +22,10 @@
       ["Deadline locked", "On (default): once the person sets a deadline, they can only press 📅 Extend deadline and wait for approval.", "Deadline Friday 5 PM: to move it, they ask; the giver approves or keeps it.", "0.55"],
       ["Extend without asking", "How many times the person may move their own deadline without asking (default Never).", "Set to 1×: the first move goes through, the second one asks.", "0.55"],
       ["Not done yet", "↩ Not done yet sends the task back with a reason; their own reminder is cleared so they set it again.", "“Photo missing”: the task comes back to them with that reason.", ""],
+      ["Undo after Done", "Done, Received ✓ and Reopen reach the other phone only after the 5-second Undo bar closes. Undo inside those 5 seconds changes nothing for the other person. If the app is closed or offline, it goes on the next sync.", "Basharat ticks Done, then Undo: the giver never sees “Done, check it”.", "0.65.0"],
+      ["Reopen after Done", "The person who got the task can ↩ Reopen it after Done: it opens again for both, the giver's “Done, check it” goes, and the Timeline says “↩ Reopened by <name>”. Once the giver taps Received ✓, Reopen is not offered.", "Husnain ticks Done by mistake, then Reopen: the task is open again on both phones.", "0.65.0"],
+      ["Edit a task you gave", "Only the giver edits a given task; the person who got it has no Edit or Delete. New wording goes everywhere (both phones, the website, notifications, search; the old wording no longer matches), with a Timeline line “✎ Task changed: old → new”.", "“Buy 10 bags” → “Buy 12 bags”: Basharat's phone shows 12 bags.", "0.65.0"],
+      ["Edit › person", "Open task: another team member = the task moves to them. Someone outside the team = the team member's task is cancelled and leaves their phone (not counted in Team Performance), your follow-up goes on with the outside person and keeps the Timeline (“➜ Now with Riaz (outside the team)”). On a “Done, check it” task the person is locked: use ➜ Next part.", "Edit picks vendor Riaz: Husnain's task is cancelled.", "0.65.0"],
     ]],
     ["Urgent task with no deadline", [
       ["First reminder", "An urgent task with no deadline reminds the person after the set working hours (Access › Date rules, default 2 h).", "Given 11 AM, default: reminder at 1 PM.", "0.61.0"],
@@ -101,19 +105,30 @@
       ["Lock my phone like the team", "Owner only, on top of the Phone app settings menu (changed in 0.63.1). On: the owner's own phone follows the Locked rows like a team member's, so he can test them. Off (default): his phone keeps its own settings. Only the owner sees this switch.", "Turn it on, lock Theme = Dark for yourself, and your phone turns dark.", "0.63.0"],
     ]],
     ["Meetings", [
-      ["Six steps", "A meeting runs in 6 steps: Attendance · Last tasks · Team Performance · Today's points · Read-back · Minutes and close. Settings › Meeting steps sets the order, the minutes and which steps are on; Minutes and close is always on and last.", "Daily default: 1 + 2 + 3 + 1 + 2 = 9 min (Team Performance off).", "0.64.0"],
+      ["Six steps", "A meeting runs in 6 steps: Attendance · Last tasks · Team Performance · Today's points · Read-back · Minutes and close. Settings › Meetings sets the order, the minutes and which steps are on; Minutes and close is always on and last.", "Daily default: 1 + 2 + 3 + 1 + 2 = 9 min (Team Performance off).", "0.64.0"],
       ["Full screen", "A running meeting fills the page; only the main left menu stays, with a green dot on Meetings. On other pages a bar says “Meeting running · back to the meeting”.", "", "0.64.0"],
       ["One bottom bar", "+ Task, + Note and + Point are only in the bottom bar of a running meeting (and + Task in a meeting still open for changes). “Today: 2 tasks · 1 note · 1 point ▾” opens everything recorded so far.", "No + Task on Meeting tasks or inside Team Performance.", "0.64.0"],
       ["Task, not action", "What a person must do after a meeting is a Task: it goes to their phone with the 🤝 Meeting label. A decision with no task is written as a note.", "“Office starts at 9:30 AM from 1 Dec” = note.", "0.64.0"],
+      ["Meeting days and time", "Settings › Meetings: the daily meeting has a time and its days (default Sat–Thu, 11 AM); the weekly meeting has a day and a time (default Saturday, 11 AM). Holidays are skipped.", "Daily 10:30 AM, Sat–Thu.", "0.65.0"],
+      ["Who joins", "Settings › Meetings: tick the people of the daily and of the weekly meeting. Attendance and the + Task person list show only them (+ Task has “Show everyone” for the rest). While nobody is ticked, the whole team shows.", "Weekly meeting: managers only.", "0.65.0"],
+      ["Team Performance step people", "Settings switch “Team Performance step shows only this meeting's people” (one switch for daily and weekly, starts ON). The Team Performance section outside meetings always shows everyone.", "", "0.65.0"],
+      ["+ Task date and time", "What → Who → Date → Time. The calendar greys that person's off days and holidays; they can't be picked. Time is a list of that person's duty hours in 30-minute steps (today hides passed times). Nothing is filled in by itself; Give task waits for a time. Changing the person clears a date that is the new person's off day. No timetable = 11 AM–9 PM, Friday off. ✎ Fix uses the same picker.", "Bilal (Friday off): Fri 4 Dec is grey.", "0.65.0"],
+      ["Tmrw · Thu · Next meeting", "Tmrw and Thu pick the date, then the time list opens. Next meeting gives the date and the meeting's start time itself: in a daily meeting the next daily meeting, in a weekly meeting the next weekly one, holidays skipped. A shortcut on that person's off day or a holiday is grey.", "Daily meeting Sat 10:30 AM → Next meeting = Sun, 10:30 AM.", "0.65.0"],
       ["Attendance", "Step 1: Present or Not here yet (one tap). At Minutes and close each Not here yet must be set to Came late, Leave or Absent before the meeting can close.", "Bilal walks in at 10:20: at the end tap Came late.", "0.64.0"],
       ["Last tasks", "The last closed meeting's tasks (late first), then older meeting tasks still open with the meeting they came from.", "“📅 Sun 22 Nov · Weekly meeting”.", "0.64.0"],
       ["Team Performance in the meeting", "Step 3 is the Team Performance page itself (Overview · Person · Late reasons), live, with the same numbers. Clicks stay in the meeting.", "", "0.64.0"],
       ["Points", "A point is something to discuss: noted on the phone (Settings › New point for next meeting), raised with + Point, or left from the last meeting. Each has Make task · Add to notes · Next meeting. Points nobody handled move to the next meeting by themselves; “Moved 2×” shows when one moved twice or more.", "Faisal notes “Site 4 needs a second water tank” at 4 PM: it shows in the next meeting with his name.", "0.64.0"],
       ["Read-back", "Each task is read aloud and tapped Agreed. ✎ fixes a wrong person or date. Next asks first if some are not agreed.", "“2 tasks not agreed yet. Go on anyway?”", "0.64.0"],
-      ["Open for changes", "After Close the minutes stay open for changes for the minutes set in Settings › Meeting steps (default 30), with a countdown and Lock now. Then they lock for good. A change after WhatsApp sharing shows “Changed after sharing · Share again”.", "Closed 10:40 with 30 min: notes can be added until 11:10.", "0.64.0"],
+      ["Open for changes", "After Close the minutes stay open for changes for the minutes set in Settings › Meetings (default 30), with a countdown and Lock now. Then they lock for good. A change after WhatsApp sharing shows “Changed after sharing · Share again”.", "Closed 10:40 with 30 min: notes can be added until 11:10.", "0.64.0"],
       ["Never closed", "A meeting whose browser was shut shows “Not closed” in Past meetings, with Continue meeting (it opens at the step it reached).", "", "0.64.0"],
       ["Meeting tasks", "Pending tasks from all meetings, grouped by meeting, late first in each, with Newest / Oldest and a person filter. Done ones are seen in Past meetings.", "", "0.64.0"],
       ["Late reasons tab", "Team Performance › Late reasons: why tasks were late in the period, red = their own reasons, grey = outside. Tap a reason to see its tasks. Seen by everyone who sees Team Performance.", "", "0.64.0"],
+    ]],
+    ["Phone lists", [
+      ["Needs you lines", "Every Needs you line on Home opens its section with only those tasks, outlined for a moment, with a chip like “📅 Need your deadline · 5 ✕”. The list is live: a task leaves when it no longer fits (deadline set) and a new one joins. When the last one goes: “✓ All done” for 2 seconds, then the normal view. Leaving the tab clears it; a Timeline opened and closed keeps it.", "“5 tasks need your deadline” → My tasks with those 5.", "0.65.0"],
+      ["Swipe lists", "My tasks: swipe left or right to change the list (All → Plot files → Assigned to me → …). Follow-ups: a name row under Open | Done (All, then the people with follow-ups in that tab, most first, ties A–Z, “No person” last); swipe moves along it. Leaving the tab and coming back lands on All.", "", "0.65.0"],
+      ["Contacts button", "Contacts opens the phone's own Contacts app straight away. If it can't, the usual Android choice shows.", "", "0.65.0"],
+      ["Cards", "An opened card shows no name · number line (the chip has the name) and the list only when it is a real list; “No list” is never shown.", "", "0.65.0"],
     ]],
     ["Access", [
       ["Pick a person or designation", "One picker with the person's photo (or the designation's colour) inside it; the name shows only once. ‹ and › beside it go to the previous and next one in the list.", "On Theme, press › to check the next person without opening the list.", "0.63.1"],
@@ -134,7 +149,7 @@
     ]],
   ];
 
-  const LATEST = "0.64.0";   // bump with each build: rules changed in it get the green tag
+  const LATEST = "0.65.0";   // bump with each build: rules changed in it get the green tag
   RB.rulesHtml = () => {
     const n = RB.RULES.reduce((t, [, rs]) => t + rs.length, 0);
     // The search sits in the card's frozen top, so it stays in view while the rules scroll (Settings redesign J4).

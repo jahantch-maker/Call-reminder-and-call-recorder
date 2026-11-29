@@ -206,7 +206,7 @@ fun TaskCard(
             enter = expandVertically(tween(220)) + fadeIn(tween(220)),
             exit = shrinkVertically(tween(180)) + fadeOut(tween(140)),
         ) {
-            Column(Modifier.fillMaxWidth().padding(start = if (showTick && !panelFromEdge) 52.dp else 12.dp, end = 12.dp, bottom = 10.dp)) {
+            Column(Modifier.fillMaxWidth().padding(start = if (showTick && !panelFromEdge) 52.dp else 12.dp, end = 12.dp, bottom = 6.dp)) {
                 val acts = CardActions(done, if (tickEnabled && !done) onTick else null, onCall, onWhatsApp)
                 CompositionLocalProvider(LocalCardActions provides acts) { expandedContent?.invoke(this) }
             }
@@ -281,7 +281,8 @@ fun CardPanel(
     onNextPart: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    details.forEach {
+    // N16 an empty line never leaves a gap between the chips and "# Task no.".
+    details.filter { it.isNotBlank() }.forEach {
         Text(it, fontSize = 12.5.sp, lineHeight = 16.sp, color = cs.onSurfaceVariant)
     }
     val acts = LocalCardActions.current
@@ -322,7 +323,8 @@ fun CardPanel(
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = if (l.danger) cs.error else cs.primary,
-                    modifier = Modifier.clickable(onClick = l.onClick).padding(vertical = 5.dp)
+                    // N16 tighter between wrapped link rows (Timeline · Edit · … · Delete).
+                    modifier = Modifier.clickable(onClick = l.onClick).padding(vertical = 3.dp)
                 )
             }
         }

@@ -418,6 +418,8 @@ object FollowUps {
             SmsStore.markDone(it.id, linked = false)
             SmsStore.addLog(it.id, SmsLogEntry(System.currentTimeMillis(), SmsLogEntry.Status.MOVED, MOVED_TO_MY_TASKS))
         }
+        // N11 The team link finds this task by its id, not its words (the giver may change the wording).
+        link?.let { l -> TeamLinks.putMap(c, "fuMoved", TeamLinks.map(c, "fuMoved").also { it[l.toString()] = task.id.toString() }) }
         return task
     }
 
