@@ -116,8 +116,10 @@ class DisplaySizeTest(private val size: Int, private val phone: String) {
                     if (broken || (0 until r.lineCount).any { r.isLineEllipsized(it) }) cut += t.replace("\n", " ")
                 }
             }
-            // A row that scrolls sideways may hold more than the screen on purpose.
+            // A row that scrolls sideways may hold more than the screen on purpose: check only what is fully on screen
+            // (the page you see of a sliding pager, a tab in view), not the parts waiting off to the side.
             if (n.config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange) == null) n.children.forEach { walk(it) }
+            else n.children.filter { it.boundsInRoot.left >= -1f && it.boundsInRoot.right <= width + 1f }.forEach { walk(it) }
         }
         walk(root)
         File(out, "report.txt").appendText(

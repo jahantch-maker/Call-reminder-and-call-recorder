@@ -29,6 +29,16 @@ object ChangeLog {
 
     val entries = listOf(
         Entry(
+            "0.65.1", "29 Nov",
+            new = listOf(
+                "My tasks lists and Follow-ups people now slide with your finger, and the line under the tab slides along",
+                "Both tab rows look the same: the same height, the same badges and the same gaps",
+            ),
+            fixed = listOf(
+                "Swipe works everywhere on the screen, also below a short list, and no longer stops after a few tabs",
+            ),
+        ),
+        Entry(
             "0.65.0", "29 Nov",
             new = listOf(
                 "Needs you lines on Home open their list with only those tasks, live, with a chip to clear it",

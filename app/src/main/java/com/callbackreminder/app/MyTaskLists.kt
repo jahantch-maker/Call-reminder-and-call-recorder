@@ -12,6 +12,11 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.background
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -107,16 +112,13 @@ internal val NoTimeFg: Color @Composable get() = Tones.amber.fg
  * 🤝 Helping, your lists, ＋ New list. Tasks in no list show only in All. [selected] -1 is All, -2 Assigned to me.
  */
 @Composable
-internal fun ListTabs(
-    lists: List<TaskList>, selected: Long, onSelect: (Long) -> Unit, onNewList: () -> Unit,
-    assigned: Boolean = false, assignedNew: Int = 0,
-    helping: Boolean = false, helpingNew: Int = 0,
-    /** Plot files: open plot step tasks; the tab is hidden when there are none. */
-    plotCount: Int = 0,
-) {
-    val tabs = listTabs(lists, assigned, assignedNew, helping, helpingNew, plotCount)
-    UnderlineTabs(tabs, tabs.indexOfFirst { it.key == selected.toString() }, { onSelect(tabs[it].key.toLong()) }) {
-        TextButton(onClick = onNewList, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("＋ New list", fontWeight = FontWeight.SemiBold, fontSize = TAB_TEXT) }
+internal fun ListTabs(tabs: List<UTab>, selected: Int, onSelect: (Int) -> Unit, pos: () -> Float, onNewList: () -> Unit) {
+    UnderlineTabs(tabs, selected, onSelect, pos) {
+        // Built like a tab (not a TextButton, whose taller touch size pushed this row 4 dp lower than Follow-ups).
+        Column(Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onNewList).padding(horizontal = 9.dp, vertical = 4.dp)) {
+            Text("＋ New list", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, fontSize = TAB_TEXT, maxLines = 1)
+            Spacer(Modifier.height(6.dp))
+        }
     }
 }
 
@@ -125,9 +127,9 @@ internal fun listTabs(
     lists: List<TaskList>, assigned: Boolean, assignedNew: Int, helping: Boolean, helpingNew: Int, plotCount: Int,
 ): List<UTab> = buildList {
     add(UTab(ALL_LISTS.toString(), "All"))
-    if (plotCount > 0) add(UTab(PLOT_LIST.toString(), "Plot files", plotCount, blue = true))
-    if (assigned) add(UTab(ASSIGNED_LIST.toString(), "Assigned to me", assignedNew, blue = true))
-    if (helping) add(UTab(HELPING_LIST.toString(), "🤝 Helping", helpingNew, blue = true))
+    if (plotCount > 0) add(UTab(PLOT_LIST.toString(), "Plot files", plotCount))
+    if (assigned) add(UTab(ASSIGNED_LIST.toString(), "Assigned to me", assignedNew))
+    if (helping) add(UTab(HELPING_LIST.toString(), "🤝 Helping", helpingNew))
     lists.filter { it.id != MyTaskStore.UNSORTED }.forEach { l -> add(UTab(l.id.toString(), l.name)) }
 }
 
@@ -139,25 +141,58 @@ const val PLOT_LIST = -4L
 /** N16 One text size for every tab row and filter chip row (My tasks lists, Follow-ups people). */
 internal val TAB_TEXT = 13.sp
 
-/** One underlined tab: [badge] a blue dot count (new ones) or, with [blue] false, a grey count. */
-data class UTab(val key: String, val label: String, val badge: Int = 0, val blue: Boolean = false)
+/** One underlined tab with an optional count [badge] (N18: the same dark badge on every tab row). */
+data class UTab(val key: String, val label: String, val badge: Int = 0)
 
 /**
- * 29 Nov (N16, N17) The one underlined tab row (My tasks lists, Follow-ups people): small text like the chip rows,
- * the picked tab always scrolled into view, [trailing] after the last tab.
+ * 29 Nov (N16, N17, N18) The one underlined tab row (My tasks lists, Follow-ups people): small text like the chip rows,
+ * the picked tab always scrolled into view, [trailing] after the last tab. The same height on every screen, and the
+ * line under the picked tab slides with the page while you swipe ([pos]: the page, with its part-way fraction).
  */
 @Composable
-internal fun UnderlineTabs(tabs: List<UTab>, selected: Int, onSelect: (Int) -> Unit, trailing: (@Composable () -> Unit)? = null) {
+internal fun UnderlineTabs(
+    tabs: List<UTab>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    pos: (() -> Float)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) {
     val state = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(selected, tabs.size) { if (selected in tabs.indices) state.animateScrollToItem(maxOf(0, selected - 1)) }
-    androidx.compose.foundation.lazy.LazyRow(
-        state = state,
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        items(tabs.size, key = { tabs[it].key }) { i -> ListTab(tabs[i], i == selected) { onSelect(i) } }
-        if (trailing != null) item(key = "trailing") { trailing() }
+    val line = MaterialTheme.colorScheme.primary
+    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.BottomStart) {
+        Box(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+            androidx.compose.foundation.lazy.LazyRow(
+                state = state,
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                items(tabs.size, key = { tabs[it].key }) { i -> ListTab(tabs[i], i == selected) { onSelect(i) } }
+                if (trailing != null) item(key = "trailing") { trailing() }
+            }
+            Box(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(bottom = 4.dp)
+                    .offset {
+                        val p = (pos?.invoke() ?: selected.toFloat()).coerceIn(0f, maxOf(0, tabs.size - 1).toFloat())
+                        val seen = state.layoutInfo.visibleItemsInfo
+                        fun mid(i: Int) = seen.firstOrNull { it.index == i }?.let { it.offset + it.size / 2f }
+                        val lo = kotlin.math.floor(p).toInt()
+                        val a = mid(lo)
+                        val b = mid(lo + 1)
+                        val x = when {
+                            a != null && b != null -> a + (b - a) * (p - lo)
+                            a != null -> a
+                            else -> -10_000f
+                        }
+                        IntOffset((x - 14.dp.toPx()).roundToInt(), 0)
+                    }
+                    .size(28.dp, 3.dp)
+                    .background(line, RoundedCornerShape(2.dp))
+            )
+        }
     }
 }
 
@@ -178,18 +213,13 @@ private fun ListTab(t: UTab, on: Boolean, onClick: () -> Unit) {
             )
             if (t.badge > 0) {
                 Spacer(Modifier.width(4.dp))
-                val (bg, fg) = if (t.blue) Tones.blue.fg to Tones.blue.bg else (if (on) cs.primary else cs.surfaceVariant) to (if (on) cs.onPrimary else cs.onSurfaceVariant)
-                Surface(color = bg, shape = RoundedCornerShape(50)) {
-                    Text("${t.badge}", color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp))
+                Surface(color = Tones.blue.fg, shape = RoundedCornerShape(50)) {
+                    Text("${t.badge}", color = Tones.blue.bg, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp))
                 }
             }
         }
-        Spacer(Modifier.height(3.dp))
-        Surface(
-            color = if (on) cs.primary else Color.Transparent,
-            shape = RoundedCornerShape(2.dp),
-            modifier = Modifier.height(3.dp).width(28.dp)
-        ) {}
+        // Room for the sliding line (drawn by the row).
+        Spacer(Modifier.height(6.dp))
     }
 }
 

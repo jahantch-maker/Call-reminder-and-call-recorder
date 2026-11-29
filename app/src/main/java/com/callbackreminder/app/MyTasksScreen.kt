@@ -5,6 +5,7 @@ import android.net.Uri
 import android.text.format.DateFormat
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -423,7 +424,18 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
         }
     ) { padding ->
         PullRefresh(Modifier.fillMaxSize()) {
-        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        // N18 The lists slide like Google Tasks: one page per list, the header above them.
+        val oneTime = sub == MyTasksUi.ONE_TIME
+        val tabs = listTabs(lists, inTeam, assignedNew, inTeam, helpingNew, plotCount)
+        val selKey = if (oneTime) listSel.toString() else "dossier"
+        val keys = when {
+            !oneTime -> listOf("dossier")
+            needKind != null -> listOf(selKey)
+            else -> tabs.map { it.key }
+        }
+        val pages = remember { PageLists() }
+        val pager = rememberTabPager(keys, selKey) { k -> if (k != "dossier") { listSel = k.toLong(); completedOpen = false } }
+        val listState = pages.of(selKey)
         // Which list item holds each task, filled as the list is built (for the exact jump to an outlined task).
         val groupOf = remember { HashMap<Long, String>() }
         // An outlined task further down: scroll until its row shows, then it brings itself fully into view (asked
@@ -439,23 +451,12 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
             delay(3_000L)
             if (highlightId == id) highlightId = null
         }
-        // N16 swipe left / right changes the list (All → Plot files → Assigned to me → …).
-        val swipeTabs = listTabs(lists, inTeam, assignedNew, inTeam, helpingNew, plotCount)
-        LazyColumn(
-            state = listState,
-            modifier = if (sub == MyTasksUi.ONE_TIME && needKind == null) Modifier.swipeTabs(swipeTabs.size, swipeTabs.indexOfFirst { it.key == listSel.toString() }) {
-                listSel = swipeTabs[it].key.toLong(); completedOpen = false
-            } else Modifier,
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = padding.calculateTopPadding() + 8.dp,
-                bottom = padding.calculateBottomPadding() + 96.dp
-            ),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            groupOf.clear()
-            item(key = "header") {
+        val bg = MaterialTheme.colorScheme.background
+        TabPagerLayout(pager, keys, pages, swipe = keys.size > 1, header = {
+            Column(
+                Modifier.fillMaxWidth().background(bg).padding(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 PageTitleRow(
                     "My tasks",
                     when {
@@ -467,12 +468,8 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
                     noTime = tasks.count { !it.done && !it.timed },
                     onNoTime = onOpenToSchedule,
                 )
-            }
-
-            // New or changed by the owner on the website: stays until he taps OK (locked 25 Nov).
-            if (dossierNews.isNotEmpty()) item(key = "dossier-news") { DossierNewsCard(dossierNews) { TeamDossier.ack(ctx) } }
-
-            item(key = "sub") {
+                // New or changed by the owner on the website: stays until he taps OK (locked 25 Nov).
+                if (dossierNews.isNotEmpty()) DossierNewsCard(dossierNews) { TeamDossier.ack(ctx) }
                 // N16 ☆ sits next to Tasks · Dossier, like Follow-ups (Dossier keeps its own Starred chip).
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     KindTabs(
@@ -482,20 +479,23 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
                         onSelect = { sub = it },
                         modifier = Modifier.weight(1f),
                     )
-                    if (sub == MyTasksUi.ONE_TIME) StarToggle(starredOnly) { starredOnly = it } else Spacer(Modifier.size(48.dp))
+                    if (oneTime) StarToggle(starredOnly) { starredOnly = it } else Spacer(Modifier.size(48.dp))
                 }
-            }
-
-            if (sub == MyTasksUi.ONE_TIME) {
-                // One row: the lists, ☆, and ⋮ (sort and the list's own menu).
-                item(key = "lists") {
+                if (oneTime) {
+                    // One row: the lists and ⋮ (sort and the list's own menu).
+                    val swiping = keys.size > 1
+                    val picked = tabs.indexOfFirst { it.key == (if (swiping) keys.getOrNull(pager.currentPage) else selKey) }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f)) {
                             ListTabs(
-                                lists = lists, selected = listSel, onSelect = { listSel = it; completedOpen = false }, onNewList = { newList = true },
-                                assigned = inTeam, assignedNew = assignedNew,
-                                helping = inTeam, helpingNew = helpingNew,
-                                plotCount = plotCount,
+                                tabs = tabs,
+                                selected = picked,
+                                onSelect = { i ->
+                                    if (swiping) scope.launch { pager.animateScrollToPage(i) }
+                                    else { listSel = tabs[i].key.toLong(); completedOpen = false }
+                                },
+                                pos = { if (swiping) pager.currentPage + pager.currentPageOffsetFraction else picked.toFloat() },
+                                onNewList = { newList = true },
                             )
                         }
                         Box {
@@ -534,6 +534,37 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
                         }
                     }
                 }
+            }
+        }) { key, state, top ->
+        // This page's list (the same filters as before, for its own tab).
+        val sel = if (key == "dossier") listSel else key.toLong()
+        val mine = key == selKey
+        val current = lists.firstOrNull { it.id == sel }
+        val inView = when (sel) {
+            ALL_LISTS -> tasks
+            ASSIGNED_LIST -> tasks.filter { t -> teamOf[t.id]?.let { fromSel == null || it.fromFirst == fromSel } == true }
+            HELPING_LIST -> emptyList()
+            PLOT_LIST -> tasks.filter { t -> teamOf[t.id]?.plot == true }
+            else -> tasks.filter { it.listId == sel }
+        }
+        val newOnTop = sel == ASSIGNED_LIST
+        val viewPending = inView.filter { !it.done && (!starredOnly || it.starred) && fitsNeed(it) }
+        val viewDone = if (needKind != null) emptyList() else inView.filter { it.done && (!starredOnly || it.starred) }.sortedByDescending { it.doneAt }
+        fun mark(id: Long, item: String) { if (mine) groupOf[id] = item }
+        LazyColumn(
+            state = state,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                bottom = padding.calculateBottomPadding() + 96.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (mine) groupOf.clear()
+            // Room for the header, which scrolls away with this list.
+            item(key = "top") { Spacer(Modifier.height(top)) }
+            if (key != "dossier") {
                 if (needKind != null) item(key = "need-chip") {
                     val n = viewPending.size
                     SmallChip(when {
@@ -542,7 +573,7 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
                         else -> RowChip("📅 Need your deadline · $n  ✕", ChipTone.ORANGE, onClick = { MyTasksUi.needKind.value = null })
                     })
                 }
-                if (listSel == ASSIGNED_LIST && givers.size > 1) {
+                if (sel == ASSIGNED_LIST && givers.size > 1) {
                     item(key = "from") {
                         Row(
                             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -555,10 +586,10 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
                         }
                     }
                 }
-                if (listSel == HELPING_LIST) helpingItems(meUid, helpThreads, helpSeen, helpDoneOpen) { helpDoneOpen = !helpDoneOpen }
+                if (sel == HELPING_LIST) helpingItems(meUid, helpThreads, helpSeen, helpDoneOpen) { helpDoneOpen = !helpDoneOpen }
                 val freshOnTop = if (newOnTop) viewPending.filter { it.id in newIds }.sortedByDescending { it.id } else emptyList()
                 if (freshOnTop.isNotEmpty()) {
-                    freshOnTop.forEach { groupOf[it.id] = "g-new" }
+                    freshOnTop.forEach { mark(it.id, "g-new") }
                     item(key = "g-new") {
                         Column {
                             DayHeader("New", "${freshOnTop.size}", MaterialTheme.colorScheme.primary)
@@ -571,11 +602,11 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
                         }
                     }
                 }
-                if (viewPending.isEmpty() && listSel != HELPING_LIST) {
+                if (viewPending.isEmpty() && sel != HELPING_LIST) {
                     item(key = "empty-one") {
                         when {
                             starredOnly -> HintText("No starred tasks here.")
-                            listSel == ASSIGNED_LIST -> HintText("Nothing given to you right now.")
+                            sel == ASSIGNED_LIST -> HintText("Nothing given to you right now.")
                             viewDone.isNotEmpty() -> EmptyPicture(Icons.Rounded.DoneAll, "All done here", "Well done! Nothing left on this list.")
                             else -> EmptyPicture(
                                 Icons.Rounded.TaskAlt,
@@ -590,7 +621,7 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
                 if (current == null || current.byDate) {
                     // By date: Overdue / Today / Tomorrow / dates, like Follow-ups (All lists and By date lists).
                     allGroups(viewPending.filter { it !in freshOnTop }, now).forEach { (title, group) ->
-                        group.forEach { groupOf[it.id] = "g-$title" }
+                        group.forEach { mark(it.id, "g-$title") }
                         item(key = "g-$title") {
                             Column {
                                 DayHeader(
@@ -612,7 +643,7 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
                         }
                     }
                 } else if (viewPending.isNotEmpty()) {
-                    viewPending.forEach { groupOf[it.id] = "list-${current.id}" }
+                    viewPending.forEach { mark(it.id, "list-${current.id}") }
                     item(key = "list-${current.id}") {
                         TaskGroup {
                             ReorderableTasks(
@@ -629,7 +660,7 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
                 if (viewDone.isNotEmpty()) {
                     item(key = "completed") { CompletedHeader(viewDone.size, completedOpen) { completedOpen = !completedOpen } }
                     if (completedOpen) {
-                        viewDone.forEach { groupOf[it.id] = "completed-list" }
+                        viewDone.forEach { mark(it.id, "completed-list") }
                         item(key = "completed-list") {
                             TaskGroup {
                                 viewDone.forEachIndexed { i, t ->
@@ -706,6 +737,7 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
                     }
                 }
             }
+        }
         }
         SlimTitleBar(listState, "My tasks", padding.calculateTopPadding(), Modifier.align(Alignment.TopCenter))
         }
