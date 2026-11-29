@@ -96,7 +96,7 @@ fun FormDialog(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val side = if (compact) 14.dp else 24.dp
-    Dialog(
+    ScaledDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
@@ -630,6 +630,16 @@ fun FollowUpDialog(
     val reassignTo = remember(number, givenTask, teamUsers) {
         givenTask?.let { g -> TeamRepo.memberByNumber(number)?.takeIf { it.uid != g.toUid } }
     }
+    // N11 Any task you gave behind this follow-up (open or waiting for your check): Save sends your new wording to it.
+    val givenAny = remember(teamTasks) {
+        if (editing && TeamRepo.activeNow) TeamUi.taskOfLink(ctx, linkId, teamTasks)?.takeIf { it.fromUid == TeamRepo.uid && (it.open || it.doneCheck) } else null
+    }
+    // "Done, check it": the person is locked; ➜ Next part hands it over.
+    val personLocked = givenAny?.doneCheck == true
+    // An open task you gave, now with someone outside the team: Save cancels it for the team member.
+    val outsider = remember(number, givenTask, teamUsers) {
+        givenTask?.takeIf { g -> number.isNotBlank() && TeamRepo.memberByNumber(number) == null && !SmsStore.sameNumber(number, g.toPhone) }
+    }
     val callEff = callOn && hasPerson
     val textEff = textOn && hasPerson && teamMember == null
 
@@ -696,6 +706,10 @@ fun FollowUpDialog(
             attach.forEach { a -> TeamRepo.send(pt, a.kind, "", data = a.data, durMs = a.durMs) }
             if (pt.hisDate && promise > 0L && promise != pt.due) TeamRepo.setHisDate(pt, promise)
         }
+        if (outsider != null) {
+            TeamLinks.handOut(ctx, outsider, name.ifBlank { number })
+            Toast.makeText(ctx, "Cancelled for ${outsider.toFirst} · now with ${Names.first(name) ?: number}", Toast.LENGTH_SHORT).show()
+        } else givenAny?.let { TeamRepo.rename(it, task) }
         if (givenTask != null && reassignTo != null) {
             TeamRepo.reassign(givenTask, reassignTo)
             Toast.makeText(ctx, "Given to ${reassignTo.first} instead of ${givenTask.toFirst}", Toast.LENGTH_SHORT).show()
@@ -792,7 +806,14 @@ fun FollowUpDialog(
                 number = num
             }
         } else {
-            ContactCard(name = name, number = number, onClear = { name = ""; number = "" }, compact = true)
+            ContactCard(name = name, number = number, onClear = if (personLocked) null else ({ name = ""; number = "" }), compact = true)
+            if (personLocked) {
+                Text("To hand over, use ➜ Next part", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+            }
+            if (outsider != null) {
+                Text("👥 Save gives it to ${Names.first(name) ?: number} (outside the team): it is cancelled in ${outsider.toFirst}'s app", fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+            }
             if (reassignTo != null && givenTask != null) {
                 Text("👥 Save gives it to ${reassignTo.first}: it leaves ${givenTask.toFirst}'s app", fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)

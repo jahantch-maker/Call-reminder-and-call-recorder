@@ -376,6 +376,9 @@ object MyTaskStore {
     fun list(id: Long): TaskList? = _lists.value.firstOrNull { it.id == id }
     fun listName(id: Long): String = list(id)?.name ?: "No list"
 
+    /** N16 The list's name only for a real list ("No list" is never shown on a card). */
+    fun realListName(id: Long): String? = if (id == UNSORTED) null else list(id)?.name
+
     @Synchronized
     fun addList(name: String): TaskList {
         val id = prefs().getLong("nextListId", 1L)
@@ -487,6 +490,16 @@ object MyTaskStore {
         if (t.hasPerson) RecentPeople.record(appCtx, t.name, t.number)
         TaskAlarms.cancelTaskNotification(appCtx, id)
         if (!t.done) TaskAlarms.scheduleTask(appCtx, t)
+    }
+
+    /** N11 The giver changed a team task's wording: only the title changes. */
+    @Synchronized
+    fun setTitle(id: Long, title: String) {
+        val old = get(id) ?: return
+        if (old.title == title) return
+        save(_items.value.map { if (it.id == id) it.copy(title = title) else it })
+        TaskAlarms.cancelTaskNotification(appCtx, id)
+        if (!old.done) TaskAlarms.scheduleTask(appCtx, old.copy(title = title))
     }
 
     @Synchronized

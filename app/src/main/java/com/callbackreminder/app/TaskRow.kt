@@ -695,14 +695,20 @@ fun CoroutineScope.offerUndo(host: SnackbarHostState, message: String, undo: () 
 
 /** The Undo bar for [seconds] (10 for a deadline request or answer). */
 fun CoroutineScope.offerUndoFor(host: SnackbarHostState, message: String, seconds: Long, undo: () -> Unit) {
+    // N9 Team changes (Done, Received ✓, Reopen) wait while the bar is open, so Undo undoes them on both phones.
     launch {
-        host.currentSnackbarData?.dismiss()
-        val closer = launch {
-            kotlinx.coroutines.delay(seconds * 1_000L)
+        TeamSync.holdForUndo()
+        try {
             host.currentSnackbarData?.dismiss()
+            val closer = launch {
+                kotlinx.coroutines.delay(seconds * 1_000L)
+                host.currentSnackbarData?.dismiss()
+            }
+            val res = host.showSnackbar(message, actionLabel = "Undo", duration = SnackbarDuration.Indefinite)
+            closer.cancel()
+            if (res == SnackbarResult.ActionPerformed) undo()
+        } finally {
+            TeamSync.releaseUndo()
         }
-        val res = host.showSnackbar(message, actionLabel = "Undo", duration = SnackbarDuration.Indefinite)
-        closer.cancel()
-        if (res == SnackbarResult.ActionPerformed) undo()
     }
 }

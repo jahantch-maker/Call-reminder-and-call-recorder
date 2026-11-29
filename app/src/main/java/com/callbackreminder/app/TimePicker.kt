@@ -817,10 +817,11 @@ fun HowLongRow(length: Int, onLength: (Int) -> Unit, modifier: Modifier = Modifi
     val need = length <= 0
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         ChipHeading(if (need) "HOW LONG · pick one first" else "HOW LONG", warn = need)
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        // N16 the chips wrap to a second line instead of running off the screen (4h was cut).
+        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+        androidx.compose.foundation.layout.FlowRow(
+            Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(5.dp),
-            verticalAlignment = Alignment.CenterVertically
         ) {
             choices.forEach { m ->
                 val on = length == m

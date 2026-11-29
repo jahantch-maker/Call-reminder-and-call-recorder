@@ -1295,6 +1295,13 @@ object TeamRepo {
         if (first > 0L && now - first > 60_000L && !t.plot) ReasonAsk.askTeamTask(t, ReasonAsk.LATE)
     }
 
+    /** 29 Nov (N10) He reopened his Done before the giver checked it: the task is open again for both. */
+    fun reopenByHim(t: TeamTask) {
+        if (!Reopen.cloudDone(t)) return
+        val st = if (t.due > 0L) Team.DATED else if (t.seenAt > 0L) Team.SEEN else Team.SENT
+        update(t, mapOf("status" to st, "doneAt" to 0L, "proofAt" to 0L), "↩ Reopened by ${t.toFirst}")
+    }
+
     /** Received, thanks ✓: closes it and thanks him. */
     fun check(t: TeamTask) {
         update(t, mapOf("status" to Team.CHECKED, "checkedAt" to System.currentTimeMillis()), "${t.fromFirst}: Received, thanks ✓")
@@ -1396,6 +1403,23 @@ object TeamRepo {
                 }
             }.onFailure { CrashLog.record(appCtx, it, "Team next part") }
         }
+    }
+
+    /**
+     * 29 Nov (N11) Edit gave it to someone outside the team: the team member's task is cancelled (gone from his phone,
+     * not counted in Team Performance) and the giver's follow-up goes on with [name], keeping this Timeline.
+     */
+    fun handOut(t: TeamTask, name: String) {
+        val me = _me.value ?: return
+        update(t, mapOf("status" to Team.CANCELLED, "passedTo" to name), "➜ Now with $name (outside the team) · by ${me.first}")
+    }
+
+    /** N11 The giver changed the wording: the new wording goes to both phones and the website. */
+    fun rename(t: TeamTask, title: String) {
+        val me = _me.value ?: return
+        val new = title.trim()
+        if (new.isEmpty() || new == t.title) return
+        update(t, mapOf("title" to new), "✎ Task changed: ${t.title} → $new · by ${me.first}")
     }
 
     fun cancel(t: TeamTask) {

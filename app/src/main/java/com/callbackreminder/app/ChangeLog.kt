@@ -29,6 +29,22 @@ object ChangeLog {
 
     val entries = listOf(
         Entry(
+            "0.65.0", "29 Nov",
+            new = listOf(
+                "Needs you lines on Home open their list with only those tasks, live, with a chip to clear it",
+                "Follow-ups: a row of names under Open and Done; swipe left or right to change person. My tasks: swipe to change list",
+                "A team task's new wording reaches the other phone, the website and search",
+                "Edit a task you gave to someone outside the team: the team member's task is cancelled and your follow-up keeps its Timeline",
+                "Contacts opens the phone's own Contacts app straight away",
+                "Tighter spacing and the same text sizes on every screen, Settings pages too",
+            ),
+            fixed = listOf(
+                "Undo after Done now really undoes it on the other phone too",
+                "Reopen after Done opens the task again for the giver too",
+                "My tasks cards no longer show \"No list\"",
+            ),
+        ),
+        Entry(
             "0.64.0", "29 Nov",
             new = listOf(
                 "Settings › New point for next meeting: note something to discuss and it waits in the next meeting with your name. Your points show below until the meeting handles them",

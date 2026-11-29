@@ -62,7 +62,8 @@
   /** Everyone this person may see (Access levels › Team Performance › how far), minus the ones hidden in Settings. */
   function people(withHidden) {
     const vis = RB.visibleSeats(), ids = new Set(vis.map((s) => s.uid)), hid = new Set(cfg().hidden);
-    return D.members.filter((m) => m.status === "active" && ids.has(m.uid) && (withHidden || !hid.has(m.uid)))
+    const only = RB.meet && RB.meet.tpOnly();   // 29 Nov N8: in a meeting's Team Performance step, only that meeting's people
+    return D.members.filter((m) => m.status === "active" && ids.has(m.uid) && (withHidden || !hid.has(m.uid)) && (!only || only.has(m.uid)))
       .sort((a, b) => RB.first(a.name).localeCompare(RB.first(b.name)));
   }
 
@@ -93,7 +94,9 @@
     });
     const day = D.days[uid] || {};
     // The team task behind a follow-up (same title, he gave it or got it), newest open first: "Basharat → Husnain (→ Ilyas)".
-    const taskOf = (f) => { const k = (f.title || "").trim(); return k ? D.tasks.filter((t) => (t.title || "").trim() === k && (t.fromUid === uid || t.toUid === uid) && t.status !== "cancelled")
+    // N11 phones from 0.65.0 send the team task's id with each follow-up (a renamed task still matches); older phones by the same words.
+    const taskOf = (f) => { if (f.team) { const t = D.tasks.find((x) => x.id === f.team && x.status !== "cancelled"); if (t || D.tasks.some((x) => x.id === f.team)) return t || null; }
+      const k = (f.title || "").trim(); return k ? D.tasks.filter((t) => (t.title || "").trim() === k && (t.fromUid === uid || t.toUid === uid) && t.status !== "cancelled")
       .sort((a, b) => (b.status !== "done" && b.status !== "checked") - (a.status !== "done" && a.status !== "checked") || (b.createdAt || 0) - (a.createdAt || 0))[0] : null; };
     (day.fuAll || []).forEach((f) => { const t = taskOf(f), chain = t ? [RB.first(t.fromName || ""), RB.first(t.toName || "")].concat(t.passedTo ? [t.passedTo] : []) : null; out.push({
       kind: "fu", id: "f" + f.id, raw: f, chain, title: (f.title || "Call back") + (f.name && !chain ? " · " + f.name : ""), promise: f.first || f.due || 0, due: f.due || 0,

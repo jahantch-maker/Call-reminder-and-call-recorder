@@ -2,7 +2,7 @@
  *  · Left menu: Start meeting · Past meetings · Meeting tasks (pending, from all meetings).
  *  · A running meeting fills the page (only the main left menu stays): 6 steps (Attendance · Last tasks · Team Performance ·
  *    Today's points · Read-back · Minutes and close) and one bottom bar (+ Task · + Note · + Point · Today ▾ · Back / Next).
- *  · After Close the minutes stay open for changes for a few minutes (Settings › Meeting steps), then lock for good.
+ *  · After Close the minutes stay open for changes for a few minutes (Settings › Meetings), then lock for good.
  *  · Points for the next meeting (points/{id}): noted on the phone, raised in a meeting, parked to the next one.
  * Views return HTML; the shell (shell.js) draws them and calls RB.meet.bind(root). Task rows and Timelines come from tp.js.
  */
@@ -34,6 +34,8 @@
   const isOpen = (m) => !!m.closedAt && !m.lockedAt && Date.now() < m.closedAt + openMin() * 60000;
   const canEdit = () => RB.isOwner() || RB.level("meetings") === "edit";
   const curMeeting = () => RUN && D.meetings.find((m) => m.id === RUN.id);
+  /** The people of this meeting: the ones in its attendance (old meetings had the whole team). */
+  const attPeople = (m) => team().filter((p) => (m.attendance || {})[p.uid] != null);
   const stepNo = (key) => (RUN ? RUN.steps.findIndex((s) => s.key === key) + 1 : 0);
   const av = (uid) => { const m = member(uid) || {}; return `<span class="tp-av">${m.photo ? `<img src="${esc(m.photo)}" alt="" referrerpolicy="no-referrer">` : esc((first(m.name)[0] || "?").toUpperCase())}</span>`; };
   const ghead = (t, p) => `<div class="ghead"><h2>${t}</h2>${p ? `<p>${p}</p>` : ""}</div>`;
@@ -44,6 +46,21 @@
   const mtgChip = (m) => (m ? `<span class="mt-mtg">📅 ${dayL(m.startedAt)} · ${typeName(m)}</span>` : "");
   /** A meeting task as the Team Performance › Person row (M4/M5): tick when done, red when late, else its date. */
   const row = (t, now, o) => RB.tpv.row(RB.tpv.itemOf(t), first(t.toName), now, Object.assign({ label: MEET_LBL + ((o && o.mtg) ? mtgChip(o.mtg) : "") }, (o && o.x) || {}));
+
+  // ------------------------------------------------------------------ meeting times and people (29 Nov N3-N8)
+  const MT_DEF = { daily: { days: [6, 0, 1, 2, 3, 4], at: 660 }, weekly: { day: 6, at: 660 } };   // until set: daily Sat-Thu, weekly Saturday, 11 AM
+  const mtTimes = (type) => Object.assign({}, MT_DEF[type], ((D.cfg && D.cfg.times) || {})[type] || {});
+  const joinIds = (type) => ((D.cfg && D.cfg.joins) || {})[type] || [];
+  /** Who joins this meeting (Settings › Meetings). While nobody is ticked, the whole team. */
+  const joiners = (type) => { const all = team(), j = all.filter((p) => joinIds(type).includes(p.uid)); return j.length ? j : all; };
+  const tpOnlyOn = () => !(D.cfg && D.cfg.tpOnlyMeeting === false);
+  /** The next meeting of this type after today: a meeting day that is not a holiday, at its start time. */
+  function nextMeetingAt(type, now) {
+    const c = mtTimes(type), days = type === "weekly" ? [Number(c.day)] : (c.days || []).map(Number), hol = new Set(((D.holidays && D.holidays.dates) || []).map((h) => h.d));
+    for (let i = 1; i <= 90; i++) { const d = RB.tp.addDays(startOfDay(now), i); if (days.includes(new Date(d).getDay()) && !hol.has(RB.tp.isoDay(d))) return d + Number(c.at) * 60000; }
+    return null;
+  }
+  const hm = (min) => clk(startOfDay(Date.now()) + min * 60000);
 
   // ------------------------------------------------------------------ attendance
   const ATT = { present: "Present", notyet: "Not here yet", late: "Came late", leave: "Leave", absent: "Absent" };
@@ -130,7 +147,7 @@
   // ------------------------------------------------------------------ the running meeting
   async function startMeeting(type) {
     const steps = stepsFor(type).filter((s) => s[2]);
-    const att = {}; team().forEach((p) => (att[p.uid] = "present"));
+    const att = {}; joiners(type).forEach((p) => (att[p.uid] = "present"));
     const m = { type, startedAt: Date.now(), closedAt: 0, plannedMin: steps.reduce((p, s) => p + Number(s[1]), 0), attendance: att, notes: [], actions: [], agreed: {}, taskStep: {}, step: 0, sharedAt: 0 };
     const id = await Store.saveMeeting(m);
     if (!D.meetings.find((x) => x.id === id)) D.meetings.unshift(Object.assign({ id }, m));
@@ -181,7 +198,7 @@
     const key = RUN.steps[RUN.i].key, now = Date.now();
     let inner = "";
     if (key === "attendance") {
-      const ps = team(), here = ps.filter((p) => ["present", "late"].includes(attOf(m, p.uid))).length;
+      const ps = attPeople(m), here = ps.filter((p) => ["present", "late"].includes(attOf(m, p.uid))).length;
       inner = H("Who is here?", "Tap one button for each person. Not here yet is settled at the end: came late, leave or absent.", `<span class="mt-cnt2">Present ${here} · Not here yet ${ps.length - here}</span>`)
         + `<div class="body"><div class="mt-card" style="width:100%"><div class="mt-2col">${ps.map((p) => attRow(m, p.uid, ["present", "notyet"])).join("") || '<div class="mt-none">No active team members yet.</div>'}</div></div></div>`;
     } else if (key === "lastTasks") {
@@ -225,7 +242,7 @@
   }
   // ---- step: Minutes and close (M22, M28, M29)
   function vClose(m, now) {
-    const ps = team().map((p) => p.uid), away = ps.filter((u) => !["present"].includes(attOf(m, u))), unset = away.filter((u) => attOf(m, u) === "notyet");
+    const ps = attPeople(m).map((p) => p.uid), away = ps.filter((u) => !["present"].includes(attOf(m, u))), unset = away.filter((u) => attOf(m, u) === "notyet");
     const ts = mtgTasks(m), ns = m.notes || [], used = Math.round((now - m.startedAt) / 60000);
     const ok = (t) => ((m.agreed || {})[t.id] ? '<span class="tp-st grn">✓ Agreed</span>' : "");
     const left = `<div class="mt-mcl"><div class="mt-card mt-catt" data-keep="att"><div class="mt-mh">ATTENDANCE${unset.length ? ` <span class="mt-warn">· ${unset.length} of ${away.length} still to settle</span>` : ""}</div>
@@ -249,6 +266,20 @@
       <div class="st-add edit-only"><input id="add_${k}" placeholder="New reason" aria-label="New reason"><button class="btnp" data-radd="${k}">+ Add</button></div></div>`;
     return `<div class="st-2">${col("own", "Their own · <span>counted in the score</span>")}${col("outside", "Outside · <span>shown grey, not counted</span>")}</div><div class="st-note">Retired reasons leave the phone list but stay on old tasks, so past charts never change. "Other" is always last on the phone and asks for a short note.</div>`;
   }
+  /** Settings › Meetings: when each meeting is, who joins it, and what its Team Performance step shows (29 Nov N3, N5, N6, N8). */
+  function whenWhoHtml() {
+    const DN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], WK = [6, 0, 1, 2, 3, 4, 5], ppl = team();
+    const tsel = (type) => { const c = mtTimes(type); let o = ""; for (let x = 7 * 60; x <= 22 * 60; x += 30) o += `<option value="${x}" ${Number(c.at) === x ? "selected" : ""}>${hm(x)}</option>`; return `<select class="mt-sel" data-mtat="${type}" aria-label="${type === "daily" ? "Daily" : "Weekly"} meeting time">${o}</select>`; };
+    const d = mtTimes("daily"), w = mtTimes("weekly");
+    const ticks = WK.map((k) => { const on = (d.days || []).map(Number).includes(k); return `<button class="tp-chip mt-tick ${on ? "on" : ""}" data-mtday="${k}" aria-pressed="${on}">${DN[k]}</button>`; }).join("");
+    const wday = `<select class="mt-sel" data-mtwday="1" aria-label="Weekly meeting day">${WK.map((k) => `<option value="${k}" ${Number(w.day) === k ? "selected" : ""}>${DN[k]}</option>`).join("")}</select>`;
+    const who = (type) => { const ids = joinIds(type), any = ppl.some((p) => ids.includes(p.uid));
+      return `<div class="card st-card"><h4 class="st-h">Who joins the ${type} meeting · <span>${any ? ppl.filter((p) => ids.includes(p.uid)).length + " people" : "the whole team"}</span></h4><div class="mt-ticks">${ppl.map((p) => { const on = ids.includes(p.uid); return `<button class="tp-chip mt-tick ${on ? "on" : ""}" data-mtjoin="${type}:${esc(p.uid)}" aria-pressed="${on}">${on ? "✓ " : ""}${esc(first(p.name))}</button>`; }).join("") || '<span class="muted">No active team members yet.</span>'}</div><div class="st-note">Attendance and the + Task person list show only these people. While nobody is ticked, the whole team shows.</div></div>`; };
+    return `<div class="st-2" style="margin-top:12px"><div class="card st-card"><h4 class="st-h">Daily meeting</h4>${RB.stField("Time", "When the daily meeting starts. + Task › Next meeting gives this time.", tsel("daily"))}${RB.stField("Days", "The days the daily meeting is held. Holidays are skipped by themselves.", `<div class="mt-ticks">${ticks}</div>`)}</div>
+      <div class="card st-card"><h4 class="st-h">Weekly meeting</h4>${RB.stField("Day", "The day the weekly meeting is held. If it falls on a holiday, Next meeting moves to the next week.", wday)}${RB.stField("Time", "When the weekly meeting starts. + Task › Next meeting gives this time.", tsel("weekly"))}</div></div>
+      <div class="st-2" style="margin-top:12px">${who("daily")}${who("weekly")}</div>
+      <div class="card st-card" style="margin-top:12px">${RB.stSwitch("chart", "Team Performance step shows only this meeting's people", "On: step Team Performance in a meeting shows only the people of that meeting. Off: it shows everyone. The Team Performance section outside meetings always shows everyone.", 'data-mttp="1"', tpOnlyOn())}</div>`;
+  }
   function vSettings() {
     let body = "";
     if (S.settingsTab === "red") {
@@ -260,7 +291,8 @@
         return `<div class="st-row ${s[2] ? "" : "grey"}"><span class="mv edit-only">${close ? "" : `<button class="st-b" data-mv="${type}:${i}:-1" aria-label="Move ${nm} up" ${i === 0 ? "disabled" : ""}>↑</button><button class="st-b" data-mv="${type}:${i}:1" aria-label="Move ${nm} down" ${i >= n - 2 ? "disabled" : ""}>↓</button>`}</span><span class="t">${nm}</span><input class="num" type="number" min="1" value="${s[1]}" data-min="${type}:${i}" data-st="min_${type}_${s[0]}" aria-label="Minutes for ${nm}"><span class="u">min</span>${close ? '<span class="u mt-always">Always on</span>' : `<button class="sw ${s[2] ? "on" : ""}" role="switch" aria-checked="${!!s[2]}" aria-label="${nm} on" data-on="${type}:${i}"></button>`}</div>`; }).join("")}</div>`; };
       body = `<div class="st-2">${col("daily")}${col("weekly")}</div><div class="st-note">↑ ↓ change the order · minutes per step · the switch turns a step on or off. Minutes and close is always on and always last.</div>
         <div class="card st-card" style="margin-top:12px"><h4 class="st-h">After the meeting</h4>${RB.stField("Minutes stay open after Close", "Time to add a note or task someone remembers at the door. A countdown shows on Past meetings, with Lock now. Then the minutes lock for good. 0 = they lock at Close.", `<input class="num" type="number" min="0" max="240" value="${openMin()}" data-openmin="1" data-st="openmin" aria-label="Minutes stay open after Close"><span class="u">min</span>`)}</div>
-        <button class="edit-only st-hidden" data-savesteps="1" data-st-save="1">Save</button>`;
+        <button class="edit-only st-hidden" data-savesteps="1" data-st-save="1">Save</button>
+        ${whenWhoHtml()}`;
     } else {
       body = `<div class="stcols one"><div class="card st-card"><h4 class="st-h">Off for now</h4><div class="muted" style="line-height:1.5">Switched off until the team is used to the meetings. Everything is already being saved, so when it comes on it will have weeks of history. The four agreed rules: one fair score for everyone (moves and No date cost points), a minimum of 5 tasks to be ranked, outside reasons not counted, and a trend arrow against the last 4 weeks.</div></div></div>`;
     }
@@ -272,27 +304,53 @@
   function alertBox(t) { $modal.innerHTML = `<div class="back"><div class="dlg"><div>${t}</div><div style="text-align:right;margin-top:12px"><button class="btnp" id="ok">OK</button></div></div></div>`; document.getElementById("ok").onclick = closeModal; }
   /** The meeting a new task or note goes to: the running one, else the one open for changes on Past meetings. */
   const target = () => curMeeting() || (S.view === "minutes" && D.meetings.find((x) => x.id === S.minutesId && isOpen(x))) || null;
-  /** + Task (M10, M19): what, who, by when. fix: {id} = ✎ in Read-back (person and date only). */
+  /** + Task (M10, M19, 29 Nov N1-N7): What → Who → Date → Time. fix: {id} = ✎ in Read-back (person and date only).
+   *  The calendar greys that person's off days and holidays; the time list is that person's duty hours in 30-minute steps. */
   function newTask(opts) {
     opts = opts || {};
-    const fx = opts.fix && D.tasks.find((t) => t.id === opts.fix);
-    const ps = team(); let who = fx ? fx.toUid : opts.person || null, when = fx ? fx.due || null : null, title = fx ? fx.title : opts.title || "";
-    const now = Date.now(), at6 = (d) => d + 18 * 3600000;
-    const thu = (() => { const d = startOfDay(now); for (let i = 1; i < 8; i++) { const x = d + i * DAY; if (new Date(x).getDay() === 4) return x; } return d + DAY; })();
-    const nextMeeting = startOfDay(now) + (new Date(now).getDay() === 4 ? 2 : 1) * DAY + 11 * 3600000;   // the next work day, 11 AM (Friday is off)
-    const choices = [["Tmrw", at6(startOfDay(now) + DAY)], ["Thu", at6(thu)], ["Next meeting", nextMeeting]];
+    const fx = opts.fix && D.tasks.find((t) => t.id === opts.fix), T = RB.tp, now = Date.now(), today = startOfDay(now);
+    const m0 = target(), type = (m0 && m0.type) || "daily", mine = joiners(type);
+    let who = fx ? fx.toUid : opts.person || null, title = fx ? fx.title : opts.title || "", day = null, when = null, viaMeet = false, all = false, cal = null;
+    /** Times that person can be given on that day: his timetable hours, 30-minute steps; today hides passed ones. */
+    const slots = (uid, d) => { const t = T.tt(uid), out = []; for (let x = t.start; x <= t.end; x += 30) { const at = d + x * 60000; if (at > now) out.push(at); } return out; };
+    const dayOk = (uid, d) => !!uid && d >= today && !T.isOff(uid, d) && slots(uid, d).length > 0;
+    const thu = (() => { for (let i = 1; i < 8; i++) { const x = T.addDays(today, i); if (new Date(x).getDay() === 4) return x; } return T.addDays(today, 1); })();
+    const nextM = nextMeetingAt(type, now);
+    if (fx && fx.due && dayOk(who, startOfDay(fx.due)) && slots(who, startOfDay(fx.due)).includes(fx.due)) { day = startOfDay(fx.due); when = fx.due; }
+    /** A new person keeps the date and time only when they still fit him. */
+    const setWho = (u) => { who = u; if (day && !dayOk(u, day)) { day = null; when = null; viaMeet = false; } else if (when && !viaMeet && !slots(u, day).includes(when)) when = null; };
+    const pickDay = (d) => { day = d; when = null; viaMeet = false; };
+    const calHtml = () => {
+      const base = new Date(cal || day || today), y = base.getFullYear(), mo = base.getMonth(), n = new Date(y, mo + 1, 0).getDate(), lead = new Date(y, mo, 1).getDay();
+      const canBack = new Date(y, mo, 1).getTime() > new Date(new Date(today).getFullYear(), new Date(today).getMonth(), 1).getTime();
+      let cells = ["S", "M", "T", "W", "T", "F", "S"].map((d) => `<span class="mc-wd">${d}</span>`).join("") + "<span></span>".repeat(lead);
+      for (let d = 1; d <= n; d++) { const t = new Date(y, mo, d).getTime(), ok = dayOk(who, t);
+        cells += `<button class="mc-d ${day === t ? "on" : ""} ${t === today ? "tdy" : ""}" data-day="${t}" ${ok ? "" : "disabled"} aria-pressed="${day === t}" aria-label="${dayL(t)}${ok ? "" : ", can't pick"}">${d}</button>`; }
+      return `<div class="mcal"><div class="mc-h"><button class="link" data-calm="-1" ${canBack ? "" : "disabled"} aria-label="Last month">‹</button><b>${base.toLocaleDateString("en-GB", { month: "long", year: "numeric" })}</b><button class="link" data-calm="1" aria-label="Next month">›</button></div><div class="mc-g">${cells}</div></div>`;
+    };
     const draw = () => {
+      const list = all || (who && !mine.some((p) => p.uid === who)) ? team() : mine, more = team().length > mine.length && list === mine;
+      const sc = [["Tmrw", T.addDays(today, 1)], ["Thu", thu]].map(([l, d]) => `<button class="pk ${day === d && !viaMeet ? "on" : ""}" data-sday="${d}" ${dayOk(who, d) ? "" : "disabled"}>${l}</button>`).join("")
+        + (nextM ? `<button class="pk ${viaMeet ? "on" : ""}" data-nextm="1" ${who && dayOk(who, startOfDay(nextM)) ? "" : "disabled"}>Next meeting</button>` : "");
+      const times = day && !viaMeet ? `<div class="lbl">TIME</div><select id="atm" aria-label="Pick a time"><option value="">Pick a time</option>${slots(who, day).map((t) => `<option value="${t}" ${when === t ? "selected" : ""}>${clk(t)}</option>`).join("")}</select>` : "";
+      const nm = who ? first(member(who).name) : "";
       $modal.innerHTML = `<div class="back"><div class="dlg"><b style="font-size:19px">${fx ? "Fix person or date" : "New task"}</b><div class="foot" style="margin-top:2px">${esc(fx ? fx.title : opts.from || "Agreed in the meeting")}</div>
         ${fx ? "" : `<div class="lbl">WHAT</div><input id="aw" style="width:100%" placeholder="What will be done" value="${esc(title)}" aria-label="What will be done">`}
-        <div class="lbl">WHO</div><div>${ps.map((p) => `<span class="pk ${who === p.uid ? "on" : ""}" data-who="${p.uid}" role="button" tabindex="0">${esc(first(p.name))}</span>`).join("")}</div>
-        <div class="lbl">BY WHEN</div><div>${choices.map(([l, t]) => `<span class="pk ${when === t ? "on" : ""}" data-when="${t}" role="button" tabindex="0">${l}</span>`).join("")}<input type="date" id="ad" style="margin-top:4px" aria-label="Pick a date" value="${when && !choices.some((c) => c[1] === when) ? RB.tp.isoDay(when) : ""}"></div>
-        <div class="foot" style="margin-top:12px">${who ? "Goes to " + esc(first(member(who).name)) + "'s phone as a task from you · 🤝 Meeting" : "Pick who"}</div>
-        <div style="display:flex;justify-content:flex-end;gap:16px;margin-top:12px"><button class="link" id="ac">Cancel</button><button class="btnp" id="ag" ${who && when && title.trim() ? "" : "disabled"}>${fx ? "Save" : "Give task"}</button></div></div></div>`;
+        <div class="lbl">WHO</div><div>${list.map((p) => `<button class="pk ${who === p.uid ? "on" : ""}" data-who="${p.uid}" aria-pressed="${who === p.uid}">${esc(first(p.name))}</button>`).join("")}${more ? '<button class="link mt-all" data-allp="1">Show everyone</button>' : ""}</div>
+        <div class="lbl">DATE</div>${who ? `<div>${sc}</div>${calHtml()}<div class="foot">Grey days: ${esc(nm)}'s off days and holidays.</div>` : '<div class="foot">Pick who first.</div>'}
+        ${viaMeet ? `<div class="foot" style="margin-top:6px">Next ${type} meeting: <b>${dayL(when)}, ${clk(when)}</b></div>` : times}
+        <div class="foot" style="margin-top:12px">${who ? "Goes to " + esc(nm) + "'s phone as a task from you · 🤝 Meeting" + (when ? " · due " + dayL(when) + ", " + clk(when) : "") : "Pick who"}</div>
+        <div style="display:flex;justify-content:flex-end;gap:16px;margin-top:12px"><button class="link" id="ac">Cancel</button><button class="btnp" id="ag" ${who && when && (fx || title.trim()) ? "" : "disabled"}>${fx ? "Save" : "Give task"}</button></div></div></div>`;
       const aw = document.getElementById("aw");
-      if (aw) { aw.oninput = () => { title = aw.value; document.getElementById("ag").disabled = !(who && when && title.trim()); }; aw.focus(); aw.setSelectionRange(title.length, title.length); }
-      $modal.querySelectorAll("[data-who]").forEach((e) => (e.onclick = e.onkeydown = (ev) => { if (ev.type === "keydown" && ev.key !== "Enter" && ev.key !== " ") return; who = e.dataset.who; draw(); }));
-      $modal.querySelectorAll("[data-when]").forEach((e) => (e.onclick = e.onkeydown = (ev) => { if (ev.type === "keydown" && ev.key !== "Enter" && ev.key !== " ") return; when = Number(e.dataset.when); draw(); }));
-      document.getElementById("ad").onchange = (e) => { if (e.target.value) { const [y, mo, d] = e.target.value.split("-").map(Number); when = at6(new Date(y, mo - 1, d).getTime()); draw(); } };
+      if (aw) { aw.oninput = () => { title = aw.value; document.getElementById("ag").disabled = !(who && when && title.trim()); }; if (!who) { aw.focus(); aw.setSelectionRange(title.length, title.length); } }
+      const on = (sel, fn) => $modal.querySelectorAll(sel).forEach((e) => (e.onclick = (ev) => { ev.preventDefault(); if (!e.disabled) { fn(e); draw(); } }));
+      on("[data-who]", (e) => setWho(e.dataset.who));
+      on("[data-allp]", () => (all = true));
+      on("[data-sday]", (e) => { pickDay(Number(e.dataset.sday)); cal = day; });
+      on("[data-day]", (e) => pickDay(Number(e.dataset.day)));
+      on("[data-nextm]", () => { day = startOfDay(nextM); when = nextM; viaMeet = true; cal = day; });
+      on("[data-calm]", (e) => { const b = new Date(cal || day || today); cal = new Date(b.getFullYear(), b.getMonth() + Number(e.dataset.calm), 1).getTime(); });
+      const tm = document.getElementById("atm"); if (tm) tm.onchange = () => { when = Number(tm.value) || null; draw(); };
       document.getElementById("ac").onclick = closeModal;
       document.getElementById("ag").onclick = async () => {
         document.getElementById("ag").disabled = true;
@@ -415,6 +473,14 @@
       const om = $app.querySelector("[data-openmin]"), n = om ? Math.max(0, Math.min(240, Math.round(Number(om.value)))) : openMin();
       Store.saveConfig("meeting", Object.assign({}, D.cfg || {}, { steps: s, openMin: Number.isFinite(n) ? n : 30 })).then(() => RB.stDone());
     });
+    // Settings › Meetings: days, times, who joins and the Team Performance switch save at once.
+    const saveCfg = (data) => Store.saveConfig("meeting", Object.assign({}, D.cfg || {}, data)).then(() => { render(); RB.stSaved(); });
+    const times = (type, ch) => Object.assign({}, (D.cfg && D.cfg.times) || {}, { [type]: Object.assign(mtTimes(type), ch) });
+    on("[data-mtday]", (e) => { const k = Number(e.dataset.mtday), ds = mtTimes("daily").days.map(Number), nd = ds.includes(k) ? ds.filter((x) => x !== k) : ds.concat(k); if (nd.length) saveCfg({ times: times("daily", { days: nd.sort() }) }); });
+    $app.querySelectorAll("[data-mtat]").forEach((e) => (e.onchange = () => saveCfg({ times: times(e.dataset.mtat, { at: Number(e.value) }) })));
+    $app.querySelectorAll("[data-mtwday]").forEach((e) => (e.onchange = () => saveCfg({ times: times("weekly", { day: Number(e.value) }) })));
+    on("[data-mtjoin]", (e) => { const [type, uid] = e.dataset.mtjoin.split(":"), ids = joinIds(type); saveCfg({ joins: Object.assign({}, (D.cfg && D.cfg.joins) || {}, { [type]: ids.includes(uid) ? ids.filter((x) => x !== uid) : ids.concat(uid) }) }); });
+    on("[data-mttp]", () => saveCfg({ tpOnlyMeeting: !tpOnlyOn() }));
     // A step's switch saves at once (Settings redesign J3); typed minutes still wait for the Save bar.
     on("[data-on]", (e) => { const [t, k] = e.dataset.on.split(":"), s = draft(); s[t][Number(k)][2] = !s[t][Number(k)][2]; Store.saveConfig("meeting", Object.assign({}, D.cfg || {}, { steps: s })).then(() => { render(); RB.stSaved(); }); });
   }
@@ -438,6 +504,8 @@
 
   RB.meet = {
     running: () => !!RUN,
+    /** The people the Team Performance step shows while a meeting runs (Settings switch, starts ON); null = everyone. */
+    tpOnly: () => { const m = RUN && S.sec === "meetings" && RUN.steps[RUN.i].key === "tp" && tpOnlyOn() && curMeeting(); return m ? new Set(Object.keys(m.attendance || {})) : null; },
     html(view) {
       if (RUN && view !== "settings") return vRun();
       const v = { actions: vActions, minutes: vMinutes, settings: vSettings, home: vHome }[view] || vHome;

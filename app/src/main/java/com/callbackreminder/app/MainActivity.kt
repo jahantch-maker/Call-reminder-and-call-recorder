@@ -513,6 +513,14 @@ private fun AppRoot(
     // Screens opened so far, newest last. Going back pops the last one.
     var stack by rememberSaveable { mutableStateOf(listOf(Screen.HOME)) }
     var tab by rememberSaveable { mutableIntStateOf(Tab.HOME) }
+    // N14 / N17 Leaving My tasks or Follow-ups (Home or any tab): the next visit lands on All, with no Needs you filter.
+    // A page opened on top (a Timeline) keeps the tab, so it keeps them.
+    var lastTab by remember { mutableIntStateOf(tab) }
+    LaunchedEffect(tab) {
+        if (lastTab == Tab.MY_TASKS && tab != Tab.MY_TASKS) { MyTasksUi.leftTab.value = true; MyTasksUi.needKind.value = null }
+        if (lastTab == Tab.FOLLOW_UPS && tab != Tab.FOLLOW_UPS) { FollowUpsUi.leftTab.value = true; FollowUpsUi.needKind.value = null }
+        lastTab = tab
+    }
     // Keeps each open screen's scroll spot while a page on top of it is showing, so Back lands where you were.
     val screenStates = rememberSaveableStateHolder()
 

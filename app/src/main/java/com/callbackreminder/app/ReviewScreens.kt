@@ -663,7 +663,7 @@ fun ReviewSessionScreen(resumeKey: Int, onBack: () -> Unit) {
         when (item.kind) {
             ReviewItem.Kind.CALL -> Reopen.call(ctx, item.id, null)
             ReviewItem.Kind.TEXT, ReviewItem.Kind.TEXT_REVIEW -> Reopen.text(item.id)
-            ReviewItem.Kind.MY_TASK, ReviewItem.Kind.SCHED_MY -> Reopen.myTask(ctx, item.id, null)
+            ReviewItem.Kind.MY_TASK, ReviewItem.Kind.SCHED_MY -> if (Reopen.allowed(ctx, item.id)) Reopen.myTask(ctx, item.id, null) else return
             else -> return
         }
         scope.offerUndo(snack, "Reopened · ${item.title}", undo)

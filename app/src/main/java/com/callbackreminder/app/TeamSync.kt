@@ -54,6 +54,18 @@ object TeamLinks {
     fun givenOfLink(c: Context, linkId: Long): String? =
         if (linkId == 0L) null else map(c, "given").entries.firstOrNull { it.value == linkId.toString() }?.key
 
+    /** N11 A task handed to someone outside the team: the follow-up is a plain one now, with only the old Timeline. */
+    fun handedOfLink(c: Context, linkId: Long): String? = if (linkId == 0L) null else map(c, "handed")[linkId.toString()]
+
+    /** N11 Your follow-up for [t] goes on with someone outside the team: it stops following the team task. */
+    fun handOut(c: Context, t: TeamTask, name: String) {
+        val g = map(c, "given")
+        val link = g.remove(t.id) ?: return
+        putMap(c, "given", g)
+        putMap(c, "handed", map(c, "handed").also { it[link] = t.id })
+        TeamRepo.handOut(t, name)
+    }
+
     fun passedOfLink(c: Context, linkId: Long): String? =
         if (linkId == 0L) null else map(c, "recvFu").entries.firstOrNull { it.value == linkId.toString() }?.key
 
@@ -85,6 +97,7 @@ object TeamSync {
         if (started) return
         started = true
         val app = c.applicationContext
+        pushCtx = app
         val mine: List<Flow<Unit>> = listOf(MyTaskStore.items.map { }, ReminderStore.items.map { }, ToScheduleStore.items.map { })
         TeamRepo.scope.launch {
             merge(*mine.toTypedArray()).drop(mine.size).debounce(800L).collect {
@@ -259,6 +272,11 @@ object TeamSync {
                 } else {
                     // Plot files: the step's due time is its time on this phone (Overdue, Next up, the alarm).
                     if (t.plot && !local.done && t.due > 0L && local.dueAt != t.due) MyTaskStore.setDue(local.id, t.due)
+                    // N11 The giver changed the wording: his copy, his search and his notification follow it.
+                    if (!t.plot && t.title.isNotBlank() && local.title != t.title) {
+                        MyTaskStore.setTitle(local.id, t.title)
+                        if (before != null) tell(c, t, t.fromFirst, "✎ Task changed · ${t.title}")
+                    }
                     if (local.done && t.status == Team.REOPENED) MyTaskStore.setDone(local.id, false)
                     if (urgentOf(before)?.let { it != t.urgent } == true && local.starred != t.urgent) MyTaskStore.setStar(local.id, t.urgent)
                     // His task waits in To schedule until he sets his own reminder (⏰ My reminder): a deadline never
@@ -271,6 +289,8 @@ object TeamSync {
                 local?.let { if (!it.done) MyTaskStore.delete(it.id) }
                 recv.remove(t.id)
             }
+            // N10 his ↩ Reopen waiting to go up: the cloud's Done is older, his open copy stays open.
+            Reopen.cloudDone(t) && t.id in TeamLinks.set(c, "reopen") -> Unit
             t.status == Team.DONE || t.status == Team.CHECKED -> local?.let { if (!it.done) MyTaskStore.setDone(it.id, true, force = true) }
         }
         if (t.open && t.deliveredAt == 0L) TeamRepo.markDelivered(t)
@@ -321,6 +341,11 @@ object TeamSync {
                 return
             }
             when {
+                // N10 He reopened his Done: your "Done, check it" goes and your call-back is open again.
+                t.open && statusOf(before) == Team.DONE && pending == null -> calls.filter { it.done && it.review }.maxByOrNull { it.id }?.let { r ->
+                    ReminderStore.reopen(r.id)
+                    if (t.due > 0L && t.due != r.dueAt) ReminderStore.reschedule(r.id, t.due, "${t.toFirst} reopened it:")
+                }
                 // He has to pick a (new) deadline: your call-back has no real time yet, so it waits in To schedule
                 // until he picks (older versions left it in Follow-ups at your Latest).
                 t.open && t.due == 0L && pending != null &&
@@ -552,9 +577,32 @@ object TeamSync {
         TeamRepo.markDone(t)
     }
 
+    /**
+     * 29 Nov (N9) While an Undo bar is open nothing is sent: Done (or Received ✓) goes up only once the bar closes, so
+     * Undo really undoes it for both phones. The app closed or offline meanwhile: it goes on the next sync.
+     */
+    private val undoBars = java.util.concurrent.atomic.AtomicInteger(0)
+    private var pushCtx: Context? = null
+    fun holdForUndo() { undoBars.incrementAndGet() }
+    fun releaseUndo() {
+        if (undoBars.decrementAndGet() > 0) return
+        undoBars.set(0)
+        val app = pushCtx ?: return
+        TeamRepo.scope.launch { CrashLog.guard(app, "Team push") { if (TeamRepo.activeNow) pushLocal(app) } }
+    }
+
+    /** N10 ↩ Reopen of a task he finished: it opens again for both (sent like Done, after its Undo bar). */
+    fun reopenLater(c: Context, teamTaskId: String) {
+        synchronized(lock) {
+            donePushed.remove(teamTaskId)
+            TeamLinks.putSet(c, "reopen", TeamLinks.set(c, "reopen") + teamTaskId)
+        }
+    }
+
     /** Your own lists changed: send his Done / his date up, and your check of a Done follow-up. */
     fun pushLocal(c: Context) {
         val me = TeamRepo.uid ?: return
+        if (undoBars.get() > 0) return
         synchronized(lock) { pushLocked(c, me) }
     }
 
@@ -564,7 +612,14 @@ object TeamSync {
         val recvFu = TeamLinks.map(c, "recvFu")
         val given = TeamLinks.map(c, "given")
         var changed = false
+        val reopen = TeamLinks.set(c, "reopen").toMutableSet()
         for (t in TeamRepo.tasks.value) {
+            if (t.toUid == me && t.id in reopen) {
+                val local = recv[t.id]?.toLongOrNull()?.let { MyTaskStore.get(it) }
+                // Sent once his copy is open again; ticked done again before it went (Undo), nothing is sent.
+                reopen.remove(t.id)
+                if (local != null && !local.done && Reopen.cloudDone(t)) { TeamRepo.reopenByHim(t); continue }
+            }
             if (t.toUid == me) {
                 val passed = recvFu[t.id]?.toLongOrNull()
                 if (passed != null) {
@@ -576,7 +631,9 @@ object TeamSync {
                             ReminderStore.reopen(last.id)
                         } else if (FollowUps.wasMoved(last, null)) {
                             // Moved back to My tasks: the link follows it there.
-                            MyTaskStore.items.value.filter { !it.done && it.title == FollowUps.taskOf(last, null) }.maxByOrNull { it.id }?.let {
+                            // N11 by the id written at the move (a renamed task still matches); older moves by their text.
+                            (TeamLinks.map(c, "fuMoved")[passed.toString()]?.toLongOrNull()?.let { MyTaskStore.get(it) }?.takeIf { !it.done }
+                                ?: MyTaskStore.items.value.filter { !it.done && it.title == FollowUps.taskOf(last, null) }.maxByOrNull { it.id })?.let {
                                 recv[t.id] = it.id.toString()
                                 recvFu.remove(t.id)
                                 changed = true
@@ -611,6 +668,7 @@ object TeamSync {
                 ) TeamRepo.check(t)
             }
         }
+        TeamLinks.putSet(c, "reopen", reopen)
         if (changed) {
             TeamLinks.putMap(c, "recv", recv)
             TeamLinks.putMap(c, "recvFu", recvFu)
@@ -817,6 +875,8 @@ object TeamSync {
         // moves), the Google meetings of last week to two weeks ahead, and each Dossier day of the last 9 weeks.
         val now = System.currentTimeMillis()
         val keepFrom = now - 63 * 86_400_000L
+        // N11 The team task behind each follow-up, by id (the website matched it by its words before).
+        val teamOfLink = (TeamLinks.map(c, "given").entries + TeamLinks.map(c, "recvFu").entries).associate { it.value to it.key }
         val fuAll = ReminderStore.items.value
             .filter { !it.done || it.doneAt >= keepFrom }
             .sortedByDescending { it.dueAt }
@@ -824,6 +884,7 @@ object TeamSync {
             .map { r ->
                 mapOf(
                     "id" to r.id.toString(), "title" to r.note.ifBlank { "Call back" }, "name" to r.title, "created" to r.createdAt,
+                    "team" to (teamOfLink[r.linkId.toString()] ?: ""),
                     "due" to r.dueAt, "first" to (r.delays.firstOrNull()?.wasDue ?: r.dueAt), "done" to r.done, "doneAt" to r.doneAt,
                     "star" to r.starred,
                     "moves" to r.delays.map { d -> mapOf("at" to d.at, "from" to d.wasDue, "to" to d.newDue, "r" to d.reason) },
@@ -833,6 +894,7 @@ object TeamSync {
                 // v0.59.1 follow-ups still in To schedule (no time yet), e.g. the check-up on a task you gave.
                 mapOf(
                     "id" to "s${s.id}", "title" to s.note.ifBlank { "Call back" }, "name" to s.title, "created" to s.createdAt,
+                    "team" to (teamOfLink[s.linkId.toString()] ?: ""),
                     "due" to 0L, "first" to 0L, "done" to false, "doneAt" to 0L, "star" to s.starred,
                     "moves" to emptyList<Any>(), "events" to emptyList<Any>(),
                 )

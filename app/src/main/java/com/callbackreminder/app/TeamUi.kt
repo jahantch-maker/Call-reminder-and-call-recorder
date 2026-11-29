@@ -253,7 +253,12 @@ object TeamUi {
         val kind: Int? = null,
         /** v0.53 🤝 Helping: opens the thread (one) or the Helping list. */
         val help: Boolean = false, val helpId: String? = null,
-    )
+        /** N14 [MyTasksUi.NEED_DEADLINE] or [MyTasksUi.NEED_SENT_BACK]: opens My tasks with only these. */
+        val myKind: Int? = null,
+    ) {
+        /** N14 Every line opens something: its filter, its thread or its card. */
+        val hasTarget: Boolean get() = help || kind != null || myKind != null || first != null
+    }
 
     /** A Needs you line: only one waiting opens its Timeline, more open Follow-ups with only that kind. */
     fun openNeed(c: Context, n: Need) {
@@ -263,14 +268,16 @@ object TeamUi {
                 if (n.helpId != null) HelpUi.openThread.value = n.helpId
                 else { HelpUi.showList.value = true; request.value = MY_TASKS }
             }
-            n.mine -> request.value = MY_TASKS
-            n.kind != null && n.count == 1 && first != null -> openTimeline(first.id)
+            // N14 the section opens with only those tasks, live, outlined for a moment (one task too).
+            n.myKind != null -> {
+                MyTasksUi.needKind.value = n.myKind
+                request.value = MY_TASKS
+            }
             n.kind != null -> {
                 FollowUpsUi.needKind.value = n.kind
                 request.value = FOLLOW_UPS
             }
             first != null -> showGiven(c, first)
-            else -> request.value = FOLLOW_UPS
         }
     }
 
@@ -278,7 +285,6 @@ object TeamUi {
         if (me == null) return emptyList()
         val now = System.currentTimeMillis()
         val given = tasks.filter { it.fromUid == me }
-        val noDateMin = TeamRules.noDateMin(c)
         return buildList {
             given.filter { it.open && it.stuck }.sortedBy { it.stuckAt }.takeIf { it.isNotEmpty() }?.let {
                 add(Need("⚠ ${it.size} stuck · " + it.map { t -> t.toFirst }.distinct().joinToString(", ").take(40), it.size, ChipTone.RED, first = it.first(), kind = FollowUpsUi.STUCK))
@@ -287,16 +293,16 @@ object TeamUi {
                 add(Need("📅 ${it.size} deadline request${if (it.size == 1) "" else "s"} · " + it.map { t -> t.toFirst }.distinct().joinToString(", ").take(40),
                     it.size, ChipTone.PURPLE, first = it.first(), kind = FollowUpsUi.EXTEND))
             }
-            given.filter { it.open && it.due == 0L && !it.stuck && TeamRules.minutesSince(c, it.createdAt, now) >= noDateMin }.takeIf { it.isNotEmpty() }?.let {
+            given.filter { deadlinePending(c, it, now) }.takeIf { it.isNotEmpty() }?.let {
                 val oldest = it.minOf { t -> t.createdAt }
                 val h = TeamRules.minutesSince(c, oldest, now) / 60
-                add(Need("📅 ${it.size} deadline pending · " + it.map { t -> t.toFirst }.distinct().joinToString(", ") + " · ${h} h", it.size, ChipTone.ORANGE))
+                add(Need("📅 ${it.size} deadline pending · " + it.map { t -> t.toFirst }.distinct().joinToString(", ") + " · ${h} h", it.size, ChipTone.ORANGE, kind = FollowUpsUi.NO_DATE))
             }
-            tasks.filter { it.toUid == me && it.open && it.hisDate && it.due == 0L }.takeIf { it.isNotEmpty() }?.let {
-                add(Need("📅 ${it.size} task${if (it.size == 1) "" else "s"} need your deadline", it.size, ChipTone.ORANGE, mine = true))
+            tasks.filter { it.toUid == me && needsMyDeadline(it) }.takeIf { it.isNotEmpty() }?.let {
+                add(Need("📅 ${it.size} task${if (it.size == 1) "" else "s"} need your deadline", it.size, ChipTone.ORANGE, mine = true, myKind = MyTasksUi.NEED_DEADLINE))
             }
             tasks.filter { it.toUid == me && it.status == Team.REOPENED }.takeIf { it.isNotEmpty() }?.let {
-                add(Need("↩ ${it.size} sent back: not done yet", it.size, ChipTone.RED, mine = true))
+                add(Need("↩ ${it.size} sent back: not done yet", it.size, ChipTone.RED, mine = true, myKind = MyTasksUi.NEED_SENT_BACK))
             }
             // v0.53 🤝 Someone asked you to help and wrote last: red like Ask and Stuck, until you answer.
             HelpRepo.waitingForMe(me).takeIf { it.isNotEmpty() }?.let {
@@ -307,8 +313,15 @@ object TeamUi {
             HelpRepo.newForOwner(me).takeIf { it.isNotEmpty() }?.let {
                 add(Need("💬 ${it.size} new in Helping", it.size, ChipTone.ORANGE, help = true, helpId = it.singleOrNull()?.id))
             }
-        }
+        }.filter { it.hasTarget }   // N14 a line that opens nothing is never shown
     }
+
+    /** N14 A task given to you that waits for your deadline ("📅 n tasks need your deadline"). */
+    fun needsMyDeadline(t: TeamTask): Boolean = t.open && t.hisDate && t.due == 0L
+
+    /** N14 A task you gave with no deadline yet, long enough to show ("📅 n deadline pending"). */
+    fun deadlinePending(c: Context, t: TeamTask, now: Long): Boolean =
+        t.open && t.due == 0L && !t.stuck && TeamRules.minutesSince(c, t.createdAt, now) >= TeamRules.noDateMin(c)
 
     fun shareCode(c: Context, team: TeamInfo) {
         val text = "Join ${team.name} on RB360: Settings › Team › Join, code ${team.code}"
@@ -702,7 +715,7 @@ fun TeamNumbersEditor(name: String, nums: MemberNumbers, editing: Boolean = fals
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         CardLinkText(if (nums.rows.isEmpty()) "📇 Pick from contacts" else "＋ Add another contact") {
-            pick.launch(android.content.Intent(android.content.Intent.ACTION_PICK, android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI))
+            ContactPick.launch(ctx, pick)
         }
         CardLinkText("＋ Type number") { typing = true }
     }

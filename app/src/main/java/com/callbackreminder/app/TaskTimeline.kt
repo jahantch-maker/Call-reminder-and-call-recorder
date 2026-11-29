@@ -155,7 +155,7 @@ fun TaskTimelineWindow(
         TaskNotes.add(ctx, noteKey, n, b)
         added(n)
     }
-    Dialog(
+    ScaledDialog(
         onDismissRequest = { TeamMedia.stopPlaying(); onDismiss() },
         // The window is fitted between the phone's bars by the system itself, so the bottom bar can never sit under the buttons.
         properties = DialogProperties(usePlatformDefaultWidth = false),

@@ -246,9 +246,7 @@ internal fun PersonPicker(prompt: String?, onPicked: (name: String, number: Stri
         val contactsButton: @Composable (Modifier) -> Unit = { m ->
             OutlinedButton(
                 onClick = {
-                    contactLauncher.launch(
-                        Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
-                    )
+                    ContactPick.launch(ctx, contactLauncher)
                 },
                 modifier = m,
                 shape = RoundedCornerShape(14.dp),
@@ -343,7 +341,7 @@ internal fun PersonPicker(prompt: String?, onPicked: (name: String, number: Stri
 
 /** The person you picked: avatar, name and number, with ✕ to pick someone else. */
 @Composable
-internal fun ContactCard(name: String, number: String, onClear: () -> Unit, compact: Boolean = false) {
+internal fun ContactCard(name: String, number: String, onClear: (() -> Unit)?, compact: Boolean = false) {
     Surface(
         shape = RoundedCornerShape(if (compact) 12.dp else 16.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -371,9 +369,10 @@ internal fun ContactCard(name: String, number: String, onClear: () -> Unit, comp
                     )
                 }
                 Spacer(Modifier.weight(1f))
-                IconButton(onClick = onClear, modifier = Modifier.size(36.dp)) {
+                // N11 null = the person is locked (a team task waiting for your check).
+                if (onClear != null) IconButton(onClick = onClear, modifier = Modifier.size(36.dp)) {
                     Icon(Icons.Rounded.Close, contentDescription = "Pick someone else", modifier = Modifier.size(18.dp))
-                }
+                } else Spacer(Modifier.size(36.dp))
             }
         } else
         Row(
@@ -398,7 +397,7 @@ internal fun ContactCard(name: String, number: String, onClear: () -> Unit, comp
                     )
                 }
             }
-            IconButton(onClick = onClear) {
+            if (onClear != null) IconButton(onClick = onClear) {
                 Icon(Icons.Rounded.Close, contentDescription = "Pick someone else")
             }
         }

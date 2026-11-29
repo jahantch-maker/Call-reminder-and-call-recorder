@@ -99,3 +99,22 @@ html[data-theme="dark"] .mt-bar{background:#3A3018;border-color:#6B5A26;color:#F
 html[data-theme="dark"] .tp-lbl.mtl{background:#33254A;color:#D9CCF7}
 html[data-theme="dark"] .mt-tptabs>button{background:#25272B;color:#F2F2F0}html[data-theme="dark"] .mt-tptabs>button.on{background:#F2F2F0;color:#1B1C1F}
 html[data-theme="dark"] .gcnt{background:#9DB3E3;color:#1B1C1F}html[data-theme="dark"] .gnav button.on small{color:#55585F}
+/* 29 Nov N1-N8: + Task date calendar and time, Settings › Meetings ticks */
+#modal button.pk{border:0;font:inherit;font-size:12.5px;font-weight:600}
+#modal button.pk:disabled{opacity:.4;cursor:not-allowed;text-decoration:line-through}
+.mt-all{font-size:12.5px;margin-left:4px}
+.mcal{margin-top:8px;max-width:300px}
+.mc-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}
+.mc-h .link{font-size:18px;padding:0 10px}.mc-h .link:disabled{opacity:.3}
+.mc-g{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}
+.mc-wd{font-size:11px;font-weight:800;color:#7A7D86;padding:2px 0}
+.mc-d{border:0;background:transparent;font:inherit;font-size:13px;border-radius:8px;padding:6px 0;cursor:pointer;color:inherit}
+.mc-d:hover:not(:disabled){background:#EFEFEC}
+.mc-d.tdy{font-weight:800}
+.mc-d.on{background:#E4E1FA;color:#3B2FA0;outline:2px solid #8BA6FF}
+.mc-d:disabled{color:#B9BBC1;cursor:not-allowed;background:repeating-linear-gradient(135deg,transparent 0 4px,#0000000a 4px 6px)}
+html[data-theme="dark"] .mc-d:hover:not(:disabled){background:#2E3035}
+html[data-theme="dark"] .mc-d:disabled{color:#5E6168}
+html[data-theme="dark"] .mc-d.on{background:#3B3566;color:#E4E1FA}
+.mt-ticks{display:flex;flex-wrap:wrap;gap:6px}
+.ro .mt-tick,.ro .mt-sel{pointer-events:none;opacity:.6}

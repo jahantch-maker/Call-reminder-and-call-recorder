@@ -26,6 +26,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -279,4 +281,20 @@ fun StarToggle(on: Boolean, onChange: (Boolean) -> Unit) {
             tint = if (on) StarGold else MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+}
+
+/**
+ * 29 Nov (N16, N17) Swipe left or right on the list to go to the next or previous tab of its tab row (My tasks lists,
+ * Follow-ups people). Rows have no swipe of their own, and the tab row keeps its own sideways scroll.
+ */
+fun Modifier.swipeTabs(count: Int, index: Int, onIndex: (Int) -> Unit): Modifier = this.pointerInput(count, index) {
+    var dx = 0f
+    detectHorizontalDragGestures(
+        onDragStart = { dx = 0f },
+        onDragEnd = {
+            val min = 72.dp.toPx()
+            if (dx <= -min && index < count - 1) onIndex(index + 1)
+            else if (dx >= min && index > 0) onIndex(index - 1)
+        },
+    ) { _, amount -> dx += amount }
 }
