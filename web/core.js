@@ -444,7 +444,22 @@
   };
 
   let softT = null;
-  RB.soft = () => { if (RB.hold || document.getElementById("modal").innerHTML) return; clearTimeout(softT); softT = setTimeout(() => RB.render && RB.render(), 250); };
+  // Point 4 (30 Nov): cloud updates wait while you type (until you leave the field or stop typing for 2 s), and while a
+  // drop-down or date/time picker is in use (until you leave it), so the page never redraws under your hands.
+  let typedAt = 0;
+  document.addEventListener("input", () => (typedAt = Date.now()), true);
+  document.addEventListener("keydown", () => (typedAt = Date.now()), true);
+  const busy = () => {
+    const a = document.activeElement, app = document.getElementById("app");
+    if (!a || !app || !app.contains(a)) return false;
+    if (a.tagName === "SELECT" || /^(date|time|datetime-local|month|week)$/.test(a.type)) return true;
+    return (a.tagName === "TEXTAREA" || (a.tagName === "INPUT" && !/^(checkbox|radio|button|submit|range|color|file)$/.test(a.type))) && Date.now() - typedAt < 2000;
+  };
+  RB.soft = () => {
+    if (RB.hold || document.getElementById("modal").innerHTML) return;
+    clearTimeout(softT);
+    softT = setTimeout(function go() { if (busy()) softT = setTimeout(go, 500); else if (RB.render) RB.render(); }, 250);
+  };
   /** WEB10 The lists still waiting for their first data: the page says "Loading…" instead of "No … yet" until they arrive. */
   RB.waiting = new Set();
   const once = (k) => { RB.waiting.add(k); return () => { if (RB.waiting.delete(k)) RB.soft(); }; };

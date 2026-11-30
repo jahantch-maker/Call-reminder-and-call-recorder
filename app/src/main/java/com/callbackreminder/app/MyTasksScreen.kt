@@ -1085,6 +1085,8 @@ private fun DossierRow(
     // THE card: the time as a chip (red once it was due), how often, and its marks; tap opens History · Edit · Delete.
     val chips = buildList {
         add(RowChip(t.frequency, ChipTone.MUTED))
+        // The note shows only when the card is open; this chip says there is one.
+        if (t.note.isNotBlank()) add(RowChip("📝 note", ChipTone.MUTED))
         when {
             done -> add(RowChip("✓ ${Fmt.timeOnly(rec!!.doneAt)}", ChipTone.GREEN))
             !today -> nextDay(t, day)?.let { add(RowChip("next ${it.format(dayFmt)}", ChipTone.MUTED)) }
@@ -1115,6 +1117,7 @@ private fun DossierRow(
         pos = RowPos.SINGLE,
         highlighted = highlighted,
     ) {
+        if (t.note.isNotBlank()) Text(t.note, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
         // Just the links: the tick is its Done, and its times are fixed.
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             listOfNotNull(

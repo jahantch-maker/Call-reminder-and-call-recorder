@@ -20,7 +20,14 @@
     if ((b.days & ALL) === MONSAT) return "Mon–Sat" + every;
     return "Weekly · " + on.map((i) => DAYN[i]).join(", ") + every;
   }
-  const extras = (b) => [b.proof && "📷 Photo proof", b.remindBefore > 0 && "🔔 " + (b.remindBefore >= 60 ? b.remindBefore / 60 + " hour" : b.remindBefore + " min") + " before", b.afterReview && "📋 After evening review", b.onOffDay && "Also on off day"].filter(Boolean);
+  /** Point 2 (30 Nov): the coloured Repeats badge, the small days line under it, and the extras as small icons. */
+  const kind = (b) => (b.monthDay > 0 ? "monthly" : (b.days & ALL) === ALL ? "daily" : (b.days & ALL) === MONSAT ? "monsat" : "weekly");
+  const KN = { daily: "Daily", monsat: "Mon–Sat", weekly: "Weekly", monthly: "Monthly" };
+  const daysLine = (b) => { const k = kind(b), every = (b.everyWeeks || 1) > 1 ? " · every " + b.everyWeeks + " weeks" : "";
+    return k === "monthly" ? "on the " + ord(b.monthDay) : k === "weekly" ? bits(b.days).map((i) => DAYN[i]).join(", ") + every : k === "monsat" ? "not on Sunday" + every : "every day"; };
+  const mins = (n) => (n >= 60 ? n / 60 + " hour" : n + " min");
+  const icons = (b) => [b.remindBefore > 0 && ["🔔", b.remindBefore >= 60 ? b.remindBefore / 60 + "h" : b.remindBefore + "m", "Remind him " + mins(b.remindBefore) + " before"], b.afterReview && ["📋", "", "Tick after evening review"], b.proof && ["📷", "", "Photo proof on tick"]].filter(Boolean)
+    .map((x) => `<span title="${x[2]}" aria-label="${x[2]}">${x[0]}${x[1] ? `<i>${x[1]}</i>` : ""}</span>`).join("") + (b.onOffDay ? '<span class="dz-off" title="Also on his off day">+ off day</span>' : "");
   /** "9:12 AM" today, else "24 Nov". */
   const seenAt = (t) => (new Date(t).toDateString() === new Date().toDateString() ? new Date(t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : RB.fmtShort(t));
   const say = (b) => b.title + " · " + range(b) + " · " + freq(b);
@@ -31,8 +38,10 @@
   const blocks = (uid) => (doc(uid).blocks || []).slice().sort((a, b) => a.minute - b.minute || a.endMinute - b.endMinute);
   const unseen = (uid, b) => !!b.changedAt && !(((doc(uid).seen || {})[b.id] || 0) >= b.changedAt);
   const ttOf = (uid) => RB.ttOf(RB.seatOfUid(uid)) || FALLBACK;
-  /** Same rule as the phone (TeamBlock.clashes): same days and the times overlap. */
-  const clashes = (a, b) => (a.monthDay > 0 || b.monthDay > 0 || (a.days & b.days) !== 0) && a.minute < b.endMinute && b.minute < a.endMinute;
+  /** Same rule as the phone (TeamBlock.clashes): same days and the times overlap. Two monthly tasks share a day only on
+   * the same date; the 28th to 31st count as one, as short months put them all on the last day (point 1, 30 Nov). */
+  const md = (n) => Math.min(n, 28);
+  const clashes = (a, b) => (a.monthDay > 0 && b.monthDay > 0 ? md(a.monthDay) === md(b.monthDay) : a.monthDay > 0 || b.monthDay > 0 || (a.days & b.days) !== 0) && a.minute < b.endMinute && b.minute < a.endMinute;
   const viewers = (uid) => { const m = RB.member(uid) || {}; return [uid, D.team.ownerUid].concat(m.managers || []).filter((x, i, a) => x && a.indexOf(x) === i); };
 
   async function saveBlocks(uid, list, note) {
@@ -66,17 +75,18 @@
     const uid = S.dosSel, m = RB.member(uid), seat = RB.seatOfUid(uid) || {}, tt = RB.ttOf(seat), E = S.dosEdit && S.dosEdit.uid === uid ? S.dosEdit : null;
     const list = ppl.map((p) => { const n = blocks(p.uid).length, u = blocks(p.uid).filter((b) => unseen(p.uid, b)).length;
       return `<button class="tp-pl ${p.uid === uid ? "on" : ""}" data-dossel="${esc(p.uid)}"><span class="tp-av">${esc(RB.first(p.name)[0] || "?")}</span><span class="tp-name">${esc(RB.first(p.name))}</span><b class="${n ? "" : "low"}">${n || "none"}</b><span class="tp-rk dz-ns" ${u ? `title="${u} not seen on his phone yet"` : 'style="visibility:hidden"'}>●${u}</span></button>`; }).join("");
-    const bl = blocks(uid), old = (doc(uid).old || []).concat(doc(uid).oldOwn || []).sort((a, b) => a.minute - b.minute);
+    const all = blocks(uid), K = S.dosKind && all.some((b) => kind(b) === S.dosKind) ? S.dosKind : "", bl = K ? all.filter((b) => kind(b) === K) : all, old = (doc(uid).old || []).concat(doc(uid).oldOwn || []).sort((a, b) => a.minute - b.minute);
     const seen = (b) => { const at = (doc(uid).seen || {})[b.id] || 0; return !b.changedAt ? "" : unseen(uid, b) ? '<span class="dz-st wait">● Not seen yet</span>' : `<span class="dz-st ok">✓ Seen ${esc(seenAt(at))}</span>`; };
-    const tags = (b) => [freq(b)].concat(extras(b)).map((t) => `<span class="dz-tag">${esc(t)}</span>`).join("");
-    const row = (b) => `<div class="dz-row ${E && E.id === b.id ? "sel" : ""}"><span class="tm">${esc(range(b))}</span><span class="ti"><b>${esc(b.title)}</b>${b.note ? `<small>${esc(b.note)}</small>` : ""}<span class="dz-tags">${tags(b)}</span></span><span class="dz-tags dz-wide">${tags(b)}</span><span>${seen(b)}</span><span class="dz-act"><button class="btnt" data-dosedit="${esc(b.id)}">Edit</button><button class="btnt dz-del" data-dosdel="${esc(b.id)}">Delete</button></span></div>`;
+    const row = (b) => `<div class="dz-row ${E && E.id === b.id ? "sel" : ""}"><span class="tm">${esc(range(b))}</span><span class="dz-rep"><span class="dz-kb k-${kind(b)}">${KN[kind(b)]}</span><small>${esc(daysLine(b))}</small></span><span class="ti"><b>${esc(b.title)}</b>${b.note ? `<small>${esc(b.note)}</small>` : ""}</span><span class="dz-ic">${icons(b)}</span><span>${seen(b)}</span><span class="dz-act"><button class="btnt" data-dosedit="${esc(b.id)}">Edit</button><button class="btnt dz-del" data-dosdel="${esc(b.id)}">Delete</button></span></div>`;
     const oldRow = (b) => `<div class="dz-orow"><span class="tm">${esc(range(b))}</span><span><b>${esc(b.title)}</b> <span class="sub">· ${esc(freq(b))}${b.byName ? " · added by " + esc(RB.first(b.byName)) : b.own ? " · made by himself" : ""}</span></span><button class="btnt" data-dosreadd="${esc(b.id)}">Re-add ›</button></div>`;
-    const booked = bl.reduce((s, b) => s + Math.max(0, b.endMinute - b.minute), 0);
+    const fchip = (k, l, n) => (n ? `<button class="dz-f ${K === k ? "on" : ""}" data-doskind="${k}" aria-pressed="${K === k}">${k ? `<i class="dz-dot k-${k}"></i>` : ""}${l} <b>${n}</b></button>` : "");
+    const filters = all.length ? `<div class="dz-fl">${fchip("", "All", all.length)}${["daily", "monsat", "weekly", "monthly"].map((k) => fchip(k, KN[k], all.filter((b) => kind(b) === k).length)).join("")}</div>` : "";
+    const booked = all.reduce((s, b) => s + Math.max(0, b.endMinute - b.minute), 0);
     const html = `<div class="tp-person dz ${E ? "narrow" : ""}"><div class="card tp-plist tp-side"><div class="tp-hint" style="margin:0 4px 4px">Team · dossier tasks · <span class="dz-nsl">● not seen</span></div>${list}</div>
       <div class="card tp-main"><div class="dz-hd"><span class="tp-av big">${esc(RB.first(m.name)[0] || "?")}</span><div><h3>${esc(RB.first(m.name))}</h3><div class="sub">${esc(seat.designation || "")}${tt ? " · " + esc(RB.ttName(tt)) : " · no timetable yet (11 AM to 9 PM · Fri off until then)"}</div></div><div class="sp"></div><button class="btnp" id="dosadd">+ Add dossier task</button></div>
       <div class="hint" style="margin-top:10px">${esc(RB.first(m.name))} sees and ticks these on his phone. Only the owner and people with “Set dossiers” can add, change or delete them. Every save reaches his phone right away, with a notification, and goes into the Change log.</div>
       ${old.length ? `<div class="dz-old">📋 <span class="t"><b>${esc(RB.first(m.name))}'s old dossier</b> · ${old.length} task${old.length === 1 ? "" : "s"} deleted on update day, kept here so you can re-add the real ones</span><button class="btnt" id="dosold">${S.dosOld ? "Hide ▴" : "Show ▾"}</button></div>${S.dosOld ? `<div class="dz-olist">${old.map(oldRow).join("")}</div>` : ""}` : ""}
-      ${bl.length ? `<div class="dz-colh"><span>TIME</span><span>DOSSIER TASK</span><span class="dz-wide">REPEATS · EXTRAS</span><span>ON HIS PHONE</span><span></span></div>${bl.map(row).join("")}<div class="sub" style="margin-top:12px">${bl.length} task${bl.length === 1 ? "" : "s"} · sorted by time · ${Math.floor(booked / 60)} h ${booked % 60} min of his day booked</div>` : '<div class="muted" style="margin-top:14px">No dossier tasks yet. Press + Add dossier task.</div>'}</div></div>`;
+      ${filters}${bl.length ? `<div class="dz-colh"><span>TIME</span><span>REPEATS</span><span>DOSSIER TASK</span><span>EXTRAS</span><span>ON HIS PHONE</span><span></span></div>${bl.map(row).join("")}<div class="sub" style="margin-top:12px">${all.length} task${all.length === 1 ? "" : "s"} · sorted by time · ${Math.floor(booked / 60)} h ${booked % 60} min of his day booked</div>` : '<div class="muted" style="margin-top:14px">No dossier tasks yet. Press + Add dossier task.</div>'}</div></div>`;
     return { html, side: E ? panel(E) : "" };
   }
 
@@ -117,7 +127,7 @@
       <div class="ttfoot"><div class="sp"></div><button class="link" id="doscancel">Cancel</button><button class="btnp" id="dossave">Save</button></div></div>`;
   }
 
-  async function save(btn) {
+  async function save(btn, force) {
     const E = S.dosEdit, err = (t) => { const e = document.getElementById("doserr"); if (e) e.textContent = t; };
     const title = E.title.trim();
     if (!title) return err("Write the dossier task first.");
@@ -126,10 +136,11 @@
     const b = { id: E.id || Math.random().toString(36).slice(2, 14), title, note: E.note.trim(), minute: E.minute, endMinute: E.endMinute, days: E.rep === "monthly" ? ALL : E.days & ALL, monthDay: E.rep === "monthly" ? E.monthDay : 0,
       everyWeeks: E.rep === "weekly" ? E.everyWeeks : 1, onOffDay: E.onOffDay, remindBefore: E.remind ? E.remindBefore : 0, proof: E.proof, afterReview: E.afterReview };
     const cur = blocks(E.uid), old = cur.find((x) => x.id === E.id);
-    const clash = cur.find((x) => x.id !== b.id && clashes(x, b));
-    if (clash) return err("Clashes with " + clash.title + " (" + range(clash) + "). Pick another time.");
     const same = old && ["title", "note", "minute", "endMinute", "days", "monthDay", "everyWeeks", "onOffDay", "remindBefore", "proof", "afterReview"].every((k) => old[k] === b[k]);
     if (same) { S.dosEdit = null; return RB.render(); }
+    // Point 1 (30 Nov): an overlap only warns; real work can have 2 or 3 tasks in one hour.
+    const clash = cur.filter((x) => x.id !== b.id && clashes(x, b));
+    if (clash.length && !force) return RB.confirm("Overlaps with " + clash.map((x) => "<b>" + esc(x.title) + "</b> (" + esc(range(x)) + ")").join(", ") + ". Save anyway?", "Save anyway", () => save(btn, true), false, "Change time");
     Object.assign(b, { by: (old && old.by) || RB.uidOf() || "", byName: (old && old.byName) || (D.me && D.me.name) || "Owner", changedAt: Date.now() });
     btn.disabled = true;
     const who = RB.first((RB.member(E.uid) || {}).name);
@@ -138,7 +149,8 @@
   }
 
   function bind(root, side) {
-    root.querySelectorAll("[data-dossel]").forEach((e) => (e.onclick = () => { S.dosSel = e.dataset.dossel; S.dosEdit = null; S.dosOld = false; RB.render(); }));
+    root.querySelectorAll("[data-dossel]").forEach((e) => (e.onclick = () => { S.dosSel = e.dataset.dossel; S.dosEdit = null; S.dosOld = false; S.dosKind = ""; RB.render(); }));
+    root.querySelectorAll("[data-doskind]").forEach((e) => (e.onclick = () => { S.dosKind = e.dataset.doskind; RB.render(); }));
     const uid = S.dosSel;
     const add = root.querySelector("#dosadd"); if (add) add.onclick = () => { S.dosEdit = draftOf(uid); RB.render(); };
     const ob = root.querySelector("#dosold"); if (ob) ob.onclick = () => { S.dosOld = !S.dosOld; RB.render(); };
