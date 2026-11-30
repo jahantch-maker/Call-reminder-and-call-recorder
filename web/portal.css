@@ -313,22 +313,34 @@ html[data-theme="dark"] .chk label{background:#2A2B2F}html[data-theme="dark"] .c
 
 /* ---------- Team › Dossier (owner sets each person's dossier, locked 25 Nov) ---------- */
 .dz-hd{display:flex;align-items:center;gap:10px}.dz-hd h3{margin:0}
-.dz-colh,.dz-row{display:grid;grid-template-columns:150px minmax(0,1fr) 200px 140px 140px;gap:12px;align-items:center}
-.dz-colh{padding:12px 17px 0;font-size:11px;font-weight:700;color:var(--onv);letter-spacing:.5px}
-.dz-row{background:#EEF3FB;border-left:3px solid #1F3A93;border-radius:12px;padding:10px 14px;margin-top:8px}
-.dz-row.sel{background:#DCE6F8}
-.dz-row .tm,.dz-orow .tm{font-weight:800;font-size:14px}.dz-row .ti{min-width:0}.dz-row .ti b{display:block;font-size:14.5px;overflow-wrap:anywhere}.dz-row .ti small{display:block;color:var(--onv);font-size:12px;overflow-wrap:anywhere}
-.dz-tags{display:flex;flex-wrap:wrap;gap:4px}.dz-row .ti .dz-tags{display:none;margin-top:4px}
-.dz-tag{font-size:11.5px;font-weight:600;background:#fff;border-radius:9px;padding:2px 8px;color:#3A3D44;white-space:nowrap}
+/* Rows (point 6, 30 Nov): the People row look (.prow). Columns: time · repeats · task · extras · on his phone · buttons. */
+.dz-colh,.dz-row{display:grid;grid-template-columns:150px 120px minmax(0,1fr) 170px 120px 128px;gap:12px;align-items:center}
+.dz-colh{padding:12px 16px 0;font-size:11px;font-weight:700;color:var(--onv);letter-spacing:.5px}
+.dz-row{background:#EEF3FB;border-left:4px solid #1F3A93;border-radius:14px;padding:10px 12px;margin:6px 0}
+.dz-row:hover{filter:brightness(.98)}.dz-row.sel{box-shadow:0 0 0 2px #1F3A93 inset}
+.dz-row .tm{white-space:nowrap}.dz-row .tm,.dz-orow .tm{font-weight:800;font-size:14px}.dz-row .ti{min-width:0}.dz-row .ti b{display:block;font-size:14.5px;overflow-wrap:anywhere}.dz-row .ti small{display:block;color:var(--onv);font-size:12px;overflow-wrap:anywhere}
+/* Point 2 (30 Nov): a coloured Repeats badge per kind, filter chips with the same colours, extras as small icons. */
+.dz-rep{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0}.dz-rep small{font-size:11.5px;color:var(--onv);line-height:1.3}
+.dz-kb{font-size:12px;font-weight:800;border-radius:8px;padding:2px 9px;color:#fff;letter-spacing:.2px;white-space:nowrap}
+.k-daily{background:#2F6FDE}.k-monsat{background:#138A8A}.k-weekly{background:#7A4CC2}.k-monthly{background:#9A5B2E}
+.dz-ic{display:flex;align-items:center;gap:6px;font-size:15px;flex-wrap:wrap}.dz-ic>span{display:inline-flex;align-items:baseline;white-space:nowrap;cursor:default}.dz-ic i{font-style:normal;font-size:11px;font-weight:700;color:var(--onv);margin-left:1px}
+.dz-off{font-size:11px;font-weight:700;color:var(--onv);background:#fff;border-radius:8px;padding:1px 7px}
+.dz-fl{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+.dz-f{display:flex;align-items:center;gap:6px;padding:5px 12px;border-radius:16px;background:#fff;border:1px solid #DADCE0;font:inherit;font-size:12.5px;font-weight:600;color:var(--on);cursor:pointer}.dz-f b{color:var(--onv);font-weight:700}
+.dz-f.on{background:#1B1C1F;color:#fff;border-color:#1B1C1F}.dz-f.on b{color:#C9CACD}.dz-f:focus-visible{outline:2px solid #1F3A93;outline-offset:2px}
+.dz-dot{width:9px;height:9px;border-radius:50%;display:inline-block}
 .dz-st{font-size:12px;font-weight:700}.dz-st.ok{color:#2E9E5B}.dz-st.wait{color:#B36B00}
 .dz-act{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}.dz-del{color:#C62828}
 .tp-rk.dz-ns{background:#FFF3D6;color:#B36B00}.dz-nsl{color:#B36B00}
 .dz-old{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#FFF3D6;border-left:3px solid #E8A33D;border-radius:12px;padding:10px 14px;margin-top:14px;font-size:13.5px}.dz-old .t{flex:1;min-width:200px}
 .dz-olist{background:#FFFAEE;border-radius:12px;padding:4px 12px 8px;margin-top:4px}
 .dz-orow{display:grid;grid-template-columns:150px minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid #F1E6CC;font-size:13.5px}.dz-orow:last-child{border-bottom:0}
-/* With the side panel open the list gets narrow: extras move under the title, Delete stays in the row's Edit. */
-.dz.narrow .dz-colh,.dz.narrow .dz-row{grid-template-columns:118px minmax(0,1fr) 112px 64px}
-.dz.narrow .dz-wide,.dz.narrow .dz-del{display:none}.dz.narrow .dz-row .ti .dz-tags{display:flex}
+/* When the card is narrow (side panel open on a laptop) each row keeps the same parts and buttons, in two short lines:
+   time over repeats · task · extras over "on his phone" · Edit over Delete (point 2, 30 Nov). */
+.dz .tp-main{container-type:inline-size}
+@container (max-width:819px){.dz-colh{display:none}.dz-row{grid-template-columns:128px minmax(0,1fr) auto auto;row-gap:4px;column-gap:12px}
+  .dz-row .tm{grid-column:1;grid-row:1}.dz-row .dz-rep{grid-column:1;grid-row:2;flex-direction:row;align-items:center;gap:6px}.dz-row .dz-rep small{white-space:nowrap}.dz-row .ti{grid-column:2;grid-row:1/3}
+  .dz-row .dz-ic{grid-column:3;grid-row:1;justify-content:flex-end}.dz-row>:nth-child(5){grid-column:3;grid-row:2;text-align:right}.dz-row .dz-act{grid-column:4;grid-row:1/3;flex-direction:column}}
 .dz-chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
 .dz-chip{padding:6px 12px;border-radius:16px;background:#fff;border:1px solid #DADCE0;font:inherit;font-size:13px;font-weight:600;cursor:pointer;color:var(--on)}.dz-chip.on{background:#1B1C1F;color:#fff;border-color:#1B1C1F}
 .dz-chip.dz-free{background:#E3ECFA;color:#1F3A93;border-color:#E3ECFA}
@@ -338,9 +350,9 @@ html[data-theme="dark"] .chk label{background:#2A2B2F}html[data-theme="dark"] .c
 .dz-tg:after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s}
 .dz-tg:checked{background:#1F3A93}.dz-tg:checked:after{transform:translateX(16px)}.dz-tg:focus-visible{outline:2px solid #1F3A93;outline-offset:2px}
 .dz-note{background:#EEF3FB;border-radius:10px;padding:8px 10px;font-size:12px;color:#1F3A93;margin-top:10px}
-@media (max-width:900px){.dz-colh{display:none}.dz-row,.dz.narrow .dz-row{grid-template-columns:minmax(0,1fr) auto}.dz-row .tm{grid-column:1/-1}.dz-row .dz-wide{display:none}.dz-row .ti .dz-tags{display:flex}.dz-orow{grid-template-columns:minmax(0,1fr) auto}.dz-orow .tm{grid-column:1/-1}}
-html[data-theme="dark"] .dz-row{background:#1E2A44}html[data-theme="dark"] .dz-row.sel{background:#263658}html[data-theme="dark"] .dz-tag,html[data-theme="dark"] .dz-sw,html[data-theme="dark"] .dz-chip{background:#2A2C31;color:#F2F2F0;border-color:#3A3C42}
-html[data-theme="dark"] .dz-chip.on{background:#F2F2F0;color:#1B1C1F}html[data-theme="dark"] .dz-old,html[data-theme="dark"] .hz-bar{background:#4A3A12;color:#F2CC72}html[data-theme="dark"] .dz-olist{background:#33290E}html[data-theme="dark"] .dz-note{background:#1E2A44;color:#AFC3F0}
+@media (max-width:900px){.dz-colh{display:none}.dz-row,.dz.narrow .dz-row{grid-template-columns:minmax(0,1fr) auto;row-gap:6px}.dz-row>*{grid-column:1}.dz-row .dz-act{grid-column:2;grid-row:1/6;flex-direction:column}.dz-rep{flex-direction:row;align-items:center;gap:8px}.dz-orow{grid-template-columns:minmax(0,1fr) auto}.dz-orow .tm{grid-column:1/-1}}
+html[data-theme="dark"] .dz-row{background:#1F2A3D;border-left-color:#7FA2E8}html[data-theme="dark"] .dz-row.sel{box-shadow:0 0 0 2px #7FA2E8 inset}html[data-theme="dark"] .dz-off,html[data-theme="dark"] .dz-f,html[data-theme="dark"] .dz-sw,html[data-theme="dark"] .dz-chip{background:#2A2C31;color:#F2F2F0;border-color:#3A3C42}
+html[data-theme="dark"] .dz-chip.on,html[data-theme="dark"] .dz-f.on{background:#F2F2F0;color:#1B1C1F}html[data-theme="dark"] .dz-f.on b{color:#55585F}html[data-theme="dark"] .dz-old,html[data-theme="dark"] .hz-bar{background:#4A3A12;color:#F2CC72}html[data-theme="dark"] .dz-olist{background:#33290E}html[data-theme="dark"] .dz-note{background:#1E2A44;color:#AFC3F0}
 
 /* ---------- Settings › Holidays (import, moon dates, locked 25 Nov) ---------- */
 .hz-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#FFF3D6;border-left:3px solid #E8A33D;border-radius:12px;padding:10px 14px;margin:12px 0 4px;font-size:13.5px}.hz-bar .t{flex:1;min-width:220px}

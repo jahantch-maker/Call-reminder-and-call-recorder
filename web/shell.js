@@ -54,6 +54,24 @@
   const curTab = (sec) => (sec === "app" || sec === "meetings" ? S.view : S.tab[sec]);
   function setTab(sec, t) { if (sec === "app" || sec === "meetings") { S.view = t; S.views[sec] = t; } else S.tab[sec] = t; }
 
+  // Point 4 (30 Nov): a redraw (cloud data, a click) puts you back in the field you were typing in, at the same spot.
+  const FIELDS = "input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]),textarea,select";
+  RB.focusOf = (root) => {
+    const a = document.activeElement;
+    if (!a || !root.contains(a) || !a.matches(FIELDS)) return null;
+    const all = Array.from(root.querySelectorAll(FIELDS));
+    let s = null, e = null; try { s = a.selectionStart; e = a.selectionEnd; } catch (x) {}
+    return { id: a.id, i: all.indexOf(a), tag: a.tagName, s, e, top: a.scrollTop };
+  };
+  RB.focusBack = (root, f) => {
+    const all = Array.from(root.querySelectorAll(FIELDS));
+    const n = (f.id && document.getElementById(f.id)) || all[f.i];
+    if (!n || n.tagName !== f.tag || !root.contains(n)) return;
+    n.focus({ preventScroll: true });
+    try { if (f.s != null) n.setSelectionRange(Math.min(f.s, n.value.length), Math.min(f.e, n.value.length)); } catch (x) {}
+    n.scrollTop = f.top;
+  };
+
   RB.render = function () {
     const root = document.getElementById("app");
     if (!D.team || !S.sec) return;
@@ -86,7 +104,8 @@
     const oldC = document.getElementById("content"), oldS = document.getElementById("side"), oldM = root.querySelector(".pmain");
     // The top keeps its folded (slim) state through the redraw; else the scroll spot lands on the taller unfolded page.
     const oldPc = !anim && root.querySelector(".pc"), pcCls = oldPc ? oldPc.className : "";
-    const keepC = !anim && oldC ? oldC.scrollTop : 0, keepS = !anim && oldS ? oldS.scrollTop : 0, keepM = !anim && oldM ? oldM.scrollTop : 0;
+    const focus = RB.focusOf(root),
+          keepC = !anim && oldC ? oldC.scrollTop : 0, keepS = !anim && oldS ? oldS.scrollTop : 0, keepM = !anim && oldM ? oldM.scrollTop : 0;
     root.innerHTML = `<div class="app${anim ? "" : " still"}${live && sec === "meetings" ? " mrun" : ""}"><nav class="rail"><div class="rl"><img src="logo.svg" alt="Rafiq Builders"></div>${rail}<div class="grow"></div><button class="ri-w out" id="signout" title="Sign out"><span class="ri">⇥</span><span class="tip">Sign out</span></button></nav>
       <div class="pmain"><div class="pc">
         <div class="top"><div><h1>${page.title || hi}</h1><div class="s">${page.sub || (dt.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" }) + " · " + working + " people in the team")}</div></div><div class="sp"></div>
@@ -100,12 +119,13 @@
     if (keepC) { const c = document.getElementById("content"); if (c) c.scrollTop = keepC; }
     if (keepS) { const sd = document.getElementById("side"); if (sd) sd.scrollTop = keepS; }
     if (keepM) { const pm = root.querySelector(".pmain"); if (pm) pm.scrollTop = keepM; }
+    if (focus && !anim) RB.focusBack(root, focus);
     root.querySelectorAll("[data-sec]").forEach((e) => (e.onclick = (ev) => { ev.preventDefault(); RB.go(e.dataset.sec); }));
     root.querySelectorAll("[data-tab]").forEach((e) => (e.onclick = () => { setTab(sec, e.dataset.tab); RB.render(); }));
     const gp = document.getElementById("gpick"); if (gp) gp.onchange = () => { setTab(sec, gp.value); RB.render(); };
     const so = document.getElementById("signout"); if (so) so.onclick = () => (RB.DEMO ? RB.alertBox("Sign out is off in the sample preview.") : firebase.auth().signOut().then(() => location.reload()));
     const gq = document.getElementById("gq");
-    gq.oninput = () => { S.q = gq.value; RB.render(); const n = document.getElementById("gq"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
+    gq.oninput = () => { S.q = gq.value; RB.render(); };
     document.getElementById("bell").onclick = notices;
     const content = document.getElementById("content");
     slimTop(root.querySelector(".pc"), content);
@@ -206,9 +226,9 @@
   }
 
   // ------------------------------------------------------------------ dialogs for all pages
-  RB.confirm = (text, yes, fn, danger) => {
+  RB.confirm = (text, yes, fn, danger, no) => {
     const m = document.getElementById("modal");
-    m.innerHTML = `<div class="back"><div class="dlg"><div style="font-size:15px;line-height:1.45">${text}</div><div style="display:flex;justify-content:flex-end;gap:16px;margin-top:16px"><button class="link" id="cn">Cancel</button><button class="${danger ? "btnd" : "btnp"}" id="cy">${esc(yes)}</button></div></div></div>`;
+    m.innerHTML = `<div class="back"><div class="dlg"><div style="font-size:15px;line-height:1.45">${text}</div><div style="display:flex;justify-content:flex-end;gap:16px;margin-top:16px"><button class="link" id="cn">${esc(no || "Cancel")}</button><button class="${danger ? "btnd" : "btnp"}" id="cy">${esc(yes)}</button></div></div></div>`;
     document.getElementById("cn").onclick = () => (m.innerHTML = "");
     document.getElementById("cy").onclick = async () => { m.innerHTML = ""; await fn(); RB.render(); };
   };

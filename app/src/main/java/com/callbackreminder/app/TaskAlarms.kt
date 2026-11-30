@@ -286,6 +286,8 @@ object TaskAlarms {
             .setContentIntent(openApp(ctx, MainActivity.OPEN_DOSSIER, DOSSIER_BASE + t.id.toInt(), t.id))
             .setAutoCancel(true)
             .addAction(0, "✓ Done", done)
+        // The row keeps its small size; pulling it down shows the note.
+        if (t.note.isNotBlank()) b.setStyle(NotificationCompat.BigTextStyle().bigText(text + "\n" + t.note))
         Notify.post(ctx, NotifType.DOSSIER, NotifIds.dossier(t.id), b)
     }
 
@@ -301,6 +303,7 @@ object TaskAlarms {
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(openApp(ctx, MainActivity.OPEN_DOSSIER, BEFORE_BASE + t.id.toInt(), t.id))
             .setAutoCancel(true)
+        if (t.note.isNotBlank()) b.setStyle(NotificationCompat.BigTextStyle().bigText("Reminder before your dossier task\n" + t.note))
         Notify.post(ctx, NotifType.DOSSIER_BEFORE, NotifIds.dossierBefore(t.id), b)
     }
 

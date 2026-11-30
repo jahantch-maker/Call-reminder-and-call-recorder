@@ -36,9 +36,13 @@ data class TeamBlock(
     /** "Jahanzaib": your name for whoever added it. */
     val byFirst: String get() = TeamRepo.member(by)?.first ?: Names.first(byName) ?: byName
 
-    /** Same days and the times overlap: a block can't sit on top of another one. */
+    /**
+     * Same days and the times overlap (the website's rule). Two monthly blocks share a day only on the same date; the
+     * 28th to 31st count as one, as short months put them all on the last day.
+     */
     fun clashes(o: TeamBlock): Boolean {
-        val sameDays = monthDay > 0 || o.monthDay > 0 || (days and o.days) != 0
+        val sameDays = if (monthDay > 0 && o.monthDay > 0) minOf(monthDay, 28) == minOf(o.monthDay, 28)
+        else monthDay > 0 || o.monthDay > 0 || (days and o.days) != 0
         return sameDays && minute < o.endMinute && o.minute < endMinute
     }
 

@@ -29,6 +29,15 @@ object ChangeLog {
 
     val entries = listOf(
         Entry(
+            "0.65.5", "30 Nov",
+            new = listOf(
+                "A dossier task's note shows when you open its card, and when you pull its notification down; a 📝 note chip shows which cards have one",
+            ),
+            fixed = listOf(
+                "Two monthly dossier tasks on different dates at the same time are no longer treated as a clash",
+            ),
+        ),
+        Entry(
             "0.65.4", "29 Nov",
             new = listOf(),
             fixed = listOf(
