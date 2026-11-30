@@ -110,3 +110,8 @@ window.DEMO_DATA = {
     return { dossier, plot: [], team: { id: "demo", name: "Rafiq Builders (sample)", ownerUid: "owner" }, members, seats, desig, docs, reading, changelog, tasks, own, days, reasons: null, cfg: null, meetings, points };
   },
 };
+// v0.65.6 sample notes on Bilal's own My task "Arrange site visit" (photo + typed note).
+window.DEMO_DATA.msgs["own:m1-nd"] = [
+  Object.assign({}, window.DEMO_DATA.msgs["t-urg"][0], { id: "dn1", fromName: "Bilal", text: "" }),
+  { id: "dn2", at: Date.now() - 1200000, fromName: "Bilal", kind: "text", text: "Plot owner will come at 4" },
+];

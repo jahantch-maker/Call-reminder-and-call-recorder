@@ -29,6 +29,13 @@ object ChangeLog {
 
     val entries = listOf(
         Entry(
+            "0.65.6", "30 Nov",
+            new = listOf(
+                "Notes, photos and voice notes you add to your own My task now also show on the website; a 🔒 Private task keeps them on this phone",
+            ),
+            fixed = emptyList(),
+        ),
+        Entry(
             "0.65.5", "30 Nov",
             new = listOf(
                 "A dossier task's note shows when you open its card, and when you pull its notification down; a 📝 note chip shows which cards have one",

@@ -47,6 +47,7 @@
       ["No internet", "Attaching works with no internet. The file shows 🕓 and goes up by itself when data is on.", "", "0.62.0"],
       ["Opening files", "Tap a document to open it, a video to play it, a voice note's ▶ to play it. The website shows them in the task's Timeline too.", "", "0.62.0"],
       ["Kept 90 days", "Like photos and voice notes, attached files are removed 90 days after the task closes. The message text stays.", "", "0.62.0"],
+      ["Notes on your own My task", "Typed notes, 📷 photos and 🎤 voice notes you add in your own My task's Timeline also show on the website (Team Performance › Person › that task's Timeline), for the owner and your heads. The note box says “🌐 Note · also shown on the website”. Not for a 🔒 Private task or a follow-up: those say “🔒 Note · only on this phone”. Undo takes a note off the website too. Notes added before 0.65.6 stay on the phone.", "Sanwal adds 3 photos of the corner pillars in his My task: the owner sees them in Sanwal's Timeline on the website.", "0.65.6"],
     ]],
     ["Plot files", [
       ["Waiting for plot owner: reason", "Pressing Waiting for plot owner opens a window. A reason is needed (type it or use 🎤). You can also pick the day he said he will come, and a time if he gave one. It shows on the step, the Timeline and the website.", "“Out of city · comes Thu 3 Dec”.", "0.62.0"],

@@ -77,7 +77,7 @@
     const out = [], out2 = outsideNames();
     const outside = (rs) => { const r = rs && rs.length ? rs[rs.length - 1] : null; return !!(r && (r.o || out2.has(r.r))); };
     (D.own[uid] || []).forEach((t) => out.push({
-      kind: "own", id: "o" + t.id, raw: t, title: t.title || "", person: t.person || "", promise: t.firstDueAt || t.dueAt || 0, due: t.dueAt || 0,
+      kind: "own", id: "o" + t.id, uid, raw: t, title: t.title || "", person: t.person || "", promise: t.firstDueAt || t.dueAt || 0, due: t.dueAt || 0,
       done: !!t.done, doneAt: t.doneAt || 0, moves: t.moves || 0, created: t.createdAt || 0, dur: t.durationMin || 30,
       reasons: t.reasons || [], outside: outside(t.reasons), events: t.events || [],
     }));

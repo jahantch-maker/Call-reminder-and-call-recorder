@@ -280,6 +280,12 @@
       const s = await teamRef.collection("tasks").doc(taskId).collection("msgs").orderBy("at").get();
       return s.docs.map((d) => Object.assign({ id: d.id }, d.data()));
     },
+    /** v0.65.6 Notes, photos and voice notes he added on his own My task (own/{uid}/tasks/{id}/notes). */
+    async ownNotes(uid, id) {
+      if (RB.DEMO) return (window.DEMO_DATA && window.DEMO_DATA.msgs["own:" + id]) || [];
+      const s = await teamRef.collection("own").doc(uid).collection("tasks").doc(String(id)).collection("notes").orderBy("at").get();
+      return s.docs.map((d) => Object.assign({ id: "o" + uid + d.id }, d.data()));
+    },
   };
   /** Change log: owners read it; nobody can edit or delete a line. */
   // "Saved" chip after a change the person made (not after background writes).

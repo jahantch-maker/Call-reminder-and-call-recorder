@@ -64,7 +64,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-/** One private note on your own task: typed text, a voice note or a photo. Kept on this phone only. */
+/** One note on your own task: typed text, a voice note or a photo. On an own My task (not 🔒 Private) it also shows on the website (OwnNotes); otherwise it stays on this phone. */
 data class TaskNote(val at: Long, val kind: String, val text: String = "", val file: String = "", val durMs: Long = 0L, val wave: String = "")
 
 /** Private notes per task ("l:<link>" for a follow-up, "m:<id>" for a My task), with their voice and photo files. */
@@ -90,6 +90,7 @@ object TaskNotes {
             f.writeBytes(bytes)
             n.copy(file = f.name)
         } else n
+        OwnNotes.add(c, key, note, bytes)
         val a = JSONArray()
         (list(c, key) + note).forEach {
             a.put(JSONObject().put("at", it.at).put("k", it.kind).put("t", it.text).put("f", it.file).put("d", it.durMs).put("w", it.wave))
@@ -108,6 +109,7 @@ object TaskNotes {
             a.put(JSONObject().put("at", it.at).put("k", it.kind).put("t", it.text).put("f", it.file).put("d", it.durMs).put("w", it.wave))
         }
         p(c).edit().putString(key, a.toString()).apply()
+        OwnNotes.remove(c, key, at)
     }
 }
 
@@ -118,7 +120,7 @@ data class TimelineLine(val at: Long, val text: String, val note: String = "", v
  * The Timeline of a task that stays with you, drawn like the team Timeline: the task as the big heading with its
  * chips, then a conversation oldest first under day chips (Today, Yesterday, the date): grey history lines in the
  * middle, your private notes (text, voice, photo) on the right with their time. A long press selects notes
- * (Copy, Share, Undo). "Add a note…" stays on this phone only. A task given to or from the team opens the team
+ * (Copy, Share, Undo). Notes on an own My task also show on the website (not 🔒 Private); others stay on this phone. A task given to or from the team opens the team
  * Timeline instead (see the callers).
  */
 @OptIn(ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -137,6 +139,7 @@ fun TaskTimelineWindow(
     val launcher = rememberHelpLauncher(help) { lines.map { it.at to it.text } }
     var tick by remember { mutableIntStateOf(0) }
     val notes = remember(noteKey, tick) { TaskNotes.list(ctx, noteKey) }
+    val onWeb = remember(noteKey) { OwnNotes.shared(ctx, noteKey) }
     var draft by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue()) }
     var recording by remember { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<ByteArray?>(null) }
@@ -188,7 +191,7 @@ fun TaskTimelineWindow(
                                 selected = emptySet()
                             })
                         }
-                        // Private notes have no trace: Undo takes them away completely.
+                        // Notes have no trace: Undo takes them away completely (off the website too).
                         add(SelAction("↶", "Undo") { picked.forEach { TaskNotes.remove(ctx, noteKey, it.at) }; selected = emptySet(); tick++ })
                     },
                     onClose = { selected = emptySet() },
@@ -252,7 +255,7 @@ fun TaskTimelineWindow(
                     MentionPanel(launcher, draft) { draft = it }
                     if (recording) Text("🔴 Recording…", fontSize = 12.sp, color = cs.error, modifier = Modifier.padding(start = 16.dp, top = 4.dp))
                     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        ChatPill(draft, { draft = it }, "🔒 Note · only on this phone", Modifier.weight(1f)) {
+                        ChatPill(draft, { draft = it }, if (onWeb) "🌐 Note · also shown on the website" else "🔒 Note · only on this phone", Modifier.weight(1f)) {
                             voiceMic(draft.text) { draft = androidx.compose.ui.text.input.TextFieldValue(it, androidx.compose.ui.text.TextRange(it.length)) }?.invoke()
                             HelpAtButton(launcher) { draft = insertAtSign(draft) }
                             ChatIconButton(pickPhoto) { Icon(Icons.Rounded.PhotoCamera, contentDescription = "Add a photo", tint = cs.onSurfaceVariant) }
