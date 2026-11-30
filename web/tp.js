@@ -366,8 +366,8 @@
     const dd = (day.dosDays || []).find((x) => x.d === iso);
     if (dd) (dd.i || []).forEach((i) => blocks.push({ k: "dos", s: i.m, e: Math.max(i.e > i.m ? i.e : i.m + 30, i.m + 15), title: i.t, done: i.s === "D" }));
     else if (d0 > now) {
-      const dow = (new Date(d0).getDay() + 6) % 7;
-      ((D.dossier[uid] || {}).blocks || []).filter((b) => b.days & (1 << dow)).forEach((b) => blocks.push({ k: "dos", s: b.minute, e: Math.max(b.endMinute || b.minute + 30, b.minute + 15), title: b.title }));
+      // 30 Nov: the same day rule as Team › Dossier and the phone (Monthly on its date, every N weeks, skipped days, until, holidays).
+      ((D.dossier[uid] || {}).blocks || []).filter((b) => RB.dosOn(uid, b, d0)).forEach((b) => blocks.push({ k: "dos", s: b.minute, e: Math.max(b.endMinute || b.minute + 30, b.minute + 15), title: b.title }));
     }
     const gs = (day.googleWeek || day.google || []).filter((g) => g.start >= d0 && g.start < d1);
     gs.forEach((g) => { const s = (g.start - d0) / 60000; blocks.push({ k: "goo", s, e: Math.max((g.end - d0) / 60000, s + 15), title: g.title || "Meeting" }); });

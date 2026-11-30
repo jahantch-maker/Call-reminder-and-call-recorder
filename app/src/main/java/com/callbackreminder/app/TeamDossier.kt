@@ -32,6 +32,10 @@ data class TeamBlock(
     val byName: String = "",
     /** When the owner last added or changed it on the web (0 = set before the web editor): what the "new task" card goes by. */
     val changedAt: Long = 0L,
+    /** 30 Nov website calendar: the week "every N weeks" counts from, days taken off, and the last day (yyyy-MM-dd). */
+    val weekOf: String = "",
+    val skip: List<String> = emptyList(),
+    val until: String = "",
 ) {
     /** "Jahanzaib": your name for whoever added it. */
     val byFirst: String get() = TeamRepo.member(by)?.first ?: Names.first(byName) ?: byName
@@ -51,13 +55,15 @@ data class TeamBlock(
         id = localId, title = title, note = note, minute = minute, days = days, monthDay = monthDay,
         remindBefore = remindBefore, startDate = LocalDate.now().toString(), createdAt = 0L,
         endMinute = endMinute, everyWeeks = everyWeeks, onOffDay = onOffDay, afterReview = afterReview,
+        weekOf = weekOf, skip = skip.toSet(), until = until,
     )
 
     fun toMap(): Map<String, Any> = mapOf(
         "id" to id, "title" to title, "note" to note, "minute" to minute, "endMinute" to endMinute, "days" to days,
         "monthDay" to monthDay, "everyWeeks" to everyWeeks, "onOffDay" to onOffDay, "remindBefore" to remindBefore, "proof" to proof,
         "afterReview" to afterReview, "by" to by, "byName" to byName, "changedAt" to changedAt,
-    )
+    ) + listOfNotNull(weekOf.takeIf { it.isNotBlank() }?.let { "weekOf" to it }, skip.takeIf { it.isNotEmpty() }?.let { "skip" to it },
+        until.takeIf { it.isNotBlank() }?.let { "until" to it })
 
     val rangeLabel: String get() = Dossier.timeLabel(minute) + " - " + Dossier.timeLabel(endMinute % (24 * 60))
     val frequency: String get() = toTask().frequency
@@ -75,6 +81,7 @@ data class TeamBlock(
                 monthDay = int("monthDay", 0), everyWeeks = int("everyWeeks", 1), onOffDay = m["onOffDay"] == true,
                 remindBefore = int("remindBefore", 0), proof = m["proof"] == true, afterReview = m["afterReview"] == true,
                 by = m["by"] as? String ?: "", byName = m["byName"] as? String ?: "", changedAt = (m["changedAt"] as? Number)?.toLong() ?: 0L,
+                weekOf = m["weekOf"] as? String ?: "", skip = (m["skip"] as? List<*>).orEmpty().filterIsInstance<String>(), until = m["until"] as? String ?: "",
             )
         }
     }
@@ -208,6 +215,7 @@ object TeamDossier {
                 if (local == null) {
                     val t = DossierStore.add(b.title, b.note, b.minute, b.days, b.monthDay, b.remindBefore, false, b.endMinute, b.everyWeeks, b.onOffDay, b.afterReview)
                     links[b.id] = t.id.toString()
+                    DossierStore.setExtras(t.id, b.weekOf, b.skip.toSet(), b.until)
                     if (b.proof) proof += t.id.toString()
                     // Added on the website: a card at the top of My tasks and a notification.
                     if (!first && b.id !in seen && b.changedAt > 0) { items[b.id] = line("new", b); from = b.byFirst.ifBlank { ownerFirst() } }
@@ -215,9 +223,11 @@ object TeamDossier {
                     val want = b.toTask(local.id)
                     if (local.title != want.title || local.note != want.note || local.minute != want.minute || local.endMinute != want.endMinute ||
                         local.days != want.days || local.monthDay != want.monthDay || local.everyWeeks != want.everyWeeks ||
-                        local.onOffDay != want.onOffDay || local.remindBefore != want.remindBefore || local.afterReview != want.afterReview
+                        local.onOffDay != want.onOffDay || local.remindBefore != want.remindBefore || local.afterReview != want.afterReview ||
+                        local.weekOf != want.weekOf || local.skip != want.skip || local.until != want.until
                     ) {
                         DossierStore.edit(local.id, b.title, b.note, b.minute, b.days, b.monthDay, b.remindBefore, null, b.endMinute, b.everyWeeks, b.onOffDay, b.afterReview)
+                        DossierStore.setExtras(local.id, b.weekOf, b.skip.toSet(), b.until)
                         if (b.changedAt > 0) { items[b.id] = line(if (items[b.id]?.startsWith("new") == true) "new" else "changed", b); from = b.byFirst.ifBlank { ownerFirst() } }
                     }
                     if (b.proof) proof += local.id.toString()

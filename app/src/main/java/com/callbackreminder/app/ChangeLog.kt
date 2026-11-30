@@ -29,6 +29,14 @@ object ChangeLog {
 
     val entries = listOf(
         Entry(
+            "0.65.7", "30 Nov",
+            new = listOf(
+                "Dossier tasks pause on company holidays too, like on your weekly off day (unless the task is set for off days)",
+                "The office can now take a dossier task off for a single day, or stop it from a chosen day",
+            ),
+            fixed = listOf("\"Every 2 weeks\" dossier tasks now fall on the same weeks as the website's calendar (weeks run Saturday to Friday)"),
+        ),
+        Entry(
             "0.65.6", "30 Nov",
             new = listOf(
                 "Notes, photos and voice notes you add to your own My task now also show on the website; a 🔒 Private task keeps them on this phone",

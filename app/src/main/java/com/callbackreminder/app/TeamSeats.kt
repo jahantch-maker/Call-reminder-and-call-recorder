@@ -74,7 +74,9 @@ object Seats {
         _timetables.value = emptyList()
         seatsIn = false
         desigIn = false
-        p(c).edit().remove("managed").remove("tt").apply()
+        // 30 Nov: the team's holidays no longer pause his own dossier tasks.
+        holidays = emptySet()
+        p(c).edit().remove("managed").remove("tt").remove("holidays").apply()
     }
 
     private fun seatOf(d: DocumentSnapshot) = Seat(
