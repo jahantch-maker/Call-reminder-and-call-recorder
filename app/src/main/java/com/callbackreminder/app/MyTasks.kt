@@ -87,6 +87,12 @@ data class DossierTask(
     val onOffDay: Boolean = false,
     /** 📋 Ticked at the end of the evening review: today's numbers are saved with the tick ([DayClose]). */
     val afterReview: Boolean = false,
+    /** 30 Nov (website calendar): a day in the week "every N weeks" counts from (blank = [startDate]). */
+    val weekOf: String = "",
+    /** Single days taken off on the website ("Delete only this day"), as yyyy-MM-dd. */
+    val skip: Set<String> = emptySet(),
+    /** The last day it comes up ("Delete this day and all after it"), yyyy-MM-dd; blank = no end. */
+    val until: String = "",
 ) {
     val start: LocalDate get() = runCatching { LocalDate.parse(startDate) }.getOrElse { LocalDate.now() }
 
@@ -95,16 +101,21 @@ data class DossierTask(
 
     fun isOn(date: LocalDate): Boolean {
         if (date.isBefore(start)) return false
-        // Weekly off day: the task doesn't come up, so it is never Missed (unless it's set to).
-        if (!onOffDay && OffDays.isOff(date)) return false
+        val iso = date.toString()
+        if (until.isNotBlank() && iso > until) return false
+        if (iso in skip) return false
+        // Weekly off day and (30 Nov) company holidays: the task doesn't come up, so it is never Missed (unless it's set to).
+        if (!onOffDay && (OffDays.isOff(date) || DossierStore.isHoliday(date))) return false
         return if (monthDay > 0) {
             date.dayOfMonth == minOf(monthDay, YearMonth.from(date).lengthOfMonth())
         } else {
             if (days and (1 shl (date.dayOfWeek.value - 1)) == 0) return false
             if (everyWeeks <= 1) return true
-            val weekOf = { d: LocalDate -> d.minusDays((d.dayOfWeek.value - 1).toLong()) }
-            val weeks = java.time.temporal.ChronoUnit.WEEKS.between(weekOf(start), weekOf(date))
-            weeks % everyWeeks == 0L
+            // Weeks run Saturday to Friday, as on the website's calendar.
+            val sat = { d: LocalDate -> d.minusDays(((d.dayOfWeek.value + 1) % 7).toLong()) }
+            val from = runCatching { LocalDate.parse(weekOf) }.getOrNull() ?: start
+            val weeks = java.time.temporal.ChronoUnit.WEEKS.between(sat(from), sat(date))
+            Math.floorMod(weeks, everyWeeks.toLong()) == 0L
         }
     }
 
@@ -655,6 +666,9 @@ object DossierStore {
                     everyWeeks = o.optInt("everyWeeks", 1).coerceAtLeast(1),
                     onOffDay = o.optBoolean("onOffDay"),
                     afterReview = o.optBoolean("afterReview"),
+                    weekOf = o.optString("weekOf"),
+                    skip = o.optString("skip").split(',').filter { it.isNotBlank() }.toSet(),
+                    until = o.optString("until"),
                 )
             }
         } catch (e: Exception) {
@@ -688,6 +702,9 @@ object DossierStore {
                     .put("everyWeeks", t.everyWeeks)
                     .put("onOffDay", t.onOffDay)
                     .put("afterReview", t.afterReview)
+                    .put("weekOf", t.weekOf)
+                    .put("skip", t.skip.joinToString(","))
+                    .put("until", t.until)
             )
         }
         prefs().edit().putString("tasks", arr.toString()).apply()
@@ -790,6 +807,19 @@ object DossierStore {
         saveTasks(_tasks.value.map { if (it.id == id) t else it })
         TaskAlarms.scheduleDossier(appCtx, t)
     }
+
+    /** 30 Nov The website calendar's extras: week "every N weeks" counts from, skipped days, last day. */
+    @Synchronized
+    fun setExtras(id: Long, weekOf: String, skip: Set<String>, until: String) {
+        val old = get(id) ?: return
+        if (old.weekOf == weekOf && old.skip == skip && old.until == until) return
+        val t = old.copy(weekOf = weekOf, skip = skip, until = until)
+        saveTasks(_tasks.value.map { if (it.id == id) t else it })
+        TaskAlarms.scheduleDossier(appCtx, t)
+    }
+
+    /** A company holiday (website Settings › Holidays): dossier tasks pause, like on the off day. */
+    fun isHoliday(d: LocalDate): Boolean = ::appCtx.isInitialized && Seats.isHoliday(appCtx, d)
 
     @Synchronized
     fun delete(id: Long) {
