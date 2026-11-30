@@ -1,6 +1,8 @@
 package com.callbackreminder.app
 
 import android.content.Context
+import com.google.firebase.firestore.Blob
+import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -63,6 +65,8 @@ object OwnShare {
         sent.keys().forEach { id ->
             if (!next.has(id)) {
                 batch.delete(col.document(id))
+                // v0.65.6 its notes leave the cloud too (they stay on the phone).
+                col.document(id).collection("notes").get().addOnSuccessListener { s -> s.documents.forEach { it.reference.delete() } }
                 if (++n >= 400) flush()
             }
         }
@@ -84,4 +88,38 @@ object OwnShare {
         "reasons" to t.reasons.map { mapOf("at" to it.at, "r" to it.reason, "k" to it.kind, "o" to it.outside, "n" to it.note) },
         "events" to t.events.takeLast(40).map { mapOf("at" to it.at, "text" to it.text) },
     )
+}
+
+/**
+ * v0.65.6 Notes on an own My task (typed, 📷 photo, 🎤 voice) go up with the task, for the website's Timeline:
+ * teams/{team}/own/{uid}/tasks/{id}/notes/{at}. Never for a 🔒 Private task, a team task, or a follow-up.
+ * Only notes added from this version on; taking a note away (Undo) takes it off the website too.
+ */
+object OwnNotes {
+    private fun col(c: Context, key: String): CollectionReference? {
+        if (!key.startsWith("m:") || !TeamRepo.activeNow) return null
+        val id = key.drop(2).toLongOrNull() ?: return null
+        if (TeamLinks.isPrivate(c, id) || TeamLinks.teamTaskOfMyTask(c, id) != null) return null
+        val team = TeamRepo.teamId ?: return null
+        val uid = TeamRepo.uid ?: return null
+        return FirebaseFirestore.getInstance().collection("teams").document(team).collection("own").document(uid)
+            .collection("tasks").document(id.toString()).collection("notes")
+    }
+
+    /** True when a new note on this task will also show on the website. */
+    fun shared(c: Context, key: String) = col(c, key) != null
+
+    fun add(c: Context, key: String, n: TaskNote, bytes: ByteArray?) {
+        val col = col(c, key) ?: return
+        val doc = mutableMapOf<String, Any>(
+            "at" to n.at, "kind" to n.kind, "text" to n.text, "durMs" to n.durMs, "wave" to n.wave,
+            "fromName" to (TeamRepo.me.value?.name ?: ""),
+        )
+        if (bytes != null) doc["data"] = Blob.fromBytes(bytes)
+        col.document(n.at.toString()).set(doc)
+    }
+
+    fun remove(c: Context, key: String, at: Long) {
+        col(c, key)?.document(at.toString())?.delete()
+    }
 }

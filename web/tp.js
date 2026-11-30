@@ -314,15 +314,17 @@
     (x.events || []).forEach((e) => { const t = String(e.text || ""); L.push({ at: e.at, tag: tag(t), h: esc(t) + (e.note ? ` <i class="tp-hint">“${esc(e.note)}”</i>` : "") }); });
     if (x.kind === "fu") (x.raw.moves || []).forEach((m) => L.push({ at: m.at, tag: ["yel", "Moved"], h: `Moved ${m.from ? dday(m.from) + " " + clock(m.from) : ""} → ${m.to ? dday(m.to) + " " + clock(m.to) : ""}${m.r ? " · reason: <b>" + esc(m.r) + "</b>" : ""}` }));
     else (x.reasons || []).forEach((r) => L.push({ at: r.at, tag: ["red", r.k === "move" ? "Moved" : "Reason"], h: `Why: <b>${esc(r.r)}</b>${r.o || x.outside ? ' <span class="tp-hint">(outside)</span>' : ""}${r.n ? ` <i class="tp-hint">“${esc(r.n)}”</i>` : ""}` }));
-    if (x.taskId) {
-      if (!msgs[x.taskId]) { msgs[x.taskId] = "loading"; RB.Store.msgs(x.taskId).then((l) => { msgs[x.taskId] = l || []; RB.soft(); }).catch(() => { msgs[x.taskId] = []; }); }
-      if (Array.isArray(msgs[x.taskId])) msgs[x.taskId].forEach((m) => L.push({ at: m.at, tag: ["blu", m.kind === "photo" ? "Photo" : m.kind === "voice" ? "Voice" : "Note"], h: msgHtml(m) }));
+    // Team task talk, or (v0.65.6) the notes on his own My task.
+    const mk = x.taskId || (x.kind === "own" ? x.id : "");
+    if (mk) {
+      if (!msgs[mk]) { msgs[mk] = "loading"; (x.taskId ? RB.Store.msgs(x.taskId) : RB.Store.ownNotes(x.uid, x.raw.id)).then((l) => { msgs[mk] = l || []; RB.soft(); }).catch(() => { msgs[mk] = []; RB.soft(); }); }
+      if (Array.isArray(msgs[mk])) msgs[mk].forEach((m) => L.push({ at: m.at, tag: ["blu", m.kind === "photo" ? "Photo" : m.kind === "voice" ? "Voice" : "Note"], h: msgHtml(m) }));
     }
     L.sort((a, b) => b.at - a.at);
     const t0 = T.sod(now); let last = null;
     const lines = L.map((l) => { const d = T.sod(l.at), pill = d !== last ? `<div class="tp-day"><span>${d === t0 ? "Today · " : ""}${dday(l.at)}</span></div>` : ""; last = d; return `${pill}<div class="tp-ev"><span class="tp-hint">${clock(l.at)}</span><div><span class="tag ${l.tag[0]}">${l.tag[1]}</span> ${l.h}</div></div>`; }).join("");
     const top = [x.created ? `Created <b>${dshort(x.created)}</b>${x.kind === "given" || x.kind === "plot" ? " by " + esc(first(x.from)) : ""}` : "", x.promise ? `First promise <b>${dshort(x.promise)}</b>` : "No date yet", x.due && x.due !== x.promise ? `Now due <b class="${!x.done && x.promise < now ? "low" : ""}">${dshort(x.due)}</b>` : "", x.moves ? `Moved <b class="amb">${x.moves} time${x.moves > 1 ? "s" : ""}</b>` : ""].filter(Boolean).map((s) => `<span>${s}</span>`).join("");
-    return `<div class="tp-tl${S._tpFresh === x.id ? " in" : ""}"><div class="tp-tltop">${top}<span class="sp"></span><span>Latest first</span></div>${lines || '<div class="tp-hint" style="padding:8px 0">Nothing on the Timeline yet.</div>'}${msgs[x.taskId] === "loading" ? '<div class="tp-hint">Loading notes…</div>' : ""}<div class="tp-hint" style="margin-top:6px">View only · call recordings stay on the phone.</div></div>`;
+    return `<div class="tp-tl${S._tpFresh === x.id ? " in" : ""}"><div class="tp-tltop">${top}<span class="sp"></span><span>Latest first</span></div>${lines || '<div class="tp-hint" style="padding:8px 0">Nothing on the Timeline yet.</div>'}${mk && msgs[mk] === "loading" ? '<div class="tp-hint">Loading notes…</div>' : ""}<div class="tp-hint" style="margin-top:6px">View only · call recordings stay on the phone.</div></div>`;
   }
 
   // ------------------------------------------------------------------ Dossier tab

@@ -211,6 +211,11 @@ service cloud.firestore {
         allow write: if signedIn() && uid == me() && isActive(t);
         // v0.49 and the people above him, when they have App view access in the portal.
         allow read: if signedIn() && isActive(t) && (uid == me() || isOwner(t) || seesAll(t) || (lvl(t, 'app') != 'none' && me() in otherMember(t, uid).get('managers', [])));
+        // v0.65.6 His notes, photos and voice notes on that task, for the website's Timeline: same people.
+        match /notes/{n} {
+          allow write: if signedIn() && uid == me() && isActive(t);
+          allow read: if signedIn() && isActive(t) && (uid == me() || isOwner(t) || seesAll(t) || (lvl(t, 'app') != 'none' && me() in otherMember(t, uid).get('managers', [])));
+        }
       }
 
       // v0.48 Late reasons, red lines and meeting steps: the owner sets them in the web app; every member reads them.
