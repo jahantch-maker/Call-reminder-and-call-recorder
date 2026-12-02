@@ -29,6 +29,15 @@ object ChangeLog {
 
     val entries = listOf(
         Entry(
+            "0.65.8", "3 Dec",
+            new = listOf(
+                "App updates now come at most once a day, at your first open of the day",
+                "Notes, photos and voice notes on your follow-ups also show on the website for your manager",
+                "Your dossier proof photos and voice notes now show on the website",
+            ),
+            fixed = listOf(),
+        ),
+        Entry(
             "0.65.7", "30 Nov",
             new = listOf(
                 "Dossier tasks pause on company holidays too, like on your weekly off day (unless the task is set for off days)",

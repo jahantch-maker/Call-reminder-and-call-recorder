@@ -64,7 +64,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-/** One note on your own task: typed text, a voice note or a photo. On an own My task (not 🔒 Private) it also shows on the website (OwnNotes); otherwise it stays on this phone. */
+/** One note on your own task: typed text, a voice note or a photo. On an own My task (not 🔒 Private) or a follow-up it also shows on the website (OwnNotes); otherwise it stays on this phone. */
 data class TaskNote(val at: Long, val kind: String, val text: String = "", val file: String = "", val durMs: Long = 0L, val wave: String = "")
 
 /** Private notes per task ("l:<link>" for a follow-up, "m:<id>" for a My task), with their voice and photo files. */
@@ -120,7 +120,7 @@ data class TimelineLine(val at: Long, val text: String, val note: String = "", v
  * The Timeline of a task that stays with you, drawn like the team Timeline: the task as the big heading with its
  * chips, then a conversation oldest first under day chips (Today, Yesterday, the date): grey history lines in the
  * middle, your private notes (text, voice, photo) on the right with their time. A long press selects notes
- * (Copy, Share, Undo). Notes on an own My task also show on the website (not 🔒 Private); others stay on this phone. A task given to or from the team opens the team
+ * (Copy, Share, Undo). Notes on an own My task (not 🔒 Private) or a follow-up also show on the website; others stay on this phone. A task given to or from the team opens the team
  * Timeline instead (see the callers).
  */
 @OptIn(ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)

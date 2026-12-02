@@ -276,7 +276,7 @@
     let html = `<div class="tp-chips">${chips.map(([k, l, n]) => `<button class="tp-chip ${S.tpChip === k ? "on" : ""}" data-tpchip="${k}">${l} <b>${n}</b>${k === "done" ? " ▾" : ""}</button>`).join("")}
       ${S.tpChip === "done" ? `<span class="tp-sep"></span><select class="tp-sel" id="tpdoneper" aria-label="Done in">${T.PERIODS.map(([k, l]) => `<option value="${k}" ${S.tpDonePer === k ? "selected" : ""}>${l}</option>`).join("")}</select><button class="tp-chip ok ${S.tpDoneSub === "on" ? "on" : ""}" data-tpdsub="on">✓ On time <b>${onT.length}</b></button><button class="tp-chip late ${S.tpDoneSub === "late" ? "on" : ""}" data-tpdsub="late">Late <b>${late.length}</b></button>` : ""}${cardLegend}</div>`;
     const gh = (t, cls, n) => `<div class="tp-gh ${cls}">${t}<span class="tp-hint"> · ${n}</span></div>`;
-    if (S.tpChip === "all" && S.tpTab === "all") html += dossierRow(today, now);
+    if (S.tpChip === "all" && S.tpTab === "all") html += dossierRow(today, now, uid);
     if (S.tpChip === "done") {
       const list = S.tpDoneSub === "on" ? onT : S.tpDoneSub === "late" ? late : done;
       html += gh("DONE · " + pName(S.tpDonePer).toUpperCase() + " · NEWEST FIRST", "", `${list.length} · On time ${onT.length} · Late ${late.length}`);
@@ -294,19 +294,36 @@
     if (S.tpChip === "all" && !over.length && !up.length && !uns.length) html += '<div class="tp-empty">No open tasks.</div>';
     return html;
   }
-  function dossierRow(today, now) {
+  function dossierRow(today, now, uid) {
     const its = today.items || [];
     if (!its.length) return "";
     const done = its.filter((i) => i.s === "D").length, open = S.tpDosOpen;
     let h = `<button class="tp-task dos" data-tpdos="1"><span class="tp-tt">📋 Today's dossier <span class="tp-lbl dos">Dossier</span> <span class="${its.some((i) => i.s === "M") ? "low" : done === its.length ? "okc" : ""}" style="margin-left:8px">${done} of ${its.length} done</span>${its.length - done ? `<span class="tp-hint"> · ${its.length - done} not ticked yet</span>` : ""}</span><span></span><span class="tp-tlb grey ${open ? "on" : ""}">${open ? "Close ▴" : "Show " + its.length + " ▾"}</span></button>`;
-    if (open) h += `<div class="tp-dlist${S._tpFresh === "dos" ? " in" : ""}">${its.map((i) => dosItem(i)).join("")}</div>`;
+    if (open) h += `<div class="tp-dlist${S._tpFresh === "dos" ? " in" : ""}">${its.map((i) => dosItem(i, uid, today.t)).join("")}</div>`;
     return h;
   }
   const minLbl = (m) => { const h = Math.floor(m / 60) % 24, mm = m % 60; return ((h + 11) % 12) + 1 + ":" + String(mm).padStart(2, "0") + (h >= 12 ? " PM" : " AM"); };
-  const dosItem = (i) => (i.s === "D"
-    ? `<div class="tp-task done"><span class="tp-tt"><span class="okc">✓</span> ${esc(i.t)} <span class="tp-hint">· by ${minLbl(i.m)}</span>${i.p ? " 📷" : ""}</span><span class="tp-when okc">Done ${i.at ? clock(i.at) : ""}</span><span></span></div>`
-    : i.s === "M" ? `<div class="tp-task miss"><span class="tp-tt"><span class="low">✗</span> ${esc(i.t)} <span class="tp-hint">· by ${minLbl(i.m)}</span></span><span class="tp-when lowd">Not done · ${esc(i.r || "No reason given")}</span><span></span></div>`
-    : `<div class="tp-task norm"><span class="tp-tt">${esc(i.t)}</span><span class="tp-when">by ${minLbl(i.m)}</span><span></span></div>`);
+  // 2 Dec a ticked or missed dossier task has a Timeline like every other task: tick time, 📷 / 🎤 proof, Not done reason.
+  const dosItem = (i, uid, t) => {
+    const id = "d" + t + ":" + i.m + ":" + i.t, open = S.tpOpen === id;
+    const btn = `<button class="tp-tlb ${open ? "on" : ""}" data-tptl="${esc(id)}">Timeline ${open ? "▴" : "›"}</button>`;
+    return (i.s === "D"
+      ? `<div class="tp-task done"><span class="tp-tt"><span class="okc">✓</span> ${esc(i.t)} <span class="tp-hint">· by ${minLbl(i.m)}</span>${i.p ? " 📷" : ""}${i.v ? " 🎤" : ""}</span><span class="tp-when okc">Done ${i.at ? clock(i.at) : ""}</span>${btn}</div>`
+      : i.s === "M" ? `<div class="tp-task miss"><span class="tp-tt"><span class="low">✗</span> ${esc(i.t)} <span class="tp-hint">· by ${minLbl(i.m)}</span>${i.v ? " 🎤" : ""}</span><span class="tp-when lowd">Not done · ${esc(i.r || "No reason given")}</span>${btn}</div>`
+      : `<div class="tp-task norm"><span class="tp-tt">${esc(i.t)}</span><span class="tp-when">by ${minLbl(i.m)}</span><span></span></div>`) + (open && i.s !== "O" ? dosTimeline(i, uid, t, id) : "");
+  };
+  function dosTimeline(i, uid, t, id) {
+    const kinds = [i.p && "photo", i.v && "voice"].filter(Boolean);
+    if (i.b && kinds.length && !msgs[id]) { msgs[id] = "loading"; RB.Store.proofs(uid, i.b, T.isoDay(t), kinds).then((l) => { msgs[id] = l; RB.soft(); }).catch(() => { msgs[id] = []; RB.soft(); }); }
+    const L = [{ at: t + i.m * 60000, tag: ["", "Due"], h: `Due by <b>${minLbl(i.m)}</b>` }];
+    if (i.s === "D") L.push({ at: i.at || t + i.m * 60000, tag: ["grn", "Done"], h: `Ticked${i.at ? " at <b>" + clock(i.at) + "</b>" : ""}` });
+    else L.push({ at: t + i.m * 60000 + 1, tag: ["red", "Not done"], h: `Reason: <b>${esc(i.r || "No reason given")}</b>` });
+    if (Array.isArray(msgs[id])) msgs[id].forEach((m) => L.push({ at: m.at, tag: ["blu", m.kind === "photo" ? "Photo" : "Voice"], h: msgHtml(m) }));
+    else if (kinds.length && !i.b) L.push({ at: i.at || t, tag: ["blu", "Proof"], h: '<span class="tp-hint">Proof sent. Update the phone app to see it here.</span>' });
+    L.sort((a, b) => b.at - a.at);
+    const lines = L.map((l) => `<div class="tp-ev"><span class="tp-hint">${clock(l.at)}</span><div><span class="tag ${l.tag[0]}">${l.tag[1]}</span> ${l.h}</div></div>`).join("");
+    return `<div class="tp-tl${S._tpFresh === id ? " in" : ""}"><div class="tp-tltop"><span><b>${dday(t)}</b></span><span class="sp"></span><span>Latest first</span></div>${lines}${msgs[id] === "loading" ? '<div class="tp-hint">Loading proof…</div>' : ""}<div class="tp-hint" style="margin-top:6px">View only.</div></div>`;
+  }
 
   // ------------------------------------------------------------------ Timeline (same look as Plot files: day pills, time column)
   function timeline(x, now) {
@@ -314,10 +331,10 @@
     (x.events || []).forEach((e) => { const t = String(e.text || ""); L.push({ at: e.at, tag: tag(t), h: esc(t) + (e.note ? ` <i class="tp-hint">“${esc(e.note)}”</i>` : "") }); });
     if (x.kind === "fu") (x.raw.moves || []).forEach((m) => L.push({ at: m.at, tag: ["yel", "Moved"], h: `Moved ${m.from ? dday(m.from) + " " + clock(m.from) : ""} → ${m.to ? dday(m.to) + " " + clock(m.to) : ""}${m.r ? " · reason: <b>" + esc(m.r) + "</b>" : ""}` }));
     else (x.reasons || []).forEach((r) => L.push({ at: r.at, tag: ["red", r.k === "move" ? "Moved" : "Reason"], h: `Why: <b>${esc(r.r)}</b>${r.o || x.outside ? ' <span class="tp-hint">(outside)</span>' : ""}${r.n ? ` <i class="tp-hint">“${esc(r.n)}”</i>` : ""}` }));
-    // Team task talk, or (v0.65.6) the notes on his own My task.
-    const mk = x.taskId || (x.kind === "own" ? x.id : "");
+    // Team task talk, or (v0.65.6) the notes on his own My task, or (2 Dec) on his follow-up.
+    const mk = x.taskId || (x.kind === "own" || (x.kind === "fu" && x.raw.link) ? x.id : "");
     if (mk) {
-      if (!msgs[mk]) { msgs[mk] = "loading"; (x.taskId ? RB.Store.msgs(x.taskId) : RB.Store.ownNotes(x.uid, x.raw.id)).then((l) => { msgs[mk] = l || []; RB.soft(); }).catch(() => { msgs[mk] = []; RB.soft(); }); }
+      if (!msgs[mk]) { msgs[mk] = "loading"; (x.taskId ? RB.Store.msgs(x.taskId) : x.kind === "fu" ? RB.Store.fuNotes(x.uid, x.raw.link) : RB.Store.ownNotes(x.uid, x.raw.id)).then((l) => { msgs[mk] = l || []; RB.soft(); }).catch(() => { msgs[mk] = []; RB.soft(); }); }
       if (Array.isArray(msgs[mk])) msgs[mk].forEach((m) => L.push({ at: m.at, tag: ["blu", m.kind === "photo" ? "Photo" : m.kind === "voice" ? "Voice" : "Note"], h: msgHtml(m) }));
     }
     L.sort((a, b) => b.at - a.at);
@@ -349,7 +366,7 @@
     return `<div class="tp-dhead">${edit}<select class="tp-sel" id="tpdosper" aria-label="Period">${T.PERIODS.map(([k, l]) => `<option value="${k}" ${S.tpDosPer === k ? "selected" : ""}>${l}</option>`).join("")}</select><b>${dshort(a)} – ${dshort(T.addDays(b, -1))}</b>
       <span class="tp-dpct">Dossier <span class="${d.pct != null && d.pct < c.weakDay ? "low" : ""}">${pc(d.pct)}</span></span><span class="tp-hint">· ${d.done} of ${d.due} done (days so far) · team average ${pc(team)}</span><span class="sp"></span><span class="tp-hint">Red day = under ${c.weakDay}% · weekly off day from the timetable</span></div>
       <div class="tp-dgrid"><div><div class="tp-dbars">${bars}</div>
-      ${pick ? `<div class="tp-dsel"><b>${dday(pick.t)}</b><span class="tp-hint"> · ${pick.done} of ${pick.open && !pick.due ? pick.all : pick.due} done · click any day bar to change</span><span class="sp"></span><span class="tp-hint">📷 = proof photo sent</span></div>${its.map(dosItem).join("") || '<div class="tp-empty">No dossier that day.</div>'}` : ""}</div>
+      ${pick ? `<div class="tp-dsel"><b>${dday(pick.t)}</b><span class="tp-hint"> · ${pick.done} of ${pick.open && !pick.due ? pick.all : pick.due} done · click any day bar to change</span><span class="sp"></span><span class="tp-hint">📷 = proof photo sent</span></div>${its.map((i) => dosItem(i, uid, pick.t)).join("") || '<div class="tp-empty">No dossier that day.</div>'}` : ""}</div>
       <div class="tp-box tp-most"><div class="tp-ct">MOST MISSED · ${esc(pName(S.tpDosPer).toUpperCase())}</div>${most.map(([t, arr]) => `<div class="tp-mm"><b>${esc(t)}</b><div>${arr.map((m) => `<i class="${m ? "r" : "g"}"></i>`).join("")}<span class="low">missed ${arr.filter(Boolean).length} of ${arr.length} days</span></div></div>`).join("") || '<div class="tp-hint">Nothing missed. 👍</div>'}
       <div class="tp-hint" style="margin-top:8px">Red square = missed that day, green = done.</div></div></div>`;
   }
