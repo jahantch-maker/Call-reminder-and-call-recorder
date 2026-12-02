@@ -126,7 +126,7 @@ object AppUpdate {
         scope.launch { fetch(app, quiet = true) }
     }
 
-    /** Every time the app comes to the front: check now, whatever the 6 hours, and lock the app if a newer one is out. */
+    /** Every time the app comes to the front: check now, whatever the 6 hours, and lock the app if a newer one is out (team members: only the version of the day, see [fetch]). */
     fun checkOnOpen(c: Context) {
         val app = c.applicationContext
         if (_state.value is State.Downloading) return
@@ -147,11 +147,19 @@ object AppUpdate {
             val j = JSONObject(text)
             val code = j.getLong("versionCode")
             val notes = j.optJSONArray("notes")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
-            prefs(c).edit().putLong("code", code).putString("name", j.optString("versionName"))
+            val name = j.optString("versionName")
+            // 2 Dec: team members get at most one update a day, the version out at their first check of the day; a
+            // build released later that day waits for tomorrow. The owner (and the app outside a team) always gets the latest.
+            val today = java.time.LocalDate.now().toString()
+            val p = prefs(c)
+            if (p.getString("day", "") != today) p.edit().putString("day", today).putLong("dayCode", code).putString("dayName", name).apply()
+            val daily = TeamRepo.activeNow && TeamRepo.team.value?.ownerUid != TeamRepo.uid
+            val needCode = if (daily) p.getLong("dayCode", code) else code
+            p.edit().putLong("code", code).putString("name", name)
                 .putString("notes", notes.joinToString("\n"))
                 .putLong("checked", System.currentTimeMillis()).apply()
             load(c)
-            _required.value = _newer.value
+            _required.value = if (needCode > installedCode(c)) Latest(needCode, if (daily) p.getString("dayName", name) ?: name else name) else null
             if (!quiet) _state.value = if (code > installedCode(c)) State.Idle else State.UpToDate
         } catch (e: Exception) {
             if (!quiet) _state.value = State.Failed("Couldn't check. Is your internet on?")

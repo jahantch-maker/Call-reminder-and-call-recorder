@@ -92,18 +92,22 @@ object OwnShare {
 
 /**
  * v0.65.6 Notes on an own My task (typed, 📷 photo, 🎤 voice) go up with the task, for the website's Timeline:
- * teams/{team}/own/{uid}/tasks/{id}/notes/{at}. Never for a 🔒 Private task, a team task, or a follow-up.
- * Only notes added from this version on; taking a note away (Undo) takes it off the website too.
+ * teams/{team}/own/{uid}/tasks/{id}/notes/{at}. Never for a 🔒 Private task or a team task.
+ * 2 Dec: notes on a follow-up ("l:<link>") go up too, to teams/{team}/own/{uid}/fus/{link}/notes/{at}.
+ * Only notes added from these versions on; taking a note away (Undo) takes it off the website too.
  */
 object OwnNotes {
     private fun col(c: Context, key: String): CollectionReference? {
-        if (!key.startsWith("m:") || !TeamRepo.activeNow) return null
-        val id = key.drop(2).toLongOrNull() ?: return null
-        if (TeamLinks.isPrivate(c, id) || TeamLinks.teamTaskOfMyTask(c, id) != null) return null
+        if (!TeamRepo.activeNow) return null
         val team = TeamRepo.teamId ?: return null
         val uid = TeamRepo.uid ?: return null
-        return FirebaseFirestore.getInstance().collection("teams").document(team).collection("own").document(uid)
-            .collection("tasks").document(id.toString()).collection("notes")
+        val own = FirebaseFirestore.getInstance().collection("teams").document(team).collection("own").document(uid)
+        // shortcut: a deleted follow-up's notes stay in the cloud (the website no longer lists it); clean up if storage grows.
+        if (key.startsWith("l:")) return key.drop(2).toLongOrNull()?.let { own.collection("fus").document(it.toString()).collection("notes") }
+        if (!key.startsWith("m:")) return null
+        val id = key.drop(2).toLongOrNull() ?: return null
+        if (TeamLinks.isPrivate(c, id) || TeamLinks.teamTaskOfMyTask(c, id) != null) return null
+        return own.collection("tasks").document(id.toString()).collection("notes")
     }
 
     /** True when a new note on this task will also show on the website. */

@@ -217,6 +217,11 @@ service cloud.firestore {
           allow read: if signedIn() && isActive(t) && (uid == me() || isOwner(t) || seesAll(t) || (lvl(t, 'app') != 'none' && me() in otherMember(t, uid).get('managers', [])));
         }
       }
+      // 2 Dec His notes, photos and voice notes on his follow-ups, for the website's Timeline: same people.
+      match /own/{uid}/fus/{f}/notes/{n} {
+        allow write: if signedIn() && uid == me() && isActive(t);
+        allow read: if signedIn() && isActive(t) && (uid == me() || isOwner(t) || seesAll(t) || (lvl(t, 'app') != 'none' && me() in otherMember(t, uid).get('managers', [])));
+      }
 
       // v0.48 Late reasons, red lines and meeting steps: the owner sets them in the web app; every member reads them.
       // v0.49 designations: Team editors; reasons: Settings editors (locked 25 Nov: the reason list is edited on the web only); the rest: Settings editors.

@@ -286,6 +286,18 @@
       const s = await teamRef.collection("own").doc(uid).collection("tasks").doc(String(id)).collection("notes").orderBy("at").get();
       return s.docs.map((d) => Object.assign({ id: "o" + uid + d.id }, d.data()));
     },
+    /** 2 Dec Notes, photos and voice notes on his follow-up (own/{uid}/fus/{link}/notes). */
+    async fuNotes(uid, link) {
+      if (RB.DEMO) return (window.DEMO_DATA && window.DEMO_DATA.msgs["fu:" + link]) || [];
+      const s = await teamRef.collection("own").doc(uid).collection("fus").doc(String(link)).collection("notes").orderBy("at").get();
+      return s.docs.map((d) => Object.assign({ id: "f" + uid + d.id }, d.data()));
+    },
+    /** 2 Dec A dossier tick's 📷 photo / 🎤 voice proof (proofs/{uid_block_date_kind}); only the kinds the phone says it sent. */
+    async proofs(uid, block, date, kinds) {
+      if (RB.DEMO) return (window.DEMO_DATA && window.DEMO_DATA.msgs.proof) || [];
+      const docs = await Promise.all(kinds.map((k) => teamRef.collection("proofs").doc(uid + "_" + block + "_" + date + "_" + k).get().catch(() => null)));
+      return docs.filter((d) => d && d.exists).map((d) => { const x = d.data(); return { id: "p" + d.id, kind: x.kind, data: x.data, text: x.caption || "", durMs: x.durMs || 0, at: x.at || 0, fromName: (RB.member(uid) || {}).name || "" }; });
+    },
   };
   /** Change log: owners read it; nobody can edit or delete a line. */
   // "Saved" chip after a change the person made (not after background writes).

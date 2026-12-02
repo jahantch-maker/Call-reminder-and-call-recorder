@@ -883,7 +883,7 @@ object TeamSync {
             .take(400)
             .map { r ->
                 mapOf(
-                    "id" to r.id.toString(), "title" to r.note.ifBlank { "Call back" }, "name" to r.title, "created" to r.createdAt,
+                    "id" to r.id.toString(), "link" to r.linkId.toString(), "title" to r.note.ifBlank { "Call back" }, "name" to r.title, "created" to r.createdAt,
                     "team" to (teamOfLink[r.linkId.toString()] ?: ""),
                     "due" to r.dueAt, "first" to (r.delays.firstOrNull()?.wasDue ?: r.dueAt), "done" to r.done, "doneAt" to r.doneAt,
                     "star" to r.starred,
@@ -917,6 +917,8 @@ object TeamSync {
                         "s" to (if (rec?.done == true) "D" else if (Dossier.isLocked(d, now)) "M" else "O"),
                         "at" to (rec?.doneAt ?: 0L), "r" to (rec?.reason ?: ""),
                         "p" to TeamDossier.sent(c, t.id, d, TeamDossier.PHOTO),
+                        // 2 Dec the website's dossier Timeline loads the 📷 / 🎤 proof by block id.
+                        "v" to TeamDossier.sent(c, t.id, d, TeamDossier.VOICE), "b" to (TeamDossier.blockOf(c, t.id) ?: ""),
                     )
                 },
             )
