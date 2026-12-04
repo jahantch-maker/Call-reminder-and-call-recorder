@@ -1070,7 +1070,7 @@ object TeamRepo {
                 "reason" to "", "passedTo" to "",
                 "askAt" to 0L, "stuckAt" to 0L, "stuckText" to "",
                 "lastMsgAt" to (if (brief.isEmpty()) 0L else now), "lastMsgBy" to (if (brief.isEmpty()) "" else u.uid),
-                "lastMsgText" to (brief.lastOrNull()?.let { if (it.kind == Team.VOICE) "🎤 Voice note" else "📷 Photo" } ?: ""),
+                "lastMsgText" to (brief.lastOrNull()?.let { when (it.kind) { Team.VOICE -> "🎤 Voice note"; Team.TEXT -> it.caption.take(80); else -> "📷 Photo" } } ?: ""),
                 "photoProof" to photoProof, "proofAt" to 0L, "deliveredAt" to 0L,
                 "locked" to TeamRules.deadlineLocked(appCtx), "freeExt" to TeamRules.freeExt(appCtx), "extCount" to 0,
                 "reminderAt" to 0L, "nPhoto" to brief.count { it.kind == Team.PHOTO }, "nVoice" to brief.count { it.kind == Team.VOICE },
@@ -1086,10 +1086,9 @@ object TeamRepo {
             ref.collection("msgs").document().set(
                 mapOf(
                     "at" to now + i, "fromUid" to u.uid, "fromName" to me.name, "kind" to a.kind, "tag" to Team.BRIEF,
-                    "text" to "", "durMs" to a.durMs, "viewers" to viewers,
-                    "data" to com.google.firebase.firestore.Blob.fromBytes(a.data),
+                    "text" to a.caption, "durMs" to a.durMs, "viewers" to viewers,
                     "wave" to if (a.kind == Team.VOICE) TeamMedia.waveFor(a.durMs) else "",
-                )
+                ) + (if (a.kind == Team.TEXT) emptyMap() else mapOf("data" to com.google.firebase.firestore.Blob.fromBytes(a.data)))
             )
         }
         if (brief.isNotEmpty()) TeamSync.markRead(appCtx, ref.id, now + brief.size)
@@ -1669,6 +1668,16 @@ object TeamRepo {
         if (!m.active) return
         val map = TeamSync.dayMap(c, m.managers)
         db().collection("teams").document(t).collection("days").document(m.uid).set(map)
+    }
+
+    /** 3 Dec (P2-Q26) His free starts as his phone last sent them (still ahead only); empty when unknown. */
+    suspend fun freeOf(uidOf: String): List<Long> {
+        val t = teamId ?: return emptyList()
+        val now = System.currentTimeMillis()
+        return runCatching {
+            (db().collection("teams").document(t).collection("days").document(uidOf).get().await().get("free") as? List<*>).orEmpty()
+                .mapNotNull { (it as? Number)?.toLong() }.filter { it > now }
+        }.getOrDefault(emptyList())
     }
 
     /** Someone's day as last sent by their phone (null until they open the app once). */

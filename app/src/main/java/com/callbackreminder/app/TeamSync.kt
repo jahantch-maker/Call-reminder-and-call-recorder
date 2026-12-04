@@ -263,7 +263,7 @@ object TeamSync {
                 if (local == null) {
                     val made = MyTaskStore.add(
                         title = t.title, note = "", dueAt = if (t.plot) t.due else 0L, name = "", number = "",
-                        starred = t.urgent,
+                        urgent = t.urgent,
                         // 27 Nov (S2.1) A plot step also gets the office's heads-up before it is due (default 1 hour).
                         remindBefore = if (t.plot && WebRules.style(c, WebRules.N_PLOT_HEADS) != WebRules.OFF) listOf(WebRules.int(c, "plotHeadsMin")).filter { it > 0 } else emptyList(),
                     )
@@ -278,7 +278,7 @@ object TeamSync {
                         if (before != null) tell(c, t, t.fromFirst, "✎ Task changed · ${t.title}")
                     }
                     if (local.done && t.status == Team.REOPENED) MyTaskStore.setDone(local.id, false)
-                    if (urgentOf(before)?.let { it != t.urgent } == true && local.starred != t.urgent) MyTaskStore.setStar(local.id, t.urgent)
+                    if (urgentOf(before)?.let { it != t.urgent } == true && local.urgent != t.urgent) MyTaskStore.setUrgent(local.id, t.urgent)
                     // His task waits in To schedule until he sets his own reminder (⏰ My reminder): a deadline never
                     // sets it. Not done yet clears his old reminder too, so he sets it again.
                     if (t.status == Team.REOPENED && statusOf(before) != Team.REOPENED && local.dueAt != 0L)
@@ -435,6 +435,13 @@ object TeamSync {
             }
             if (inHours) smsRule(c, t, waited, now, smsDone, stage)
             deadlineSms(c, t, waited, now, inHours, smsDone)
+            // 3 Dec (P2-Q25) Your heads-ups before his deadline (checked every 15 minutes), once each.
+            if (t.due > now && WebRules.fuBefore(c)) deadlineBefore(c, t.id).filter { b -> now >= t.due - b * 60_000L && "bd$b:${t.id}" !in chaseOnce }.minOrNull()?.let { b ->
+                // Several passed at once (phone was off): one heads-up, the closest one; the earlier ones are skipped.
+                deadlineBefore(c, t.id).filter { it >= b }.forEach { chaseOnce += "bd$it:${t.id}" }
+                notify(c, "bd:${t.id}", "⏰ ${t.toFirst}'s deadline in ${TaskAlarms.beforeLabel(b)} · ${t.title}".take(80), "Due ${TeamUi.shortWhen(t.due)}",
+                    mine = null, taskId = t.id, kind = NotifKind.FOLLOW_UPS, open = Open.CARD, web = WebRules.N_TIMELINE)
+            }
         }
         // Several at once: one notification.
         when (urgentDue.size) {
@@ -709,13 +716,14 @@ object TeamSync {
      */
     fun giveFromDialog(
         c: Context, to: TeamMember, title: String, deadline: Long, urgent: Boolean, myTime: Long?, callOn: Boolean,
-        photoProof: Boolean = false, brief: List<TeamAttach> = emptyList(),
+        photoProof: Boolean = false, brief: List<TeamAttach> = emptyList(), starred: Boolean = false, before: List<Int> = emptyList(),
     ): Long? {
         val id = TeamRepo.give(to, title, deadline, urgent, myTime, photoProof, brief) ?: return null
         val link = FollowUps.newLink(c)
         val item = ToScheduleStore.put(
-            ToScheduleItem(id = 0L, name = to.name, number = to.phone, note = title.trim(), createdAt = 0L, callOn = callOn, starred = urgent, linkId = link)
+            ToScheduleItem(id = 0L, name = to.name, number = to.phone, note = title.trim(), createdAt = 0L, callOn = callOn, starred = starred, urgent = urgent, linkId = link)
         )
+        setDeadlineBefore(c, id, before)
         // Your time: it goes to Follow-ups then. His date: it waits in To schedule until he picks one.
         myTime?.takeIf { it > 0L }?.let { FollowUps.setTime(c, item, it) }
         synchronized(lock) {
@@ -724,6 +732,16 @@ object TeamSync {
             TeamLinks.putMap(c, "given", given)
         }
         return link
+    }
+
+    /** 3 Dec (P2-Q25) "Remind me before his deadline" on a task you gave, in minutes (e.g. 60 and 1440). */
+    fun deadlineBefore(c: Context, taskId: String): List<Int> =
+        TeamLinks.map(c, "dlBefore")[taskId].orEmpty().split(',').mapNotNull { it.toIntOrNull() }
+
+    fun setDeadlineBefore(c: Context, taskId: String, minutes: List<Int>) {
+        val m = TeamLinks.map(c, "dlBefore")
+        if (minutes.isEmpty()) m.remove(taskId) else m[taskId] = minutes.distinct().sorted().joinToString(",")
+        TeamLinks.putMap(c, "dlBefore", m)
     }
 
     /**
@@ -936,6 +954,8 @@ object TeamSync {
             // 📋 The last week's evening reviews, for "Review done 5 of 6 days this week" on his day.
             "reports" to DayClose.recentMaps(c),
             "privateCount" to TeamLinks.privateCount(c),
+            // 3 Dec (P2-Q26) His next free half hours (private tasks count as busy, no names), for "<Name>'s free slots".
+            "free" to runCatching { ReviewData.freeSlots(c, 30, -1L, 8) }.getOrDefault(emptyList()),
         )
     }
 

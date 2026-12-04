@@ -334,7 +334,7 @@ internal fun MyTaskCard(
             onStar = if (t.done) null else onStar,
             noTimeChip = teamTask == null,
             banner = teamBanner,
-            urgent = teamTask?.let { it.urgent && it.open } == true,
+            urgent = (t.urgent && !t.done) || teamTask?.let { it.urgent && it.open } == true,
             onCall = if (t.hasPerson && !t.done) ({ dial(ctx, t.number) }) else null,
             onWhatsApp = if (t.hasPerson && !t.done) ({
                 WhatsApp.open(ctx, t.number, WhatsApp.message(ctx, "", t.title, if (t.timed) t.dueAt else 0L, t.name))
@@ -581,12 +581,12 @@ internal fun CompletedHeader(count: Int, open: Boolean, onToggle: () -> Unit) {
 }
 
 /**
- * New task (quick add) or Edit, as a sheet from the bottom like Google Tasks. The keyboard opens at
- * once; the icons add a note, a time (your Quick times, optional), the list, ★, a person or voice.
- * [onSwitchKind] (new tasks only) offers a Dossier task instead. A new task can start with a person
- * already on it (from their person page).
+ * 3 Dec (pending-list P2) New My task / Edit task: the same window as New follow-up (TaskWindow.kt). Task, DETAILS
+ * (Write, Photo, Voice), PERSON (optional), WHEN (How long first, then SET TIME, then Remind me before; a picked time
+ * folds into one bar), and the marks ⭐ Pin · 🔴 Urgent · 🔒 Private. Cancel / Save sit above the keyboard. The edit
+ * window has no Delete, Timeline or WA: those live on the card opened in place. [onSwitchKind] (new tasks only) offers a
+ * Dossier task instead. [extras] and [onDelete] are kept for the callers, not shown here any more (locked P2-Q9).
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MyTaskDialog(
     existing: MyTask?,
@@ -595,7 +595,7 @@ internal fun MyTaskDialog(
     personName: String = "",
     personNumber: String = "",
     listId: Long = MyTaskStore.UNSORTED,
-    onDelete: ((MyTask) -> Unit)? = null,
+    @Suppress("UNUSED_PARAMETER") onDelete: ((MyTask) -> Unit)? = null,
     onSaved: ((before: MyTask?, after: MyTask) -> Unit)? = null,
     onMoveToFollowUps: ((MyTask) -> Unit)? = null,
     /** A new task's time and length to start with (the Calendar's "＋ Add" in a free gap). */
@@ -605,55 +605,46 @@ internal fun MyTaskDialog(
     initialTitle: String = "",
     /** A new task's note to start with ("What's left?" of a next part). */
     initialNote: String = "",
-    /** Opened in place (a person page, Home, the review session): "Show in My tasks ›", History and WA. */
-    extras: TaskExtras? = null,
+    @Suppress("UNUSED_PARAMETER") extras: TaskExtras? = null,
 ) {
     val ctx = LocalContext.current
     val savedOutside = LocalSavedOutside.current
     val lists by MyTaskStore.lists.collectAsState()
+    val teamTasks by TeamRepo.tasks.collectAsState()
+    val teamTask = remember(teamTasks) { existing?.let { TeamUi.taskOfMyTask(ctx, it.id, teamTasks) } }
+    val inTeam = TeamRepo.activeNow
+    val key = existing?.let { "m:${it.id}" }
+    val oldMedia = remember {
+        key?.let { k -> TaskNotes.list(ctx, k).filter { it.kind == TaskNotes.PHOTO || it.kind == TaskNotes.VOICE }.map { WindowMedia(it.kind, null, it.durMs, it.at) } }.orEmpty()
+    }
     var title by remember { mutableStateOf(existing?.title ?: initialTitle) }
     var note by remember { mutableStateOf(existing?.note ?: initialNote) }
-    var showNote by remember { mutableStateOf((existing?.note ?: initialNote).isNotBlank()) }
+    var writeOpen by remember { mutableStateOf(note.isNotBlank()) }
+    var media by remember { mutableStateOf(oldMedia) }
     var due by remember { mutableLongStateOf(existing?.dueAt ?: initialDue) }
-    // New tasks show the time rows at once, with no time and no length yet: both are chosen every time.
-    var showTime by remember { mutableStateOf(existing == null || existing.timed || initialDue > 0L) }
     var length by remember { mutableIntStateOf(existing?.durationMin ?: initialLength) }
-    var customLength by remember { mutableStateOf(false) }
+    var whenOpen by remember { mutableStateOf(due <= 0L) }
     var pickAnother by remember { mutableStateOf(false) }
     // "Keep both" on the clash warning: remembered for that time and length only.
     var keptClash by remember { mutableStateOf<Pair<Long, Int>?>(null) }
-    var picked by remember { mutableStateOf<Long?>(null) }
     var recent by remember { mutableStateOf(RecentPicks.load(ctx)) }
     val openedAt = remember { System.currentTimeMillis() }
     var list by remember { mutableLongStateOf(existing?.listId ?: listId.takeIf { it >= 0 } ?: MyTaskStore.UNSORTED) }
     var starred by remember { mutableStateOf(existing?.starred ?: false) }
+    var urgent by remember { mutableStateOf(existing?.urgent ?: false) }
+    val wasPrivate = remember { existing != null && TeamLinks.isPrivate(ctx, existing.id) }
+    var private by remember { mutableStateOf(wasPrivate) }
     var name by remember { mutableStateOf(existing?.name ?: personName) }
     var number by remember { mutableStateOf(existing?.number ?: personNumber) }
-    var addPerson by remember { mutableStateOf(false) }
-    var showDateTime by remember { mutableStateOf(false) }
     var listMenu by remember { mutableStateOf(false) }
     var newList by remember { mutableStateOf(false) }
+    var customLength by remember { mutableStateOf(false) }
     var before by remember { mutableStateOf(existing?.remindBefore ?: emptyList()) }
 
-    val start = remember { listOf(title, note, due, list, starred, name, number, before, length) }
-    val sheetScope = rememberCoroutineScope()
-    val sheetRef = remember { arrayOfNulls<SheetState>(1) }
-    val cancel = rememberDiscardGuard(
-        changed = { listOf(title, note, due, list, starred, name, number, before, length) != start },
-        onClose = onDismiss,
-        onKeep = { sheetRef[0]?.let { s -> sheetScope.launch { s.show() } } },
-    )
-    val sheetState = rememberModalBottomSheetState(
-        skipPartiallyExpanded = true,
-        confirmValueChange = { value ->
-            if (value == SheetValue.Hidden && listOf(title, note, due, list, starred, name, number, before, length) != start) {
-                cancel()
-                false
-            } else true
-        }
-    )
-    sheetRef[0] = sheetState
+    fun snap() = listOf(title, note, due, list, starred, urgent, private, name, number, before, length, media.size)
+    val start = remember { snap() }
     val focus = remember { FocusRequester() }
+    val noteFocus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(Unit) {
         if (existing == null) {
@@ -662,275 +653,198 @@ internal fun MyTaskDialog(
             keyboard?.show()
         }
     }
+    LaunchedEffect(writeOpen) { if (writeOpen && note.isBlank()) { delay(80L); runCatching { noteFocus.requestFocus() } } }
 
-    // A time needs a length, so the Calendar books the real time; with no time the length can wait.
+    // A time needs a length, so the Calendar books the real time (older tasks may have a time with none yet).
     val needLength = due > 0L && length <= 0
 
     fun pickTime(ms: Long) {
         RecentPicks.record(ctx, ms)
         recent = RecentPicks.load(ctx)
         due = ms
-        picked = ms
+        whenOpen = false
     }
 
     fun save() {
-        if (needLength) return
+        if (needLength || title.isBlank()) return
         val t = if (existing == null) {
             // v0.51 the window shrinks into "✓ Saved · View · Edit".
-            MyTaskStore.add(title, note, due, name, number, listId = list, starred = starred, remindBefore = before, durationMin = length)
+            MyTaskStore.add(title, note, due, name, number, listId = list, starred = starred, remindBefore = before, durationMin = length, urgent = urgent)
                 .also { SavedChip.showMine(it, savedOutside) }
         } else {
-            MyTaskStore.edit(existing.id, title, note, due, name, number, listId = list, starred = starred, remindBefore = before, durationMin = length)
+            MyTaskStore.edit(existing.id, title, note, due, name, number, listId = list, starred = starred, remindBefore = before, durationMin = length, urgent = urgent)
             MyTaskStore.get(existing.id) ?: return
+        }
+        // 🔒 Private first, so its notes, photos and voice never reach the website.
+        if (inTeam && teamTask == null && private != wasPrivate) TeamLinks.setPrivate(ctx, t.id, private)
+        val now = System.currentTimeMillis()
+        if (teamTask != null) {
+            // A task from your manager: new photos and voice go on its team Timeline.
+            media.filter { it.at == 0L && it.data != null }.forEach { m -> TeamRepo.send(teamTask, m.kind, "", data = m.data, durMs = m.durMs) }
+        } else {
+            val k = "m:${t.id}"
+            oldMedia.filter { o -> media.none { it.at == o.at } }.forEach { TaskNotes.remove(ctx, k, it.at) }
+            media.filter { it.at == 0L && it.data != null }.forEachIndexed { i, m ->
+                TaskNotes.add(ctx, k, TaskNote(now + i, m.kind, durMs = m.durMs, wave = if (m.kind == TaskNotes.VOICE) TeamMedia.waveFor(m.durMs) else ""), m.data)
+            }
         }
         onSaved?.invoke(existing, t)
         onDismiss()
     }
 
-    ModalBottomSheet(onDismissRequest = cancel, sheetState = sheetState) {
-        KeepAppScale {
-        Column(
-            Modifier
-                .padding(start = 20.dp, end = 12.dp, bottom = 16.dp + navBarMissing())
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            if (existing != null) {
-                Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Edit task", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.weight(1f))
-                    if (extras != null) {
-                        TaskExtraButtons(extras)
-                        extras.onShowInList?.let { go -> ShowInListLink(extras.listName) { onDismiss(); go() } }
+    TaskSheet(
+        title = if (existing == null) "New My task" else "Edit task",
+        changed = { snap() != start },
+        onClose = onDismiss,
+        saveEnabled = title.isNotBlank() && !needLength,
+        onSave = { save() },
+        topEnd = {
+            Box {
+                val named = lists.firstOrNull { it.id == list }?.takeIf { it.id != MyTaskStore.UNSORTED }
+                Text(
+                    (if (named != null) "✓ " else "") + "📁 " + (named?.name ?: "No list") + " ▾",
+                    fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = if (named != null) PickedInk else MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.widthIn(max = 170.dp).clip(RoundedCornerShape(10.dp))
+                        .background(if (named != null) PickedBg else MaterialTheme.colorScheme.primaryContainer)
+                        .clickable { listMenu = true }.padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+                DropdownMenu(expanded = listMenu, onDismissRequest = { listMenu = false }) {
+                    lists.forEach { l ->
+                        DropdownMenuItem(
+                            text = { Text(l.name, color = if (l.id == list) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) },
+                            trailingIcon = if (l.id == list) ({ Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary) }) else null,
+                            onClick = { list = l.id; listMenu = false }
+                        )
                     }
+                    DropdownMenuItem(
+                        text = { Text("＋ New list", color = MaterialTheme.colorScheme.primary) },
+                        onClick = { listMenu = false; newList = true }
+                    )
                 }
             }
-            OutlinedTextField(
-                value = title,
-                onValueChange = { title = it },
-                label = { Text("Task *") },
-                placeholder = { Text("New task") },
-                trailingIcon = voiceMic(title) { title = it },
-                textStyle = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.fillMaxWidth().padding(end = 8.dp).focusRequester(focus),
-                shape = RoundedCornerShape(14.dp)
-            )
-            if (showNote) {
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { note = it },
-                    trailingIcon = voiceMic(note) { note = it },
-                    placeholder = { Text("Add details") },
-                    maxLines = 4,
-                    modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
-                    shape = RoundedCornerShape(14.dp)
-                )
-            }
-            if (showTime) {
-                // WHEN, IN (urgent ones), HOW LONG first, then the free slots for that length and Recent:
-                // the same rows and headings as the review session's My task card.
-                // N16 the same gap between every block (WHEN / IN / HOW LONG / BEST FREE SLOTS / RECENT) and the same
-                // 3dp from each heading to its chips.
-                Column(Modifier.padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        RowLabel("WHEN")
-                        Spacer(Modifier.width(6.dp))
-                        if (due > 0L) {
-                            Row(
-                                Modifier
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .border(1.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f), RoundedCornerShape(9.dp))
-                                    .padding(start = 8.dp, end = 2.dp, top = 3.dp, bottom = 3.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("🕒 " + Fmt.dueLabel(due), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                Text(" ✕", fontSize = 13.sp, modifier = Modifier.clickable { due = 0L; picked = null; before = emptyList() }.padding(horizontal = 5.dp))
-                            }
-                        } else {
-                            Text("No time", fontSize = 13.sp, color = MaterialTheme.colorScheme.outline)
-                        }
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        ChipHeading("IN")
-                        PlusRow(compact = true) { pickTime(it) }
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        HowLongRow(length, onLength = { length = it })
-                        if (needLength) {
-                            Text("Pick how long to save it with a time", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = NeedOrange)
-                        }
-                    }
+        },
+    ) {
+        OutlinedTextField(
+            value = title,
+            onValueChange = { title = it },
+            label = { Text("Task *") },
+            placeholder = { Text("What needs doing?") },
+            trailingIcon = voiceMic(title) { title = it },
+            textStyle = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.fillMaxWidth().focusRequester(focus),
+            shape = RoundedCornerShape(12.dp)
+        )
+        DetailsSection(note, { note = it }, writeOpen, { writeOpen = it }, media, { media = it }, noteFocus)
+        PersonSection(
+            name = name, number = number, alwaysOpen = false,
+            onPicked = { n, num -> name = n; number = num },
+            onClear = { name = ""; number = "" },
+        )
+
+        // WHEN: one blue box. HOW LONG first (it books the calendar), then SET TIME, then Remind me before.
+        SectionHead("WHEN", done = due > 0L)
+        WhenBox {
+            if (due > 0L && !whenOpen) {
+                PickedBar(onOpen = { whenOpen = true }, onClear = { due = 0L; before = emptyList(); whenOpen = true }) {
+                    PickedText("🕒 " + Fmt.dueLabel(due) + if (length > 0) " · " + lengthChip(length) else "")
+                }
+            } else {
+                val choices = remember { MyTaskStore.lengthChoices(ctx) }
+                BoxHead(if (length <= 0) "HOW LONG · pick one first" else "HOW LONG", warn = length <= 0)
+                val isCustom = length > 0 && length !in choices
+                BrownChips(choices.map { lengthChip(it) to (it == length) } + ((if (isCustom) "✎ " + lengthChip(length) else "✎") to isCustom)) { i ->
+                    if (i < choices.size) length = choices[i] else customLength = true
+                }
+                SetTimeBox(
+                    enabled = length > 0,
+                    heading = "SET TIME · pick one" + if (due > 0L) " · now 🕒 ${Fmt.dueLabel(due)}" else if (length <= 0) " · pick How long first" else "",
+                    onLocked = { Toast.makeText(ctx, "Pick how long first", Toast.LENGTH_SHORT).show() },
+                ) {
+                    BoxHead("IN")
+                    PlusRow(compact = true) { pickTime(it) }
+                    Spacer(Modifier.height(4.dp))
                     FreeSlotsRow(length, existing?.id ?: -1L, due.takeIf { it > 0L }, onPick = { pickTime(it) }, compact = true)
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    ChipHeading("RECENT")
+                    BoxHead("RECENT")
                     RecentChips(
                         recent, openedAt, due.takeIf { it > 0L }, compact = true,
                         base = existing?.dueAt?.takeIf { it > 0L },
                         busy = PickBusy(length, existing?.id ?: -1L), enabled = length > 0,
                         onMore = { pickAnother = true },
                     ) { pickTime(it) }
-                    }
                 }
-                val clashes = remember(due, length, existing?.id) {
-                    if (due > 0L && length > 0) CalendarData.clashes(ctx, due, length, existing?.id ?: -1L) else emptyList()
-                }
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = clashes.isNotEmpty() && keptClash != (due to length),
-                    enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(260)) +
-                        androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(260)) +
-                        androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(260)) { it / 6 },
-                    exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(200)) +
-                        androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200)),
-                ) {
-                    ClashWarning(
-                        clashes = clashes,
-                        onNextFree = {
-                            CalendarData.nextFree(ctx, due, length, existing?.id ?: -1L)?.let { due = it; picked = it }
-                        },
-                        onPickAnother = { pickAnother = true },
-                        onKeepBoth = { keptClash = due to length },
-                    )
-                }
-                if (due > 0L) {
-                    // Extra heads-ups before the due time; tap to add or remove, as many as you like.
-                    Row(
-                        Modifier.horizontalScroll(rememberScrollState()).padding(end = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RowLabel("REMIND BEFORE")
-                        listOf(10, 30, 60, 120, 180, 1440, 2880).forEach { m ->
-                            val on = m in before
-                            androidx.compose.material3.FilterChip(
-                                selected = on,
-                                onClick = { before = if (on) before - m else (before + m).sorted() },
-                                label = { Text(TaskAlarms.beforeLabel(m)) },
-                            )
-                        }
-                    }
-                    if (before.isNotEmpty()) {
-                        val now = System.currentTimeMillis()
-                        val passed = before.count { due - it * 60_000L <= now }
-                        Text(
-                            "Heads-ups " + before.joinToString(", ") { TaskAlarms.beforeLabel(it) } + " before" +
-                                (if (passed > 0) " · $passed already passed, skipped" else ""),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+                if (needLength) Text("Pick how long to save it with a time", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = NeedOrange,
+                    modifier = Modifier.padding(top = 4.dp))
             }
-            when {
-                number.isNotBlank() -> Box(Modifier.padding(end = 8.dp)) {
-                    ContactCard(name = name, number = number, onClear = { name = ""; number = "" }, compact = true)
+            if (due > 0L) {
+                // Extra heads-ups before the due time; tap to add or remove, as many as you like.
+                BoxHead("REMIND ME BEFORE")
+                val opts = listOf(10, 30, 60, 120, 180, 1440, 2880)
+                BrownChips(opts.map { TaskAlarms.beforeLabel(it) to (it in before) }) { i ->
+                    val m = opts[i]
+                    before = if (m in before) before - m else (before + m).sorted()
                 }
-                addPerson -> PersonPicker(prompt = "Who is this task with?") { n, num ->
-                    name = n
-                    number = num
-                    addPerson = false
-                }
-            }
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { showNote = !showNote }) {
-                    Icon(Icons.AutoMirrored.Rounded.Notes, contentDescription = "Add details", tint = if (showNote) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                IconButton(onClick = { showTime = !showTime }) {
-                    Icon(Icons.Rounded.Schedule, contentDescription = "Add a time", tint = if (showTime || due > 0L) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Box {
-                    Surface(
-                        onClick = { listMenu = true },
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    ) {
-                        Row(Modifier.padding(start = 8.dp, end = 2.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Folder, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                lists.firstOrNull { it.id == list }?.name ?: "No list",
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 13.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.widthIn(max = 90.dp)
-                            )
-                            Icon(Icons.Rounded.ArrowDropDown, contentDescription = "Choose list", modifier = Modifier.size(18.dp))
-                        }
-                    }
-                    DropdownMenu(expanded = listMenu, onDismissRequest = { listMenu = false }) {
-                        Text(
-                            "MOVE TO LIST",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                        )
-                        lists.forEach { l ->
-                            DropdownMenuItem(
-                                text = { Text(l.name, color = if (l.id == list) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) },
-                                trailingIcon = if (l.id == list) ({ Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary) }) else null,
-                                onClick = { list = l.id; listMenu = false }
-                            )
-                        }
-                        DropdownMenuItem(
-                            text = { Text("＋ New list", color = MaterialTheme.colorScheme.primary) },
-                            onClick = { listMenu = false; newList = true }
-                        )
-                    }
-                }
-                StarButton(starred) { starred = !starred }
-                if (number.isBlank() && !addPerson) {
-                    IconButton(onClick = { addPerson = true }) {
-                        Icon(Icons.Rounded.Person, contentDescription = "Add person", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                Spacer(Modifier.weight(1f))
-                if (existing != null && onDelete != null) {
-                    IconButton(onClick = { onDelete(existing); onDismiss() }) {
-                        Icon(Icons.Rounded.Delete, contentDescription = "Delete task", tint = MaterialTheme.colorScheme.error)
-                    }
-                }
-                TextButton(enabled = title.isNotBlank() && !needLength, onClick = { save() }) {
-                    Text("Save", fontWeight = FontWeight.Bold)
-                }
-            }
-            if (onSwitchKind != null && existing == null) {
-                TextButton(onClick = onSwitchKind) { Text("Repeats on set days? Make it a Dossier task") }
-            }
-            if (existing != null && onMoveToFollowUps != null) {
-                Box(Modifier.padding(end = 8.dp)) {
-                    ArrowCard(
-                        icon = { Icon(Icons.Rounded.Notifications, contentDescription = null, tint = Color(0xFFF0B850)) },
-                        title = "Move to Follow-ups",
-                        subtitle = "Opens New follow-up filled in",
-                        onClick = { onDismiss(); onMoveToFollowUps(existing) },
-                    )
-                }
+                val now = System.currentTimeMillis()
+                val passed = before.count { due - it * 60_000L <= now }
+                if (passed > 0) Text("$passed already passed, skipped", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        val clashes = remember(due, length, existing?.id) {
+            if (due > 0L && length > 0) CalendarData.clashes(ctx, due, length, existing?.id ?: -1L) else emptyList()
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = clashes.isNotEmpty() && keptClash != (due to length),
+            enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(260)) +
+                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(260)),
+            exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(200)) +
+                androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200)),
+        ) {
+            Box(Modifier.padding(top = 6.dp)) {
+                ClashWarning(
+                    clashes = clashes,
+                    onNextFree = { CalendarData.nextFree(ctx, due, length, existing?.id ?: -1L)?.let { due = it } },
+                    onPickAnother = { pickAnother = true },
+                    onKeepBoth = { keptClash = due to length },
+                )
+            }
+        }
+        if (due <= 0L) Text("🕘 No time yet: you can set it later", fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+
+        SectionHead("MARK")
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            MarkChip("⭐ Pin", starred, Marks.pin.first, Marks.pin.second, Marks.pin.third) { starred = !starred }
+            MarkChip("🔴 Urgent", urgent, Marks.urgent.first, Marks.urgent.second, Marks.urgent.third) { urgent = !urgent }
+            // 🔒 Private: only in a team, and not on a task from your manager.
+            if (inTeam && teamTask == null) MarkChip("🔒 Private", private, Marks.private.first, Marks.private.second, Marks.private.third) { private = !private }
+        }
+        if (onSwitchKind != null && existing == null) {
+            TextButton(onClick = onSwitchKind, contentPadding = PaddingValues(horizontal = 0.dp)) { Text("Repeats on set days? Make it a Dossier task") }
+        }
+        if (existing != null && onMoveToFollowUps != null) {
+            Box(Modifier.padding(top = 8.dp)) {
+                ArrowCard(
+                    icon = { Icon(Icons.Rounded.Notifications, contentDescription = null, tint = Color(0xFFF0B850)) },
+                    title = "Move to Follow-ups",
+                    subtitle = "Opens New follow-up filled in",
+                    onClick = { onDismiss(); onMoveToFollowUps(existing) },
+                )
+            }
         }
     }
 
-    if (showDateTime) {
-        DateTimePickerFlow(
-            initialMs = if (due > 0L) due else QuickTime.OnDay(1, 10).toOption().whenMs,
-            onPicked = { ms -> due = ms; picked = null; showDateTime = false },
-            onDismiss = { showDateTime = false }
-        )
-    }
     if (pickAnother) {
         CompositionLocalProvider(LocalPickBusy provides PickBusy(length, existing?.id ?: -1L) { length = it }) {
             TimePickerDialog(
                 title = if (due > 0L) "Pick another time" else "Pick time",
                 selected = due.takeIf { it > 0L },
-                onPick = { ms -> due = ms; picked = ms; recent = RecentPicks.load(ctx); pickAnother = false },
+                onPick = { ms -> pickTime(ms); pickAnother = false },
                 onDismiss = { pickAnother = false },
             )
         }
     }
     if (customLength) {
-        LengthDialog(initial = length, onDismiss = { customLength = false }) { length = it; customLength = false }
+        LengthDialog(initial = if (length > 0) length else MyTaskStore.DEFAULT_LENGTH, onDismiss = { customLength = false }) { length = it; customLength = false }
     }
     if (newList) {
         ListNameDialog(title = "New list", initial = "", onDismiss = { newList = false }) { n ->
@@ -941,8 +855,11 @@ internal fun MyTaskDialog(
 }
 
 /** Overdue, Today, This week, Later and No time yet, for the All tab. */
-internal fun allGroups(tasks: List<MyTask>, now: Long): List<Pair<String, List<MyTask>>> {
-    // Day blocks like Follow-ups: Overdue, Today, Tomorrow, then each date; tasks with no time last.
+internal fun allGroups(all: List<MyTask>, now: Long): List<Pair<String, List<MyTask>>> {
+    // 3 Dec (P2-Q2) 🔴 Urgent, then ⭐ pinned ones on top; then day blocks like Follow-ups: Overdue, Today, Tomorrow,
+    // then each date; tasks with no time last.
+    val pinned = pinFirst(all.filter { !it.done && (it.urgent || it.starred) })
+    val tasks = all - pinned.toSet()
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now(zone)
     val timed = tasks.filter { it.timed }.sortedBy { it.dueAt }
@@ -951,14 +868,21 @@ internal fun allGroups(tasks: List<MyTask>, now: Long): List<Pair<String, List<M
         .groupBy { Instant.ofEpochMilli(it.dueAt).atZone(zone).toLocalDate() }
         .toSortedMap()
         .map { (day, list) -> (if (day == today) "Today" else RowFmt.dayTitle(day)) to list }
-    return (listOf("Overdue" to overdue) + days + listOf("No time yet" to tasks.filter { !it.timed }.sortedBy { it.createdAt }))
+    return (listOf(PINNED to pinned, "Overdue" to overdue) + days + listOf("No time yet" to tasks.filter { !it.timed }.sortedBy { it.createdAt }))
         .filter { it.second.isNotEmpty() }
 }
+
+/** The heading of the 🔴 Urgent / ⭐ group at the top of My tasks. */
+internal const val PINNED = "🔴 Urgent · ⭐ Pinned"
+
+/** 🔴 Urgent first, then ⭐, then by time (no time last). */
+internal fun pinFirst(tasks: List<MyTask>): List<MyTask> =
+    tasks.sortedWith(compareBy<MyTask>({ !it.urgent }, { !it.starred }, { if (it.timed) it.dueAt else Long.MAX_VALUE }))
 
 /** A list's open tasks in its sort: My order, or By date (untimed ones last). */
 internal fun sortedForList(tasks: List<MyTask>, byDate: Boolean): List<MyTask> =
     if (byDate) tasks.filter { it.timed }.sortedBy { it.dueAt } + tasks.filter { !it.timed }.sortedBy { it.createdAt }
-    else tasks.sortedWith(compareBy<MyTask> { it.position }.thenByDescending { it.createdAt })
+    else tasks.sortedWith(compareBy<MyTask>({ !(it.urgent && !it.done) }, { !(it.starred && !it.done) }, { it.position }).thenByDescending { it.createdAt })
 
 /** Like "15m", "1h", "1½h" or "2h 15m" for the How long? chips. */
 internal fun lengthChip(m: Int): String = when {

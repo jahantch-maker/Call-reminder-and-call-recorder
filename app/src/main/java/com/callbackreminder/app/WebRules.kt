@@ -131,7 +131,19 @@ object WebRules {
     fun str(c: Context, key: String): String = raw(c, key) as? String ?: (DEFAULTS[key] as? String).orEmpty()
 
     /** 27 Nov (S6.1) The office's "Text messages" switch: off hides his own SMS follow-ups and pauses scheduled texts. */
-    fun smsOn(c: Context): Boolean = app(c, "sms", true)
+    // 3 Dec (P2-Q27) Off until the office turns it on for him (staff learn call follow-ups first). Owner: always on.
+    fun smsOn(c: Context): Boolean = app(c, "sms", !managed(c))
+
+    /**
+     * 3 Dec (P2-Q25/Q26) Follow-ups to a team member: "Remind me before his deadline" chips (on to start with) and his
+     * free slots under 🕒 I pick (off to start with). The office sets them; the owner switches them on his own phone.
+     */
+    fun fuBefore(c: Context): Boolean = if (managed(c)) app(c, "fuBefore", true) else p(c).getBoolean("own_fuBefore", true)
+    fun fuFree(c: Context): Boolean = if (managed(c)) app(c, "fuFree", false) else p(c).getBoolean("own_fuFree", false)
+    fun setOwn(c: Context, key: String, on: Boolean) {
+        p(c).edit().putBoolean("own_$key", on).apply()
+        changed(c)
+    }
 
     /** One of the website's app switches, from the saved copy ([legacy] when the website never set it). Works offline. */
     fun app(c: Context, key: String, legacy: Boolean): Boolean =

@@ -526,11 +526,12 @@ internal fun ArrowCard(icon: @Composable () -> Unit, title: String, subtitle: St
 }
 
 /**
- * New follow-up, or Edit (with [linkId], or [item] for one waiting in To schedule): the person, the task, the
- * due (call) time, then "Remind me to call" and "Text <first name>" with its own times, repeat, tracking and burst. Every
- * follow-up can switch either part on or off. Remove time sends it to To schedule; only the task is needed to
- * save (a quick save goes to To schedule as "Needs details"). [fromMyTask] is a My task being moved here: it
- * leaves My tasks on Save. [onMoveToMyTasks] adds "Move to My tasks" when editing.
+ * 3 Dec (pending-list P2) New follow-up, or Edit (with [linkId], or [item] for one waiting in To schedule): the same
+ * window as New My task (TaskWindow.kt). Task, DETAILS (Write, Photo, Voice), PERSON (always open), WHEN (every
+ * follow-up gives you a call reminder once it has a time: no switch), "Text <first name>" when the office allows
+ * texts, and the marks ⭐ Pin · 🔴 Urgent · 📷 Photo needed (team member only). For a team member, 👤 He picks /
+ * 🕒 I pick come first. Only the task is needed to save; with no time it waits in To schedule. [fromMyTask] is a My
+ * task being moved here: it leaves My tasks on Save. [onMoveToMyTasks] and [extras] are kept for the callers.
  */
 @Composable
 fun FollowUpDialog(
@@ -544,9 +545,9 @@ fun FollowUpDialog(
     taskRequired: Boolean = true,
     startWithText: Boolean = false,
     fromMyTask: MyTask? = null,
-    onMoveToMyTasks: (() -> Unit)? = null,
-    /** Opened in place (a person page, Home, the review session): "Show in Follow-ups ›", History and WA. */
-    extras: TaskExtras? = null,
+    @Suppress("UNUSED_PARAMETER") onMoveToMyTasks: (() -> Unit)? = null,
+    /** Opened in place: no longer shown in the window (Timeline, WA and Delete live on the card, locked P2-Q9). */
+    @Suppress("UNUSED_PARAMETER") extras: TaskExtras? = null,
     /** "✓ Done, ➜ next part": the same team task moves on to the person picked here (or becomes a follow-up if he is outside the app). */
     nextPartOf: TeamTask? = null,
     nextPartLeft: String = "",
@@ -581,17 +582,9 @@ fun FollowUpDialog(
             }
         )
     }
+    var whenOpen by remember { mutableStateOf(due == null) }
     // Where the texts move from when a time is set again after Remove time.
     var anchor by remember { mutableLongStateOf(item?.oldDue ?: 0L) }
-    var callOn by remember {
-        mutableStateOf(
-            when {
-                item != null -> item.callOn
-                editing -> pendingCall != null || (pendingText == null && editCall != null)
-                else -> true
-            }
-        )
-    }
     var textOn by remember { mutableStateOf(item?.textOn ?: ((editing && pendingText != null) || startWithText)) }
     val text = rememberTextPlanState(
         from = pendingText,
@@ -601,19 +594,21 @@ fun FollowUpDialog(
     remember { if (item != null) text.parked = true }
     var autopilot by remember { mutableStateOf(item?.autopilot ?: editCall?.autopilot ?: false) }
     var starred by remember { mutableStateOf(item?.starred ?: editCall?.starred ?: fromMyTask?.starred ?: false) }
-    var showDue by remember { mutableStateOf(false) }
+    var urgent by remember { mutableStateOf(item?.urgent ?: editCall?.urgent ?: fromMyTask?.urgent ?: false) }
     var showAutoHelp by remember { mutableStateOf(false) }
     var sameAsk by remember { mutableStateOf<FollowUps.Same?>(null) }
+    var note by remember { mutableStateOf("") }
+    var writeOpen by remember { mutableStateOf(false) }
+    val noteFocus = remember { androidx.compose.ui.focus.FocusRequester() }
 
     val hasPerson = number.isNotBlank()
-    // A team member below you: the task goes to his app (For box, His date | My time, no Text card).
+    // A team member below you: the task goes to his app (He picks | I pick, no Text card).
     val teamUsers by TeamRepo.members.collectAsState()
     val teamMember = remember(number, teamUsers) { if (editing) null else TeamRepo.memberByNumber(number) }
     var myTime by remember { mutableStateOf(false) }
     var deadline by remember { mutableLongStateOf(0L) }
-    var urgent by remember { mutableStateOf(false) }
     var photoProof by remember { mutableStateOf(false) }
-    var attach by remember { mutableStateOf<List<TeamAttach>>(emptyList()) }
+    var pickLatest by remember { mutableStateOf(false) }
     // A task your manager gave you, moved here (or passed on already): its title is locked, your photos / voice go
     // on its Timeline, and FOR <HIM> · PROMISE is your date for him.
     val teamTasks by TeamRepo.tasks.collectAsState()
@@ -640,12 +635,38 @@ fun FollowUpDialog(
     val outsider = remember(number, givenTask, teamUsers) {
         givenTask?.takeIf { g -> number.isNotBlank() && TeamRepo.memberByNumber(number) == null && !SmsStore.sameNumber(number, g.toPhone) }
     }
-    val callEff = callOn && hasPerson
-    val textEff = textOn && hasPerson && teamMember == null
+    // 3 Dec (P2-Q24) No "Remind me to call" switch: every follow-up with a person gives you a call reminder.
+    val callEff = hasPerson
+    val textEff = textOn && hasPerson && teamMember == null && WebRules.smsOn(ctx)
 
-    fun snapshot() = listOf(name, number, task, due, callOn, textOn, autopilot, starred) + text.snapshot()
+    // Photos and voice: on a task you gave, the ones already sent are 🔒 (they reached his phone); new ones can be added.
+    val sentTo = (givenAny ?: passTask)?.let { if (givenAny != null) it.toFirst else it.fromFirst }
+    val timelineTask = givenAny ?: passTask
+    val oldMedia = remember {
+        if (editing && timelineTask == null) TaskNotes.list(ctx, "l:$linkId").filter { it.kind == TaskNotes.PHOTO || it.kind == TaskNotes.VOICE }
+            .map { WindowMedia(it.kind, null, it.durMs, it.at) } else emptyList()
+    }
+    var media by remember { mutableStateOf(oldMedia) }
+    var sentMedia by remember { mutableStateOf<List<WindowMedia>>(emptyList()) }
+    if (timelineTask != null) androidx.compose.runtime.DisposableEffect(timelineTask.id) {
+        val reg = TeamRepo.watchMsgs(timelineTask.id) { msgs ->
+            sentMedia = msgs.filter { it.fromUid == TeamRepo.uid && (it.kind == Team.PHOTO || it.kind == Team.VOICE) }
+                .map { WindowMedia(it.kind, null, it.durMs, it.at, sentTo = sentTo.orEmpty().ifBlank { "the team" }) }
+        }
+        onDispose { reg?.remove() }
+    }
+
+    // 3 Dec (P2-Q25) Remind me before his deadline (a task you give, or gave).
+    val beforeOn = WebRules.fuBefore(ctx) && (teamMember != null || givenAny != null)
+    var dlBefore by remember { mutableStateOf(givenAny?.let { TeamSync.deadlineBefore(ctx, it.id) }.orEmpty()) }
+    // 3 Dec (P2-Q26) His free slots under 🕒 I pick, from his own phone's calendar.
+    var hisFree by remember { mutableStateOf<List<Long>>(emptyList()) }
+    LaunchedEffect(teamMember?.uid, myTime) {
+        hisFree = if (teamMember != null && myTime && WebRules.fuFree(ctx)) TeamRepo.freeOf(teamMember.uid).take(4) else emptyList()
+    }
+
+    fun snapshot() = listOf(name, number, task, due, textOn, autopilot, starred, urgent, note, media.size, myTime, deadline, photoProof, dlBefore) + text.snapshot()
     val start = remember { snapshot() }
-    val cancel = rememberDiscardGuard(changed = { start != snapshot() }, onClose = onDismiss)
 
     fun setDue(ms: Long?) {
         val old = due
@@ -659,22 +680,22 @@ fun FollowUpDialog(
         }
         if (old != null) anchor = old
         due = ms
-        if (ms != null) text.parked = false
+        if (ms != null) { text.parked = false; whenOpen = false }
     }
 
-    // The task's due time: the call time, or with the call off, the first text time.
+    // The task's due time: the call time, or with no person, the first text time.
     val saveDue: Long? = when {
         text.parked -> null
         callEff -> due
         textEff -> text.times.minOrNull()
         else -> due
     }
-    val anyTime = !text.parked && ((callOn && due != null) || (textOn && text.times.isNotEmpty()))
+    val anyTime = !text.parked && (due != null || (textEff && text.times.isNotEmpty()))
     val problem = when {
         nextPartOf != null && teamMember != null && teamMember.uid == nextPartOf.toUid -> "${teamMember.first} did this part: pick someone else"
-        teamMember != null && task.isBlank() -> "Write the task first"
+        teamMember != null && task.isBlank() -> ""
         teamMember != null && myTime && due == null -> "Pick your time, or tap He picks"
-        taskRequired && !editing && item == null && task.isBlank() -> "Write the task first"
+        taskRequired && !editing && item == null && task.isBlank() -> ""
         !hasPerson && anyTime -> "Pick a person or remove the time"
         textEff -> text.problem(task, needTimes = callEff && due != null)
         else -> null
@@ -682,7 +703,7 @@ fun FollowUpDialog(
     val heading = when {
         nextPartOf != null -> "➜ Next part"
         editing && startWithText -> "Add texts to this follow-up"
-        editing || item != null -> "Edit follow-up"
+        editing || item != null -> "Edit task"
         else -> "New follow-up"
     }
     val first = Names.first(name)
@@ -691,6 +712,8 @@ fun FollowUpDialog(
     fun save(same: FollowUps.Same?) {
         // v0.51 what this save makes new shows on "✓ Saved · View · Edit" (not when editing one).
         val mark = SavedChip.mark()
+        val fresh = media.filter { it.at == 0L && it.data != null }
+        val words = note.trim()
         if (nextPartOf != null) {
             if (teamMember != null) {
                 TeamNext.toMember(ctx, nextPartOf, teamMember, nextPartLeft)
@@ -702,10 +725,12 @@ fun FollowUpDialog(
             TeamNext.received(ctx, nextPartOf, nextPartLeft, name.ifBlank { number })
             onNextPartDone()
         }
-        passTask?.let { pt ->
-            attach.forEach { a -> TeamRepo.send(pt, a.kind, "", data = a.data, durMs = a.durMs) }
-            if (pt.hisDate && promise > 0L && promise != pt.due) TeamRepo.setHisDate(pt, promise)
+        timelineTask?.let { tt ->
+            if (words.isNotBlank()) TeamRepo.send(tt, Team.TEXT, words)
+            fresh.forEach { a -> TeamRepo.send(tt, a.kind, "", data = a.data, durMs = a.durMs) }
         }
+        passTask?.let { pt -> if (pt.hisDate && promise > 0L && promise != pt.due) TeamRepo.setHisDate(pt, promise) }
+        givenAny?.let { TeamSync.setDeadlineBefore(ctx, it.id, if (beforeOn) dlBefore else emptyList()) }
         if (outsider != null) {
             TeamLinks.handOut(ctx, outsider, name.ifBlank { number })
             Toast.makeText(ctx, "Cancelled for ${outsider.toFirst} · now with ${Names.first(name) ?: number}", Toast.LENGTH_SHORT).show()
@@ -715,8 +740,10 @@ fun FollowUpDialog(
             Toast.makeText(ctx, "Given to ${reassignTo.first} instead of ${givenTask.toFirst}", Toast.LENGTH_SHORT).show()
         }
         if (teamMember != null) {
-            val link = TeamSync.giveFromDialog(ctx, teamMember, task, deadline, urgent, if (myTime) due else null, callOn = callEff,
-                photoProof = photoProof, brief = attach)
+            // Your written details go to him with the task, after it, like the photos and voice notes.
+            val brief = fresh.map { TeamAttach(it.kind, it.data!!, it.durMs) } + listOfNotNull(words.takeIf { it.isNotBlank() }?.let { TeamAttach(Team.TEXT, ByteArray(0), caption = it) })
+            val link = TeamSync.giveFromDialog(ctx, teamMember, task, if (myTime) 0L else deadline, urgent, if (myTime) due else null, callOn = true,
+                photoProof = photoProof, brief = brief, starred = starred, before = if (beforeOn) dlBefore else emptyList())
             if (link == null) {
                 Toast.makeText(ctx, "Couldn't send it to ${teamMember.first}: check Settings › Team", Toast.LENGTH_LONG).show()
                 return
@@ -734,12 +761,29 @@ fun FollowUpDialog(
         val plan = if (textEff) text.plan(task) else null
         val pilot = autopilot && callEff && textEff
         val timed = when {
-            editing -> FollowUps.update(ctx, linkId, name, number, task, saveDue, callEff, pilot, plan, starred)
-            same?.sched != null -> FollowUps.create(ctx, name, number, task, saveDue, callEff, pilot, plan, starred, from = same.sched)
-            same != null -> FollowUps.update(ctx, same.linkId, name, number, task, saveDue, callEff, pilot, plan, starred)
-            else -> FollowUps.create(ctx, name, number, task, saveDue, callEff, pilot, plan, starred, from = item)
+            editing -> FollowUps.update(ctx, linkId, name, number, task, saveDue, callEff, pilot, plan, starred, urgent)
+            same?.sched != null -> FollowUps.create(ctx, name, number, task, saveDue, callEff, pilot, plan, starred, from = same.sched, urgent = urgent)
+            same != null -> FollowUps.update(ctx, same.linkId, name, number, task, saveDue, callEff, pilot, plan, starred, urgent)
+            else -> FollowUps.create(ctx, name, number, task, saveDue, callEff, pilot, plan, starred, from = item, urgent = urgent)
         }
         if (same != null) item?.let { ToScheduleStore.remove(it.id) }
+        // Your own notes, photos and voice on this follow-up's Timeline (and on the website, see OwnNotes).
+        if (timelineTask == null) {
+            val link = when {
+                editing -> linkId
+                same != null -> same.linkId
+                else -> TeamSync.linkForNew(ctx, number, task)
+            }
+            if (link != 0L) {
+                val k = "l:$link"
+                val at = System.currentTimeMillis()
+                oldMedia.filter { o -> media.none { it.at == o.at } }.forEach { TaskNotes.remove(ctx, k, it.at) }
+                if (words.isNotBlank()) TaskNotes.add(ctx, k, TaskNote(at, TaskNotes.TEXT, words))
+                fresh.forEachIndexed { i, m ->
+                    TaskNotes.add(ctx, k, TaskNote(at + 1 + i, m.kind, durMs = m.durMs, wave = if (m.kind == TaskNotes.VOICE) TeamMedia.waveFor(m.durMs) else ""), m.data)
+                }
+            }
+        }
         // ✓ Done, ➜ next part to someone outside the app: this follow-up keeps the team task's Timeline.
         if (nextPartOf != null) TeamNext.markFollowUp(ctx, nextPartOf, TeamSync.linkForNew(ctx, number, task))
         fromMyTask?.let {
@@ -749,81 +793,25 @@ fun FollowUpDialog(
         }
         val chip = !editing && SavedChip.showSince(mark, savedOutside, if (fromMyTask != null) "Moved to Follow-ups" else "Saved")
         if (!timed) {
-            val needs = !hasPerson || (!callEff && !textEff)
-            if (needs || !chip) Toast.makeText(ctx, if (needs) "Saved to To schedule · add a person or alert" else "Saved to To schedule", Toast.LENGTH_SHORT).show()
+            val needs = !hasPerson
+            if (needs || !chip) Toast.makeText(ctx, if (needs) "Saved to To schedule · add a person" else "Saved to To schedule", Toast.LENGTH_SHORT).show()
         } else if (fromMyTask != null && !chip) {
             Toast.makeText(ctx, "Moved to Follow-ups", Toast.LENGTH_SHORT).show()
         }
         onDismiss()
     }
 
-    FormDialog(
+    TaskSheet(
         title = heading,
-        onDismiss = cancel,
-        confirmEnabled = problem == null,
-        compact = true,
-        bottomStart = extras?.let { x -> { TaskExtraButtons(x) } },
-        titleAction = {
-            extras?.onShowInList?.let { go -> ShowInListLink(extras.listName) { onDismiss(); go() } }
-            // A team member: 🔴 Urgent is the only switch (it is the ⭐ on both phones).
-            if (teamMember == null) IconButton(onClick = { starred = !starred }) {
-                Icon(
-                    if (starred) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                    contentDescription = if (starred) "Important" else "Mark important",
-                    tint = if (starred) StarGold else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(28.dp)
-                )
-            }
-        },
-        summary = {
-            // What will happen, with ⊘ Remove time on the same line.
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) {
-                    FollowUpSummary(callEff && !text.parked, due, textEff && !text.parked, text.takeIf { textEff }?.plan(task), compact = true)
-                }
-                if (anyTime) {
-                    TextButton(
-                        onClick = { setDue(null); text.parked = true },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                    ) {
-                        Icon(Icons.Rounded.Block, contentDescription = null, tint = NoTimeOrange, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Remove time", color = NoTimeOrange, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    }
-                }
-            }
-        },
-        onConfirm = {
+        changed = { start != snapshot() },
+        onClose = onDismiss,
+        saveEnabled = problem == null,
+        onSave = {
             // A new one that copies an open follow-up for the same person asks first (Update it / Save as new).
             val same = if (editing || teamMember != null) null else FollowUps.findSame(number, task, skipSched = item?.id ?: 0L)
             if (same != null) sameAsk = same else save(null)
         },
     ) {
-        // A. Person
-        if (!hasPerson) {
-            PersonPicker(prompt = "Who is this follow-up with? (optional)") { n, num ->
-                name = n
-                number = num
-            }
-        } else {
-            ContactCard(name = name, number = number, onClear = if (personLocked) null else ({ name = ""; number = "" }), compact = true)
-            if (personLocked) {
-                Text("To hand over, use ➜ Next part", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
-            }
-            if (outsider != null) {
-                Text("👥 Save gives it to ${Names.first(name) ?: number} (outside the team): it is cancelled in ${outsider.toFirst}'s app", fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-            }
-            if (reassignTo != null && givenTask != null) {
-                Text("👥 Save gives it to ${reassignTo.first}: it leaves ${givenTask.toFirst}'s app", fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-            }
-            if (teamMember != null) {
-                Text("👥 ${teamMember.first} is on the app: the task goes to his phone", fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-            }
-        }
-        // B. Task
         OutlinedTextField(
             value = task,
             onValueChange = { if (passTask == null) task = it },
@@ -831,112 +819,145 @@ fun FollowUpDialog(
             trailingIcon = if (passTask == null) voiceMic(task) { task = it } else null,
             modifier = Modifier.fillMaxWidth(),
             label = { Text(if (taskRequired && !editing && item == null) "Task *" else "Task (optional)") },
-            placeholder = { Text("e.g. Send the March invoice") },
+            placeholder = { Text("What needs doing?") },
             maxLines = 4,
-            shape = RoundedCornerShape(14.dp)
+            textStyle = MaterialTheme.typography.titleMedium,
+            shape = RoundedCornerShape(12.dp)
         )
+        DetailsSection(note, { note = it }, writeOpen, { writeOpen = it }, sentMedia + media, { all -> media = all.filter { it.sentTo.isBlank() } }, noteFocus)
+        LaunchedEffect(writeOpen) { if (writeOpen && note.isBlank()) { kotlinx.coroutines.delay(80L); runCatching { noteFocus.requestFocus() } } }
 
-        if (passTask != null) {
-            TeamAttachRow(attach) { attach = it }
-            TeamPromiseBox(passTask, promise) { promise = it }
-        }
-
-        // C. Remind me to call (blue): its time lives inside the card.
-        FeatureCard(
-            tint = CallCardBg,
-            icon = { Icon(Icons.Rounded.Call, contentDescription = null, tint = if (LocalDarkTheme.current) CallBlue else Color(0xFF3D5AFE)) },
-            title = "Remind me to call",
-            subtitle = if (!hasPerson) "Pick a person first" else "Rings at the call time",
-            checked = callEff,
-            enabled = hasPerson,
-            compact = true,
-            onChange = { on ->
-                callOn = on
-            },
+        PersonSection(
+            name = name, number = number, alwaysOpen = true, locked = personLocked,
+            onPicked = { n, num -> name = n; number = num; myTime = false; deadline = 0L; photoProof = false },
+            onClear = { name = ""; number = ""; deadline = 0L; photoProof = false },
         ) {
-            if (teamMember != null) {
-                TeamWhenBox(myTime = myTime, onChange = { myTime = it })
-                if (!myTime) {
-                    Text(
-                        "${teamMember.first} picks his deadline by your Latest. Your call reminder follows his deadline.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+            val line = when {
+                personLocked -> "To hand over, use ➜ Next part"
+                outsider != null -> "👥 Save gives it to ${Names.first(name) ?: number} (outside the team): it is cancelled in ${outsider.toFirst}'s app"
+                reassignTo != null && givenTask != null -> "👥 Save gives it to ${reassignTo.first}: it leaves ${givenTask.toFirst}'s app"
+                teamMember != null -> "👥 ${teamMember.first} is on the app: the task goes to his phone"
+                else -> null
+            }
+            if (line != null) Text(line, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 5.dp))
+        }
+        if (passTask != null) Box(Modifier.padding(top = 8.dp)) { TeamPromiseBox(passTask, promise) { promise = it } }
+
+        // WHEN: one blue box.
+        val whenDone = if (teamMember != null) (if (myTime) due != null else deadline > 0L) else due != null
+        SectionHead("WHEN", done = whenDone)
+        WhenBox {
+            val headsUp: @Composable () -> Unit = {
+                if (beforeOn && (if (teamMember != null) whenDone else true)) {
+                    BoxHead("REMIND ME BEFORE HIS DEADLINE")
+                    val opts = listOf(60, 180, 1440, 2880)
+                    BrownChips(opts.map { TaskAlarms.beforeLabel(it) to (it in dlBefore) }) { i ->
+                        val m = opts[i]
+                        dlBefore = if (m in dlBefore) dlBefore - m else (dlBefore + m).sorted()
+                    }
                 }
             }
-            if (teamMember == null || myTime) ShortTimeRow(
-                selected = due,
-                onClear = if (due != null) ({ setDue(null) }) else null,
-                dialogTitle = "Pick call time",
-                pickLabel = "📅 Pick",
-                plusRow = true,
-                compact = true,
-                leading = {
-                    ChipHeading("WHEN", modifier = Modifier.align(Alignment.CenterVertically))
-                    if (due == null) {
-                        Text("No time", fontSize = 13.sp, color = MaterialTheme.colorScheme.outline, modifier = Modifier.align(Alignment.CenterVertically))
+            when {
+                !hasPerson -> Text("📞 Call reminder · pick a person first", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1F2A7A).takeUnless { LocalDarkTheme.current } ?: MaterialTheme.colorScheme.onSurface)
+                teamMember != null && whenDone && !whenOpen -> {
+                    PickedBar(onOpen = { whenOpen = true }, onClear = { deadline = 0L; setDue(null); whenOpen = true }) {
+                        PickedText(if (myTime) "🕒 You set: ${Fmt.dueLabel(due!!)}" else "👤 ${teamMember.first} picks · by ${Fmt.dueLabel(deadline)}")
                     }
-                },
-                onPick = { setDue(it) },
-            )
-            if (teamMember != null && myTime && due != null) {
-                Text(
-                    "📌 This becomes ${teamMember.first}'s date. He can only ask for more time.",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-            if (due == null && teamMember == null) {
-                Text(
-                    "No call time: it waits in To schedule until you set one.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                    if (myTime) Text("📌 This becomes ${teamMember.first}'s date. He can only ask for more time.", fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp))
+                    headsUp()
+                }
+                teamMember != null -> {
+                    TeamWhenBox(myTime = myTime, onChange = { mine -> myTime = mine; if (mine) deadline = 0L else setDue(null); whenOpen = true })
+                    if (!myTime) {
+                        BoxHead("${teamMember.first.uppercase()} MUST FINISH BY (LATEST)")
+                        Text("He picks his own deadline up to this date", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
+                        val opts = remember {
+                            val z = ZoneId.systemDefault()
+                            generateSequence(java.time.LocalDate.now(z)) { it.plusDays(1) }.take(10)
+                                .mapNotNull { d -> TeamRules.dutyEnd(ctx, d) }.filter { it > System.currentTimeMillis() + 3_600_000L }.take(3).toList()
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            opts.forEach { ms -> TwoLineChip(slotDay(ms), Fmt.timeOnly(ms), deadline == ms) { deadline = ms; whenOpen = false } }
+                            repeat(3 - opts.size) { Spacer(Modifier.weight(1f)) }
+                            PickChip(Modifier.weight(1f), compact = true) { pickLatest = true }
+                        }
+                        Text("No Latest: he picks any date", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+                    } else {
+                        SetTimeBox(enabled = true, heading = "SET TIME · pick one" + (due?.let { " · now 🕒 ${Fmt.dueLabel(it)}" } ?: "")) {
+                            if (hisFree.isNotEmpty()) {
+                                BoxHead("${teamMember.first.uppercase()}'S FREE SLOTS")
+                                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    hisFree.forEach { ms ->
+                                        val on = due == ms
+                                        Column(
+                                            Modifier.weight(1f).height(TimeChipH).clip(RoundedCornerShape(12.dp))
+                                                .background(if (on) FitGreen else FitGreenBg).border(1.5.dp, FitGreen, RoundedCornerShape(12.dp))
+                                                .clickable { setDue(ms) },
+                                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                                        ) {
+                                            Text(slotDay(ms), fontSize = 9.5.sp, color = if (on) Color.White else FitGreenInk.copy(alpha = 0.75f), maxLines = 1)
+                                            Text(Fmt.timeOnly(ms), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (on) Color.White else FitGreenInk, maxLines = 1)
+                                        }
+                                    }
+                                    repeat(4 - hisFree.size) { Spacer(Modifier.weight(1f)) }
+                                }
+                            }
+                            ShortTimeRow(selected = due, onPick = { setDue(it) }, dialogTitle = "Pick the time", pickLabel = "📅 Pick", plusRow = true, compact = true, showSelected = false)
+                        }
+                    }
+                }
+                due != null && !whenOpen -> {
+                    PickedBar(onOpen = { whenOpen = true }, onClear = { setDue(null); text.parked = true; whenOpen = true }) {
+                        PickedText("📞 Call ${Fmt.dueLabel(due!!)}")
+                    }
+                    if (givenAny != null) headsUp()
+                }
+                else -> {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Call, contentDescription = null, tint = if (LocalDarkTheme.current) CallBlue else Color(0xFF3D5AFE), modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Column {
+                            Text("Call reminder", fontWeight = FontWeight.ExtraBold, fontSize = 13.5.sp)
+                            Text("Rings you at this time", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    SetTimeBox(enabled = true, heading = "SET TIME · pick one" + (due?.let { " · now 🕒 ${Fmt.dueLabel(it)}" } ?: "")) {
+                        ShortTimeRow(selected = due, onPick = { setDue(it) }, dialogTitle = "Pick call time", pickLabel = "📅 Pick", plusRow = true, compact = true, showSelected = false)
+                    }
+                    if (givenAny != null) headsUp()
+                }
             }
         }
+        if (!whenDone && hasPerson && teamMember == null) Text("🕘 No time yet: saved to To schedule", fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
 
-        if (teamMember != null) {
-            TeamForBox(
-                member = teamMember,
-                deadline = deadline,
-                onDeadline = { deadline = it },
-                urgent = urgent,
-                onUrgent = { on -> urgent = on; starred = on },
-                photoProof = photoProof,
-                onPhotoProof = { photoProof = it },
-                attach = attach,
-                onAttach = { attach = it },
-            )
-        }
-
-        // Text him (green): text times and the message; Repeat, Tracking number, Burst and Autopilot under Customise.
-        // Not for a team member: the app delivers it.
-        if (teamMember == null && WebRules.smsOn(LocalContext.current)) TextGreenTheme {
+        // Text him (green): only when the office allows texts, and never for a team member (the app delivers it).
+        if (hasPerson && teamMember == null && WebRules.smsOn(ctx)) Box(Modifier.padding(top = 8.dp)) { TextGreenTheme {
             FeatureCard(
                 tint = TextCardBg,
                 icon = { Icon(Icons.Rounded.Sms, contentDescription = null, tint = if (LocalDarkTheme.current) TextGreen else Color(0xFF0E9F87)) },
                 title = first?.let { "Text $it" } ?: "Send texts",
-                subtitle = if (!hasPerson) "Pick a person first" else "Reminder texts from your SIM",
+                subtitle = "Reminder texts from your SIM",
                 checked = textEff,
-                enabled = hasPerson,
+                enabled = true,
                 compact = true,
                 onChange = { on ->
                     textOn = on
                     if (on && text.times.isEmpty()) {
                         val nowMs = System.currentTimeMillis()
-                        val t = if (callEff && due != null) FollowUps.firstTextTime(due!!, nowMs) else FollowUps.firstTextTimeNoCall(nowMs)
+                        val t = if (due != null) FollowUps.firstTextTime(due!!, nowMs) else FollowUps.firstTextTimeNoCall(nowMs)
                         t?.let { text.times = listOf(it) }
                     }
                 },
             ) {
                 TextPlanSection(
-                    text, task, if (text.parked) null else if (callEff) due else text.times.minOrNull(),
-                    latest = if (callEff) due else null,
+                    text, task, if (text.parked) null else due ?: text.times.minOrNull(),
+                    latest = due,
                     folded = true,
                     compact = true,
                     firstName = first,
-                    extra = if (callEff) ({
+                    extra = {
                         SwitchWithHelp(
                             label = "Autopilot",
                             checked = autopilot,
@@ -949,21 +970,28 @@ fun FollowUpDialog(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    }) else null,
+                    },
                 )
             }
+        } }
+
+        SectionHead("MARK")
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            MarkChip("⭐ Pin", starred, Marks.pin.first, Marks.pin.second, Marks.pin.third) { starred = !starred }
+            MarkChip("🔴 Urgent", urgent, Marks.urgent.first, Marks.urgent.second, Marks.urgent.third) { urgent = !urgent }
+            // 📷 Photo needed: only when a team member is picked (hidden otherwise).
+            if (teamMember != null) MarkChip("📷 Photo needed", photoProof, Marks.photo.first, Marks.photo.second, Marks.photo.third) { photoProof = !photoProof }
         }
-        if (problem != null) {
-            Text(problem, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        if (!problem.isNullOrBlank()) {
+            Text(problem, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
         }
-        Spacer(Modifier.size(4.dp))
     }
 
-    if (showDue) {
+    if (pickLatest) {
         DateTimePickerFlow(
-            initialMs = due ?: (System.currentTimeMillis() + 3_600_000L),
-            onPicked = { setDue(it); showDue = false },
-            onDismiss = { showDue = false }
+            initialMs = deadline.takeIf { it > 0L } ?: TeamUi.endOfDayOf(System.currentTimeMillis() + 2 * 24 * 3_600_000L).minus(6 * 3_600_000L - 1),
+            onPicked = { deadline = it; pickLatest = false; whenOpen = false },
+            onDismiss = { pickLatest = false },
         )
     }
     sameAsk?.let { same ->

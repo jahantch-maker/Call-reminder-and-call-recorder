@@ -7,7 +7,10 @@ import android.provider.ContactsContract
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -53,6 +56,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -235,7 +240,8 @@ internal fun PersonPicker(prompt: String?, onPicked: (name: String, number: Stri
         else Toast.makeText(ctx, "Allow call log access to pick from recent calls", Toast.LENGTH_LONG).show()
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    // 3 Dec (P2-Q17) Two rows of two slim chips with their full names, the same in every window.
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (prompt != null) {
             Text(
                 prompt,
@@ -243,71 +249,20 @@ internal fun PersonPicker(prompt: String?, onPicked: (name: String, number: Stri
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        val contactsButton: @Composable (Modifier) -> Unit = { m ->
-            OutlinedButton(
-                onClick = {
-                    ContactPick.launch(ctx, contactLauncher)
-                },
-                modifier = m,
-                shape = RoundedCornerShape(14.dp),
-                contentPadding = PaddingValues(horizontal = 8.dp)
-            ) {
-                Icon(Icons.Rounded.Contacts, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Contacts", maxLines = 1)
+        val chips: List<Pair<String, () -> Unit>> = listOfNotNull(
+            if (hasTeam) "👥 Team" to { showTeam = true } else null,
+            "📇 Contacts" to { ContactPick.launch(ctx, contactLauncher) },
+            "🕘 Recent calls" to {
+                if (CallLookup.hasPermission(ctx)) showRecent = true
+                else callLogPermission.launch(Manifest.permission.READ_CALL_LOG)
+            },
+            "👤 Used recently" to { showUsed = true },
+        )
+        chips.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { (label, onClick) -> PersonChip(label, Modifier.weight(1f), onClick) }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
             }
-        }
-        val recentButton: @Composable (Modifier) -> Unit = { m ->
-            OutlinedButton(
-                onClick = {
-                    if (CallLookup.hasPermission(ctx)) showRecent = true
-                    else callLogPermission.launch(Manifest.permission.READ_CALL_LOG)
-                },
-                modifier = m,
-                shape = RoundedCornerShape(14.dp),
-                contentPadding = PaddingValues(horizontal = 8.dp)
-            ) {
-                Icon(Icons.Rounded.History, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Recent calls", maxLines = 1)
-            }
-        }
-        val usedButton: @Composable (Modifier) -> Unit = { m ->
-            OutlinedButton(
-                onClick = { showUsed = true },
-                modifier = m,
-                shape = RoundedCornerShape(14.dp),
-                contentPadding = PaddingValues(horizontal = 8.dp)
-            ) {
-                Icon(Icons.Rounded.People, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Used recently", maxLines = 1)
-            }
-        }
-        if (hasTeam) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                androidx.compose.material3.Button(
-                    onClick = { showTeam = true },
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp)
-                ) {
-                    Icon(Icons.Rounded.Groups, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Team", maxLines = 1, fontWeight = FontWeight.Bold)
-                }
-                contactsButton(Modifier.weight(1f))
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                recentButton(Modifier.weight(1f))
-                usedButton(Modifier.weight(1f))
-            }
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                contactsButton(Modifier.weight(1f))
-                recentButton(Modifier.weight(1f))
-            }
-            usedButton(Modifier.fillMaxWidth())
         }
     }
 
@@ -336,6 +291,22 @@ internal fun PersonPicker(prompt: String?, onPicked: (name: String, number: Stri
             },
             onDismiss = { showRecent = false }
         )
+    }
+}
+
+/** One slim person chip (Team, Contacts, Recent calls, Used recently). */
+@Composable
+private fun PersonChip(label: String, modifier: Modifier, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Box(
+        modifier
+            .height(34.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .border(1.5.dp, cs.outlineVariant, RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label, color = cs.primary, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
     }
 }
 

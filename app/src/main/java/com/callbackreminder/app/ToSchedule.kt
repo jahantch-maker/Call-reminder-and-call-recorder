@@ -79,6 +79,7 @@ data class ToScheduleItem(
     val oldDue: Long = 0L,
     val autopilot: Boolean = false,
     val starred: Boolean = false,
+    val urgent: Boolean = false,
     val linkId: Long = 0L,
     /** The texts' task number, kept so his "Done <number>" still matches. */
     val code: String = "",
@@ -140,6 +141,7 @@ object ToScheduleStore {
             oldDue = o.optLong("oldDue"),
             autopilot = o.optBoolean("autopilot"),
             starred = o.optBoolean("starred"),
+            urgent = o.optBoolean("urgent"),
             linkId = o.optLong("linkId"),
             code = o.optString("code").replace("-", ""),
             callEvents = o.optJSONArray("callEvents")?.let { a ->
@@ -182,6 +184,7 @@ object ToScheduleStore {
             .put("oldDue", t.oldDue)
             .put("autopilot", t.autopilot)
             .put("starred", t.starred)
+            .put("urgent", t.urgent)
             .put("linkId", t.linkId)
             .put("code", t.code)
             .put("callEvents", JSONArray().apply {

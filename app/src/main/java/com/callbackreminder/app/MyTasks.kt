@@ -44,6 +44,8 @@ data class MyTask(
     val moves: Int = 0,
     /** v0.48 the "why" picked for each slip (a move, a Done after the date), oldest first. */
     val reasons: List<LateReason> = emptyList(),
+    /** 3 Dec 🔴 Urgent: a red card, first in every list (a team task's urgent comes from its giver). */
+    val urgent: Boolean = false,
 ) {
     val hasPerson: Boolean get() = number.isNotBlank()
     /** The length was chosen (new tasks have none until they get a time). */
@@ -239,6 +241,7 @@ object MyTaskStore {
             doneAt = o.optLong("doneAt"),
             listId = o.optLong("listId", UNSORTED),
             starred = o.optBoolean("starred"),
+            urgent = o.optBoolean("urgent"),
             position = o.optLong("position", o.optLong("createdAt")),
             remindBefore = o.optJSONArray("remindBefore")?.let { a -> (0 until a.length()).map { a.getInt(it) } } ?: emptyList(),
             durationMin = o.optInt("durationMin", DEFAULT_LENGTH),
@@ -320,6 +323,7 @@ object MyTaskStore {
             .put("doneAt", t.doneAt)
             .put("listId", t.listId)
             .put("starred", t.starred)
+            .put("urgent", t.urgent)
             .put("position", t.position)
             .put("remindBefore", JSONArray().apply { t.remindBefore.forEach { put(it) } })
             .put("durationMin", t.durationMin)
@@ -461,7 +465,7 @@ object MyTaskStore {
     fun add(
         title: String, note: String, dueAt: Long, name: String, number: String,
         listId: Long = UNSORTED, starred: Boolean = false, remindBefore: List<Int> = emptyList(),
-        durationMin: Int = 0,
+        durationMin: Int = 0, urgent: Boolean = false,
     ): MyTask {
         val id = prefs().getLong("nextId", 1L)
         prefs().edit().putLong("nextId", id + 1).apply()
@@ -478,6 +482,7 @@ object MyTaskStore {
             createdAt = now,
             listId = if (list(listId) != null) listId else UNSORTED,
             starred = starred,
+            urgent = urgent,
             position = minOf(top, now),
             remindBefore = remindBefore.distinct().sorted(),
             durationMin = cleanLength(durationMin),
@@ -493,12 +498,12 @@ object MyTaskStore {
     fun edit(
         id: Long, title: String, note: String, dueAt: Long, name: String, number: String,
         listId: Long? = null, starred: Boolean? = null, remindBefore: List<Int>? = null,
-        durationMin: Int? = null,
+        durationMin: Int? = null, urgent: Boolean? = null,
     ) {
         val old = get(id) ?: return
         val t = old.copy(
             title = title.trim(), note = note.trim(), dueAt = dueAt, name = name.trim(), number = number.trim(),
-            listId = listId ?: old.listId, starred = starred ?: old.starred,
+            listId = listId ?: old.listId, starred = starred ?: old.starred, urgent = urgent ?: old.urgent,
             remindBefore = remindBefore?.distinct()?.sorted() ?: old.remindBefore,
             durationMin = durationMin?.let { cleanLength(it) } ?: old.durationMin,
             events = old.events + listOfNotNull(timeEvent(old.dueAt, dueAt)),
@@ -555,6 +560,10 @@ object MyTaskStore {
     }
 
     @Synchronized
+    fun setUrgent(id: Long, urgent: Boolean) {
+        save(_items.value.map { if (it.id == id) it.copy(urgent = urgent) else it })
+    }
+
     fun setStar(id: Long, starred: Boolean) {
         save(_items.value.map { if (it.id == id) it.copy(starred = starred) else it })
     }

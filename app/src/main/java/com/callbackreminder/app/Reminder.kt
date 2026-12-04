@@ -26,6 +26,8 @@ data class Reminder(
     val events: List<CallEvent> = emptyList(),
     /** Starred as important (★): shown on the card and found with the Starred filter. */
     val starred: Boolean = false,
+    /** 3 Dec 🔴 Urgent: a red card, first in the list. */
+    val urgent: Boolean = false,
     /** The follow-up this call belongs to, shared with its texts (0 = a call on its own). */
     val linkId: Long = 0L,
     /** Autopilot: the person's "Done <number>" reply to the linked texts cancels this call. */
