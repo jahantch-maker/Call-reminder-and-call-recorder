@@ -29,6 +29,22 @@ object ChangeLog {
 
     val entries = listOf(
         Entry(
+            "0.66.0", "4 Dec",
+            new = listOf(
+                "New My task and New follow-up now open the same simple window, also from the after-call popup and when you edit a task",
+                "Add details in one tap: write, take a photo or record a voice note",
+                "Pick a person with Team, Contacts, Recent calls or Used recently; team members show their photo",
+                "My task: pick How long first, then the time. Best free slots shows up to 4 times",
+                "Everything you picked shows in a blue bar with a tick, and finished parts fold away",
+                "⭐ Pin keeps a task on top of your list. 🔴 Urgent makes it red and puts it first, for every kind of task",
+                "🔒 Private can be set when you make a My task",
+                "Every follow-up now gives you a call reminder, so the switch is gone",
+                "For a team member: He picks or I pick come first, with heads-ups before his deadline and his free times when your office turns them on",
+                "Text messages start off for team members until the office turns them on",
+            ),
+            fixed = listOf(),
+        ),
+        Entry(
             "0.65.8", "3 Dec",
             new = listOf(
                 "App updates now come at most once a day, at your first open of the day",

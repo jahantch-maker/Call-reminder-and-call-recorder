@@ -633,7 +633,7 @@ internal fun MyTaskDialog(
     var starred by remember { mutableStateOf(existing?.starred ?: false) }
     var urgent by remember { mutableStateOf(existing?.urgent ?: false) }
     val wasPrivate = remember { existing != null && TeamLinks.isPrivate(ctx, existing.id) }
-    var private by remember { mutableStateOf(wasPrivate) }
+    var priv by remember { mutableStateOf(wasPrivate) }
     var name by remember { mutableStateOf(existing?.name ?: personName) }
     var number by remember { mutableStateOf(existing?.number ?: personNumber) }
     var listMenu by remember { mutableStateOf(false) }
@@ -641,7 +641,7 @@ internal fun MyTaskDialog(
     var customLength by remember { mutableStateOf(false) }
     var before by remember { mutableStateOf(existing?.remindBefore ?: emptyList()) }
 
-    fun snap() = listOf(title, note, due, list, starred, urgent, private, name, number, before, length, media.size)
+    fun snap() = listOf(title, note, due, list, starred, urgent, priv, name, number, before, length, media.size)
     val start = remember { snap() }
     val focus = remember { FocusRequester() }
     val noteFocus = remember { FocusRequester() }
@@ -676,7 +676,7 @@ internal fun MyTaskDialog(
             MyTaskStore.get(existing.id) ?: return
         }
         // 🔒 Private first, so its notes, photos and voice never reach the website.
-        if (inTeam && teamTask == null && private != wasPrivate) TeamLinks.setPrivate(ctx, t.id, private)
+        if (inTeam && teamTask == null && priv != wasPrivate) TeamLinks.setPrivate(ctx, t.id, priv)
         val now = System.currentTimeMillis()
         if (teamTask != null) {
             // A task from your manager: new photos and voice go on its team Timeline.
@@ -816,7 +816,7 @@ internal fun MyTaskDialog(
             MarkChip("⭐ Pin", starred, Marks.pin.first, Marks.pin.second, Marks.pin.third) { starred = !starred }
             MarkChip("🔴 Urgent", urgent, Marks.urgent.first, Marks.urgent.second, Marks.urgent.third) { urgent = !urgent }
             // 🔒 Private: only in a team, and not on a task from your manager.
-            if (inTeam && teamTask == null) MarkChip("🔒 Private", private, Marks.private.first, Marks.private.second, Marks.private.third) { private = !private }
+            if (inTeam && teamTask == null) MarkChip("🔒 Private", priv, Marks.lock.first, Marks.lock.second, Marks.lock.third) { priv = !priv }
         }
         if (onSwitchKind != null && existing == null) {
             TextButton(onClick = onSwitchKind, contentPadding = PaddingValues(horizontal = 0.dp)) { Text("Repeats on set days? Make it a Dossier task") }

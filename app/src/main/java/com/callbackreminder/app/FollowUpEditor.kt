@@ -2,7 +2,10 @@ package com.callbackreminder.app
 
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -858,7 +861,7 @@ fun FollowUpDialog(
                 }
             }
             when {
-                !hasPerson -> Text("📞 Call reminder · pick a person first", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1F2A7A).takeUnless { LocalDarkTheme.current } ?: MaterialTheme.colorScheme.onSurface)
+                !hasPerson -> Text("📞 Call reminder · pick a person first", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 teamMember != null && whenDone && !whenOpen -> {
                     PickedBar(onOpen = { whenOpen = true }, onClear = { deadline = 0L; setDue(null); whenOpen = true }) {
                         PickedText(if (myTime) "🕒 You set: ${Fmt.dueLabel(due!!)}" else "👤 ${teamMember.first} picks · by ${Fmt.dueLabel(deadline)}")

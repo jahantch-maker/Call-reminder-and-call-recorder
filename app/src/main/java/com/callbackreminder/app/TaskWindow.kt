@@ -342,7 +342,7 @@ internal fun RowScope.MarkChip(label: String, on: Boolean, bg: Color, line: Colo
 internal object Marks {
     val pin = Triple(Color(0xFFFFF4CC), Color(0xFFE0A800), Color(0xFF6B5000))
     val urgent = Triple(Color(0xFFFFE5E7), Color(0xFFE5484D), Color(0xFF9B1C24))
-    val private = Triple(Color(0xFFE3E7F5), Color(0xFF1F3A93), Color(0xFF1F3A93))
+    val lock = Triple(Color(0xFFE3E7F5), Color(0xFF1F3A93), Color(0xFF1F3A93))
     val photo = Triple(Color(0xFFE3EEFF), Color(0xFF3D7BD9), Color(0xFF1F4E9A))
 }
 
