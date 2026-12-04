@@ -183,6 +183,7 @@ object FollowUps {
         text: TextPlan?,
         starred: Boolean,
         from: ToScheduleItem? = null,
+        urgent: Boolean = from?.urgent ?: false,
     ): Boolean {
         val textOn = text != null && text.times.isNotEmpty()
         // A number only when tracked texts will carry it (a daily list gives one later if it lists the task).
@@ -206,6 +207,7 @@ object FollowUps {
                     oldDue = due ?: from?.oldDue ?: 0L,
                     autopilot = autopilot,
                     starred = starred,
+                    urgent = urgent,
                     linkId = from?.linkId ?: 0L,
                     code = code,
                     callEvents = from?.callEvents.orEmpty(),
@@ -222,6 +224,7 @@ object FollowUps {
                 earlier = from?.callEvents.orEmpty(),
                 starred = starred,
                 code = code,
+                urgent = urgent,
             )
             ReminderStore.setLink(r.id, link, autopilot)
         }
@@ -245,23 +248,25 @@ object FollowUps {
         autopilot: Boolean,
         text: TextPlan?,
         starred: Boolean,
+        urgent: Boolean? = null,
     ): Boolean {
         val call = call(linkId)
+        val urg = urgent ?: call?.urgent ?: false
         val sms = text(linkId)
         val textOn = text != null && text.times.isNotEmpty()
         val code = call?.code?.takeIf { it.isNotEmpty() } ?: sms?.code?.takeIf { it.isNotEmpty() }
             ?: if (textOn && text!!.tracked) SmsStore.newCode() else ""
         if (due == null || (!callOn && !textOn)) {
-            park(c, linkId, name, number, task, callOn, autopilot, text, starred, oldDue = due ?: call?.takeIf { !it.done }?.dueAt ?: sms?.taskDue ?: 0L)
+            park(c, linkId, name, number, task, callOn, autopilot, text, starred, urg, oldDue = due ?: call?.takeIf { !it.done }?.dueAt ?: sms?.taskDue ?: 0L)
             return false
         }
         if (callOn) {
             if (call != null && !call.done) {
-                ReminderStore.edit(call.id, name, number, task, due, call.repeat, starred)
+                ReminderStore.edit(call.id, name, number, task, due, call.repeat, starred, urg)
                 ReminderStore.setLink(call.id, linkId, autopilot)
                 if (call.code != code) ReminderStore.setCode(call.id, code)
             } else {
-                val r = ReminderStore.add(name, number, task, due, createdAs = "Follow-up call added", starred = starred, code = code)
+                val r = ReminderStore.add(name, number, task, due, createdAs = "Follow-up call added", starred = starred, code = code, urgent = urg)
                 ReminderStore.setLink(r.id, linkId, autopilot)
             }
         } else if (call != null && !call.done) {
@@ -301,6 +306,7 @@ object FollowUps {
         autopilot: Boolean,
         text: TextPlan?,
         starred: Boolean,
+        urgent: Boolean,
         oldDue: Long,
         why: String = "Time removed, waiting in To schedule",
     ): ToScheduleItem {
@@ -334,6 +340,7 @@ object FollowUps {
                 oldDue = oldDue,
                 autopilot = autopilot,
                 starred = starred,
+                urgent = urgent,
                 linkId = linkId,
                 code = (pendingText ?: texts.maxByOrNull { it.id })?.code?.takeIf { it.isNotEmpty() }
                     ?: (pendingCall ?: calls.maxByOrNull { it.id })?.code?.takeIf { it.isNotEmpty() }
@@ -358,6 +365,7 @@ object FollowUps {
             autopilot = call?.autopilot ?: false,
             text = pendingText?.let { planOf(it) },
             starred = call?.starred ?: false,
+            urgent = call?.urgent ?: false,
             oldDue = pendingCall?.dueAt ?: text?.taskDue?.takeIf { it > 0L } ?: pendingText?.dueAt ?: 0L,
             why = why ?: "Time removed, waiting in To schedule",
         )
@@ -404,6 +412,7 @@ object FollowUps {
             name = call?.name ?: text?.name.orEmpty(),
             number = call?.number ?: text?.number.orEmpty(),
             starred = call?.starred ?: false,
+            urgent = call?.urgent ?: false,
         )
         val link = call?.linkId?.takeIf { it != 0L } ?: text?.linkId?.takeIf { it != 0L }
         val calls = if (link != null) ReminderStore.items.value.filter { it.linkId == link && !it.done } else listOfNotNull(pendingCall)
@@ -433,6 +442,7 @@ object FollowUps {
             name = item.name,
             number = item.number,
             starred = item.starred,
+            urgent = item.urgent,
         )
         ToScheduleStore.remove(item.id)
         return task

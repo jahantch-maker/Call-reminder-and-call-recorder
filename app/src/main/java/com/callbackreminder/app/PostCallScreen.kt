@@ -224,17 +224,6 @@ private fun PostCallSheet(call: CallInfo, positionLabel: String?, onNext: () -> 
 
     var typedName by remember { mutableStateOf("") }
     var note by remember { mutableStateOf(call.prefillNote) }
-    var step by remember { mutableStateOf(PostCallStep.CHOOSE) }
-    var showPicker by remember { mutableStateOf(false) }
-    // My task: how long it takes, needed when it gets a time (the Calendar books it).
-    var myLength by remember { mutableIntStateOf(0) }
-    var callOn by remember { mutableStateOf(true) }
-    var alsoText by remember { mutableStateOf(false) }
-    val text = rememberTextPlanState()
-    val lists by MyTaskStore.lists.collectAsState()
-    var list by remember { mutableLongStateOf(MyTaskStore.UNSORTED) }
-    var listMenu by remember { mutableStateOf(false) }
-    var sameAsk by remember { mutableStateOf<Pair<FollowUps.Same, Long?>?>(null) }
 
     val callerName = call.name.takeIf { it.isNotBlank() }
     val callerNumber = call.number.takeIf { it.isNotBlank() }
@@ -260,54 +249,6 @@ private fun PostCallSheet(call: CallInfo, positionLabel: String?, onNext: () -> 
 
     /** The task line: the note, or "Follow up on call with Ali" when nothing was typed. */
     fun taskText() = note.trim().ifBlank { "Follow up on call with $person" }
-
-    fun saveFollowUp(due: Long?, same: FollowUps.Same? = null, checked: Boolean = false) {
-        val number = callerNumber ?: ""
-        val task = taskText()
-        // The same task for this person is already open: ask Update it / Save as new first.
-        if (!checked) FollowUps.findSame(number, task)?.let { sameAsk = it to due; return }
-        val textOn = alsoText && number.isNotBlank()
-        val plan = if (textOn) {
-            // No text time picked yet: a sensible one from the call time.
-            if (text.times.isEmpty() && due != null) {
-                text.times = listOf(FollowUps.firstTextTime(due, System.currentTimeMillis()) ?: (System.currentTimeMillis() + 60_000L))
-            }
-            text.plan(task)
-        } else null
-        val who = callerName ?: typedName
-        val on = callOn && number.isNotBlank()
-        val mark = SavedChip.mark()
-        val timed = if (same != null && same.sched == null) {
-            FollowUps.update(ctx, same.linkId, who, number, task, due, on, autopilot = false, text = plan, starred = false)
-        } else {
-            FollowUps.create(ctx, who, number, task, due, callOn = on, autopilot = false, text = plan, starred = false, from = same?.sched)
-        }
-        // v0.51 the popup shrinks into "✓ Saved · View · Edit" (an update shows the old toast).
-        if (same != null && same.sched == null || !SavedChip.showSince(mark, outside = true)) Toast.makeText(
-            ctx,
-            if (timed && due != null) "Follow-up set · ${Fmt.dueLabel(due)}" else "Saved to Follow-ups · no time yet (To schedule)",
-            Toast.LENGTH_SHORT
-        ).show()
-        onNext()
-    }
-
-    fun saveMyTask(due: Long) {
-        if (due > 0L && myLength <= 0) {
-            Toast.makeText(ctx, "Pick how long first", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val made = MyTaskStore.add(
-            title = taskText(),
-            note = "",
-            dueAt = due,
-            name = callerName ?: typedName,
-            number = callerNumber ?: "",
-            listId = list,
-            durationMin = myLength,
-        )
-        SavedChip.showMine(made, outside = true)
-        onNext()
-    }
 
     // One window per job: the same New follow-up / New My task windows as in the app, filled in from the call.
     // Saved closes the popup; Cancel comes back here.
@@ -335,15 +276,6 @@ private fun PostCallSheet(call: CallInfo, positionLabel: String?, onNext: () -> 
         else -> {}
     }
 
-    sameAsk?.let { (same, due) ->
-        SameTaskDialog(
-            same,
-            onCancel = { sameAsk = null },
-            onSaveNew = { sameAsk = null; saveFollowUp(due, checked = true) },
-            onUpdate = { sameAsk = null; saveFollowUp(due, same, checked = true) },
-        )
-    }
-
     PopupSheetFrame(onDismiss = onNext) {
         if (positionLabel != null) {
             Text(
@@ -355,7 +287,7 @@ private fun PostCallSheet(call: CallInfo, positionLabel: String?, onNext: () -> 
             Spacer(Modifier.height(8.dp))
         }
 
-        if (step == PostCallStep.CHOOSE) {
+        run {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Avatar(text = callerName ?: callerNumber ?: "?", size = 48.dp)
                 Spacer(Modifier.width(12.dp))
@@ -431,136 +363,7 @@ private fun PostCallSheet(call: CallInfo, positionLabel: String?, onNext: () -> 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onNext) { Text("Skip") }
             }
-        } else {
-            val followUp = step == PostCallStep.FOLLOW_UP
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { step = PostCallStep.CHOOSE }) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                }
-                Icon(
-                    if (followUp) Icons.Rounded.Notifications else Icons.Rounded.CheckBox,
-                    contentDescription = null,
-                    tint = if (followUp) Color(0xFFF0B850) else MaterialTheme.colorScheme.secondary
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    if (followUp) firstName?.let { "Follow-up with $it" } ?: "Follow-up" else "My task",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            Spacer(Modifier.height(10.dp))
-            OutlinedTextField(
-                value = note,
-                onValueChange = { note = it },
-                trailingIcon = voiceMic(note) { note = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Task (optional)") },
-                placeholder = { Text("Follow up on call with $person") },
-                maxLines = 3,
-                shape = RoundedCornerShape(14.dp)
-            )
-            Spacer(Modifier.height(10.dp))
-
-            if (followUp) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SwitchCard(
-                        icon = { Icon(Icons.Rounded.Call, contentDescription = null) },
-                        title = "Remind me to call",
-                        subtitle = if (callerNumber == null) "No number for this call" else "Rings at the time you pick below",
-                        checked = callOn && callerNumber != null,
-                        enabled = callerNumber != null,
-                        onChange = { callOn = it },
-                    )
-                    if (WebRules.smsOn(ctx)) SwitchCard(
-                        icon = { Icon(Icons.Rounded.Sms, contentDescription = null) },
-                        title = firstName?.let { "Also text $it" } ?: "Also send texts",
-                        subtitle = if (alsoText) "On: ${firstName?.let { "$it's texts" } ?: "texts"}, with Burst" else "Off: only your call back",
-                        checked = alsoText && callerNumber != null,
-                        enabled = callerNumber != null,
-                        onChange = { alsoText = it },
-                    )
-                    if (alsoText && callerNumber != null) {
-                        TextPlanSection(text, taskText(), null, folded = true)
-                    }
-                }
-                Spacer(Modifier.height(14.dp))
-                Text(
-                    text = if (alsoText) "CALL TIME" else "WHEN?",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (callerName != null || callerNumber != null || typedName.isNotBlank()) {
-                        Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-                            Text("👤 $person", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
-                        }
-                    }
-                    Box {
-                        Surface(
-                            onClick = { listMenu = true },
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        ) {
-                            Text(
-                                "📁 ${lists.firstOrNull { it.id == list }?.name ?: "Unsorted"} ▾",
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                            )
-                        }
-                        DropdownMenu(expanded = listMenu, onDismissRequest = { listMenu = false }) {
-                            lists.forEach { l ->
-                                DropdownMenuItem(text = { Text(l.name) }, onClick = { list = l.id; listMenu = false })
-                            }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(14.dp))
-                Text(
-                    text = "WHEN?",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Spacer(Modifier.height(10.dp))
-            if (!followUp) {
-                HowLongRow(myLength, onLength = { myLength = it })
-                Spacer(Modifier.height(6.dp))
-            }
-            // One tap on a time saves it, right here in the popup.
-            androidx.compose.runtime.CompositionLocalProvider(
-                LocalPickBusy provides if (followUp) null else PickBusy(myLength, -1L) { myLength = it }
-            ) {
-                ShortTimeRow(selected = null, plusRow = true, onPick = { if (followUp) saveFollowUp(it) else saveMyTask(it) })
-            }
-            Spacer(Modifier.height(8.dp))
-            RemoveTimeButton(label = "No time · set it later") { if (followUp) saveFollowUp(null) else saveMyTask(0L) }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TextButton(onClick = { showPicker = true }) {
-                    Icon(Icons.Rounded.Event, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Pick date & time")
-                }
-                TextButton(onClick = onNext) { Text("Skip") }
-            }
         }
-    }
-
-    if (showPicker) {
-        DateTimePickerFlow(
-            initialMs = QuickTime.OnDay(1, 10).toOption().whenMs, // Tomorrow 10 am
-            onPicked = { showPicker = false; if (step == PostCallStep.FOLLOW_UP) saveFollowUp(it) else saveMyTask(it) },
-            onDismiss = { showPicker = false }
-        )
     }
 }
 

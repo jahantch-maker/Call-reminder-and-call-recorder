@@ -628,7 +628,7 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
                                     title,
                                     "${group.size}",
                                     when (title) {
-                                        "Overdue" -> MaterialTheme.colorScheme.error
+                                        "Overdue", PINNED -> MaterialTheme.colorScheme.error
                                         "Today" -> MaterialTheme.colorScheme.primary
                                         else -> MaterialTheme.colorScheme.onSurfaceVariant
                                     }

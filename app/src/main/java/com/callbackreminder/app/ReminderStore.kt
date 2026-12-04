@@ -62,6 +62,7 @@ object ReminderStore {
                 }
             } ?: emptyList(),
             starred = o.optBoolean("starred"),
+            urgent = o.optBoolean("urgent"),
             linkId = o.optLong("linkId"),
             autopilot = o.optBoolean("autopilot"),
             reviewLaterUntil = o.optLong("reviewLater"),
@@ -91,6 +92,7 @@ object ReminderStore {
             .put("occurrenceCount", r.occurrenceCount)
             .put("review", r.review)
             .put("starred", r.starred)
+            .put("urgent", r.urgent)
             .put("linkId", r.linkId)
             .put("autopilot", r.autopilot)
             .put("reviewLater", r.reviewLaterUntil)
@@ -132,6 +134,7 @@ object ReminderStore {
         earlier: List<CallEvent> = emptyList(),
         starred: Boolean = false,
         code: String = "",
+        urgent: Boolean = false,
     ): Reminder {
         val id = prefs().getLong("nextId", 1L)
         prefs().edit().putLong("nextId", id + 1).apply()
@@ -149,6 +152,7 @@ object ReminderStore {
             occurrenceAt = first,
             events = earlier + CallEvent(System.currentTimeMillis(), "$createdAs, due", first),
             starred = starred,
+            urgent = urgent,
             // No number for a plain call reminder: one is given only when a tracked text (or a daily list) sends it.
             code = code,
         )
@@ -208,8 +212,9 @@ object ReminderStore {
      * naming what changed. A finished task stays finished; a waiting one gets its alarm moved.
      */
     @Synchronized
-    fun edit(id: Long, name: String, number: String, note: String, dueAt: Long, repeat: Repeat?, starred: Boolean? = null) {
+    fun edit(id: Long, name: String, number: String, note: String, dueAt: Long, repeat: Repeat?, starred: Boolean? = null, urgent: Boolean? = null) {
         val cur0 = get(id) ?: return
+        if (urgent != null && urgent != cur0.urgent) save(_items.value.map { if (it.id == id) it.copy(urgent = urgent) else it })
         // The star is not "an edit" worth a History line; it is just saved.
         if (starred != null && starred != cur0.starred) setStar(id, starred)
         val cur = get(id) ?: return

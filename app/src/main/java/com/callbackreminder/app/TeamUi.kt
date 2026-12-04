@@ -586,6 +586,16 @@ fun TaskRulesScreen(onBack: () -> Unit) {
             Rule("Not done reasons", "${reasons.size}",
                 "Picked by the person who gave a task when they send it back with ↩ Not done yet (for example \"Photo missing\").", "notDone", null)
             if (!remember(web) { WebRules.locked(ctx, "notDone") }) TextButton(onClick = { editReasons = true }) { Text("Change reasons") }
+            // 3 Dec (P2-Q25/Q26) Same switches as the website's Phone app settings › Task rules: the office's for a team
+            // member (read only here), his own for the owner.
+            val fuBefore = remember(web) { WebRules.fuBefore(ctx) }
+            val fuFree = remember(web) { WebRules.fuFree(ctx) }
+            Rule("Remind me before his deadline", if (fuBefore) "On" else "Off",
+                "On: a follow-up to a team member shows 1h · 3h · 1 day · 2 days chips, and you get a heads-up before his deadline.",
+                if (managed) null else "fuBefore") { WebRules.setOwn(ctx, "fuBefore", !fuBefore) }
+            Rule("See his free slots", if (fuFree) "On" else "Off",
+                "On: under 🕒 I pick you see up to 4 free times from his own calendar. His private tasks count as busy, with no names.",
+                if (managed) null else "fuFree") { WebRules.setOwn(ctx, "fuFree", !fuFree) }
         }
         TeamHeading("Tasks you get")
         TeamCard {
@@ -1402,7 +1412,7 @@ fun TeamPickDialog(onDismiss: () -> Unit, onPick: (TeamMember) -> Unit) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box {
-                            Avatar(m.name, size = 36.dp)
+                            Avatar(m.name, size = 36.dp, photo = m.photo)
                             Box(Modifier.align(Alignment.BottomEnd)) { OnlineDot(m.onlineNow()) }
                         }
                         Spacer(Modifier.width(10.dp))
