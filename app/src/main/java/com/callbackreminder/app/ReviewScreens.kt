@@ -322,6 +322,8 @@ fun ReviewPage(resumeKey: Int, onBack: () -> Unit, onOpenSettings: () -> Unit, o
             ChipHeading("REVIEW ORDER", modifier = Modifier.padding(start = 16.dp, bottom = 4.dp))
             BoxTabs(listOf("Parts", "👤 By person"), if (byPerson) 1 else 0, { byPerson = it == 1; ReviewSession.setByPerson(ctx, it == 1) },
                 Modifier.padding(horizontal = 12.dp))
+            val kindColors = mapOf('m' to typeColor('m'), 'f' to typeColor('f'), 'a' to typeColor('a'))
+            val lateRed = LateRed
             SwipePager(pager, Modifier.fillMaxWidth().weight(1f).padding(top = 6.dp)) { page ->
                 LazyColumn(
                     state = lists[page],
@@ -390,7 +392,7 @@ fun ReviewPage(resumeKey: Int, onBack: () -> Unit, onOpenSettings: () -> Unit, o
                         listOf('m' to "MY TASKS", 'f' to "FOLLOW-UPS", 'a' to "ASSIGNED TO ME").forEach { (ty, label) ->
                             val list = all.filter { ReviewData.typeOf(ctx, it, teamTasks) == ty }
                             if (list.isEmpty()) return@forEach
-                            head("h-$page-$ty", "$label · ${list.size}", typeColor(ty), "type:$page:$ty", dot = typeColor(ty))
+                            head("h-$page-$ty", "$label · ${list.size}", kindColors.getValue(ty), "type:$page:$ty", dot = kindColors.getValue(ty))
                             rows(list, "t$ty")
                         }
                         return@LazyColumn
@@ -401,7 +403,7 @@ fun ReviewPage(resumeKey: Int, onBack: () -> Unit, onOpenSettings: () -> Unit, o
                         val list = data[sec].orEmpty().filter { seen.add(it.key) }
                         if (list.isEmpty()) return@forEach
                         head("h-$page-${sec.key}", "${sec.emoji} ${sec.title.uppercase()} · ${list.size}",
-                            if (sec == ReviewSection.OVERDUE || sec == ReviewSection.STUCK) LateRed else cs.primary, sec.key)
+                            if (sec == ReviewSection.OVERDUE || sec == ReviewSection.STUCK) lateRed else cs.primary, sec.key)
                         rows(list, sec.key)
                     }
                 }
