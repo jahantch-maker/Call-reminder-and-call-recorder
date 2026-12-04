@@ -17,13 +17,20 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +41,10 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,6 +85,12 @@ internal val PickBrown = Color(0xFFC2660A)
 /** The height of every 2-line time chip (In, Best free slots, Recent, Latest), the same in each row. */
 internal val TimeChipH = 34.dp
 
+/**
+ * 5 Dec (Q4) A 2-line time chip's height: [TimeChipH], taller only when the phone's text or display size is big, so
+ * the text always stays inside. Its row needs `height(IntrinsicSize.Min)` so every chip in it grows together.
+ */
+internal fun Modifier.chipHeight(): Modifier = fillMaxHeight().heightIn(min = TimeChipH)
+
 /** A section folds and unfolds by gliding from its old height to its new one (no overshoot, no bounce). */
 internal fun Modifier.fold(): Modifier = animateContentSize(tween(260, easing = FastOutSlowInEasing))
 
@@ -102,16 +119,25 @@ internal fun TaskSheet(
         confirmValueChange = { v -> if (v == SheetValue.Hidden && isChanged()) { cancel(); false } else true },
     )
     ref[0] = state
-    ModalBottomSheet(onDismissRequest = cancel, sheetState = state) {
+    val voice = remember { mutableStateOf<VoiceRec?>(null) }
+    // 5 Dec (Q5) A slim handle: less empty space above the title.
+    ModalBottomSheet(onDismissRequest = cancel, sheetState = state, dragHandle = {
+        Box(Modifier.padding(top = 8.dp, bottom = 6.dp).width(32.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(cs.onSurfaceVariant.copy(alpha = 0.4f)))
+    }) {
         KeepAppScale {
             Column(Modifier.imePadding()) {
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-                    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(title, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
                         topEnd?.invoke(this)
                     }
-                    content()
+                    CompositionLocalProvider(LocalSheetVoice provides voice) { content() }
                     Spacer(Modifier.height(12.dp))
+                }
+                // 🎤 Voice recording: its bar sits right above Cancel / Save (and the keyboard), like the Timeline's.
+                voice.value?.takeIf { it.active }?.let { rec ->
+                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+                    VoiceRecBar(rec)
                 }
                 HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
                 Row(
@@ -130,6 +156,9 @@ internal fun TaskSheet(
     }
 }
 
+/** The window's 🎤 recorder, so its bar can sit above Cancel / Save. */
+internal val LocalSheetVoice = staticCompositionLocalOf<MutableState<VoiceRec?>?> { null }
+
 /** A section heading ("DETAILS", "PERSON", "WHEN"), with a navy ✓ once it is set and an optional grey [hint]. */
 @Composable
 internal fun SectionHead(label: String, done: Boolean = false, hint: String? = null) {
@@ -142,11 +171,11 @@ internal fun SectionHead(label: String, done: Boolean = false, hint: String? = n
 
 /** The small heading inside the WHEN box ("HOW LONG · pick one first", "IN", "RECENT"). */
 @Composable
-internal fun BoxHead(label: String, warn: Boolean = false) {
+internal fun BoxHead(label: String, warn: Boolean = false, top: androidx.compose.ui.unit.Dp = 7.dp) {
     Text(
         label, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.6.sp, maxLines = 1,
         color = if (warn) PickBrown else MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 7.dp, bottom = 3.dp),
+        modifier = Modifier.padding(top = top, bottom = 3.dp),
     )
 }
 
@@ -237,16 +266,29 @@ internal fun DetailsSection(
                 if (writeOpen && note.isBlank()) onWriteOpen(false) else onWriteOpen(true)
             }
             DetailChip("📷 Photo", false, Modifier.weight(1f), pick)
-            // The green 🎤 records like on the Timeline: tap for hands free, hold to talk.
+            // 5 Dec (Q1): the whole 🎤 Voice chip records like the Timeline's 🎤: tap = hands free (tap again to send),
+            // hold = talk, release sends, slide left cancels, slide up locks. The bar shows above Cancel / Save.
+            val rec = rememberVoiceRec(onState = { recording = it }, onRecorded = { b, d -> latest[0] = latest[0] + WindowMedia(Team.VOICE, b, d); onMedia(latest[0]) })
+            LocalSheetVoice.current?.let { holder -> SideEffect { holder.value = rec } }
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val red = Color(0xFFFF5A5A)
             Row(
                 Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(10.dp))
-                    .border(1.5.dp, if (recording) Color(0xFFFF5A5A) else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp)),
+                    .background(if (recording) red.copy(alpha = 0.10f) else MaterialTheme.colorScheme.surface)
+                    .border(1.5.dp, if (recording) red else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
+                    .voiceRecInput(rec, with(density) { 110.dp.toPx() }, with(density) { 70.dp.toPx() }),
                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
             ) {
-                TeamHoldToRecord(onState = { recording = it }, onRecorded = { b, d -> onMedia(latest[0] + WindowMedia(Team.VOICE, b, d)) }, size = 24.dp)
+                Box(Modifier.size(22.dp).clip(CircleShape).background(if (recording) red else Color(0xFF3DD6B5)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Mic, contentDescription = null,
+                        tint = if (recording) Color.White else Color(0xFF053D2E), modifier = Modifier.size(15.dp))
+                }
                 Spacer(Modifier.width(6.dp))
-                Text(if (recording) "Recording" else "Voice", fontWeight = FontWeight.Bold, fontSize = 13.sp,
-                    color = if (recording) Color(0xFFFF5A5A) else MaterialTheme.colorScheme.onSurface)
+                Text(
+                    when { !recording -> "Voice"; rec.locked -> "Send ➤"; else -> "Recording" },
+                    fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = if (recording) red else MaterialTheme.colorScheme.onSurface,
+                )
             }
         }
         if (writeOpen) {
@@ -280,7 +322,7 @@ internal fun DetailsSection(
 internal fun WhenBox(content: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(WhenBg)
-            .border(1.dp, WhenLine, RoundedCornerShape(14.dp)).padding(horizontal = 10.dp, vertical = 8.dp).fold(),
+            .border(1.dp, WhenLine, RoundedCornerShape(14.dp)).padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 8.dp).fold(),
         content = content,
     )
 }
@@ -297,7 +339,7 @@ internal fun SetTimeBox(enabled: Boolean, heading: String, onLocked: () -> Unit 
             .then(if (enabled) Modifier else Modifier.alpha(0.38f))
             .padding(start = 7.dp, end = 7.dp, top = 3.dp, bottom = 7.dp),
     ) {
-        Text(heading, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.6.sp, color = PickedInk, modifier = Modifier.padding(top = 2.dp))
+        Text(heading, maxLines = 2, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.6.sp, color = PickedInk, modifier = Modifier.padding(top = 2.dp))
         Box {
             Column(content = content)
             // Greyed: a tap anywhere says what to do first instead of picking.
@@ -352,7 +394,7 @@ internal fun RowScope.TwoLineChip(top: String, main: String, on: Boolean, modifi
     val cs = MaterialTheme.colorScheme
     val amber = Tones.amber
     Column(
-        modifier.weight(1f).height(TimeChipH).clip(RoundedCornerShape(9.dp))
+        modifier.weight(1f).chipHeight().clip(RoundedCornerShape(9.dp))
             .background(if (on) SameOrange else amber.bg)
             .border(1.5.dp, SameOrange.copy(alpha = 0.6f), RoundedCornerShape(9.dp))
             .clickable(onClick = onClick),

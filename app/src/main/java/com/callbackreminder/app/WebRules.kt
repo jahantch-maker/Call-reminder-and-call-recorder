@@ -132,7 +132,10 @@ object WebRules {
 
     /** 27 Nov (S6.1) The office's "Text messages" switch: off hides his own SMS follow-ups and pauses scheduled texts. */
     // 3 Dec (P2-Q27) Off until the office turns it on for him (staff learn call follow-ups first). Owner: always on.
-    fun smsOn(c: Context): Boolean = app(c, "sms", !managed(c))
+    // 5 Dec (Q7) Off for the owner too, until turned on from the website. A phone with no team (never got settings
+    // from the website) keeps texts on, as before.
+    fun smsOn(c: Context): Boolean =
+        if (p(c).getString("json", null) == null) true else json(c).optJSONObject("app")?.opt("sms") as? Boolean ?: false
 
     /**
      * 3 Dec (P2-Q25/Q26) Follow-ups to a team member: "Remind me before his deadline" chips (on to start with) and his

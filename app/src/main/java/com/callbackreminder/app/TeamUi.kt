@@ -724,9 +724,8 @@ fun TeamNumbersEditor(name: String, nums: MemberNumbers, editing: Boolean = fals
         }
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        CardLinkText(if (nums.rows.isEmpty()) "📇 Pick from contacts" else "＋ Add another contact") {
-            ContactPick.launch(ctx, pick)
-        }
+        val contactPick = rememberContactPick(pick)
+        CardLinkText(if (nums.rows.isEmpty()) "📇 Pick from contacts" else "＋ Add another contact", onClick = contactPick.open)
         CardLinkText("＋ Type number") { typing = true }
     }
     if (typing) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1383,6 +1382,31 @@ fun TeamNeedsLines(mineOnly: Boolean = false) {
 
 // ---------------------------------------------------------------- picking a team member
 
+/** One team member as the 👥 Team list shows them (photo, online dot, name, designation, open tasks from you). */
+@Composable
+internal fun TeamPickRow(m: TeamMember, open: Int, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box {
+            Avatar(m.name, size = 36.dp, photo = m.photo)
+            Box(Modifier.align(Alignment.BottomEnd)) { OnlineDot(m.onlineNow()) }
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(m.first, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Spacer(Modifier.width(6.dp))
+                TeamTag(m.roleLabel.uppercase())
+            }
+            Text(TeamUi.lastSeenLabel(m), fontSize = 12.sp, color = cs.onSurfaceVariant, maxLines = 1)
+        }
+        if (open > 0) Text("$open open\nfrom you", fontSize = 12.sp, color = cs.primary, fontWeight = FontWeight.Bold)
+    }
+}
+
 /** 👥 Team in the person picker: everyone in the team, the people below you first. */
 @Composable
 fun TeamPickDialog(onDismiss: () -> Unit, onPick: (TeamMember) -> Unit) {
@@ -1406,26 +1430,7 @@ fun TeamPickDialog(onDismiss: () -> Unit, onPick: (TeamMember) -> Unit) {
                     modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp))
                 if (list.isEmpty()) Text("Nobody else in the team yet.")
                 list.filter { q.isBlank() || it.name.contains(q, ignoreCase = true) }.forEach { m ->
-                    val open = tasks.count { it.toUid == m.uid && it.fromUid == TeamRepo.uid && it.open }
-                    Row(
-                        Modifier.fillMaxWidth().clickable { onPick(m) }.padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box {
-                            Avatar(m.name, size = 36.dp, photo = m.photo)
-                            Box(Modifier.align(Alignment.BottomEnd)) { OnlineDot(m.onlineNow()) }
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(m.first, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                                Spacer(Modifier.width(6.dp))
-                                TeamTag(m.roleLabel.uppercase())
-                            }
-                            Text(TeamUi.lastSeenLabel(m), fontSize = 12.sp, color = cs.onSurfaceVariant)
-                        }
-                        if (open > 0) Text("$open open\nfrom you", fontSize = 12.sp, color = cs.primary, fontWeight = FontWeight.Bold)
-                    }
+                    TeamPickRow(m, tasks.count { it.toUid == m.uid && it.fromUid == TeamRepo.uid && it.open }) { onPick(m) }
                 }
             }
         },

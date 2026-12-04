@@ -25,13 +25,25 @@ enum class ReviewSection(
     val defaultShow: Boolean,
     val defaultSession: Boolean,
 ) {
-    REPLIED("replied", "✅", "Replied, check it", "They texted back the task number, or you chose Done, review it", true, true),
+    REPLIED("replied", "✅", "Replied / done, check it", "They texted back the task number, or you chose Done, review it", true, true),
     OVERDUE("overdue", "🔴", "Overdue", "Calls, and texts with no reply", true, true),
     SCHED_FU("sched_fu", "🕘", "To schedule · Follow-ups", "No time or no person yet", true, true),
     SCHED_MY("sched_my", "🕘", "To schedule · My tasks", "My tasks with no time", true, true),
     MY_LATE("my_late", "☑", "Overdue My tasks", "Past their time", true, true),
     DUE_TODAY("due_today", "🔔", "Still due today", "Calls later today", true, false),
-    TEAM("team", "👥", "Team", "Your staff is waiting on you: stuck, asks, extend, not seen", true, true);
+    TEAM("team", "👥", "Team waiting on you", "Your staff is waiting on you: not seen, extended again and again", true, true),
+    // 5 Dec (Home redesign, Needs you rows) each kind of "needs you" is its own part, in this order on Home and Review.
+    STUCK("stuck", "🔴", "Stuck", "A task you gave: he pressed Stuck", true, true),
+    MORE_TIME("more", "⏳", "Asked for more time", "A task you gave: he asks for a later deadline", true, true),
+    MY_DEADLINE("deadline", "📅", "Tasks need your deadline", "Tasks given to you that wait for your date", true, true),
+    SENT_BACK("back", "↩", "Sent back to you", "Tasks given to you, sent back: not done yet", true, true);
+
+    /** Needs you: the parts that wait on you (Home's Needs you rows). */
+    val isNeeds: Boolean get() = this in NEEDS_YOU
+
+    companion object {
+        val NEEDS_YOU = listOf(STUCK, MORE_TIME, MY_DEADLINE, SENT_BACK, REPLIED, TEAM)
+    }
 
     /** Calls are made in the call session; the rest get a card each. */
     val isCalls: Boolean get() = this == OVERDUE || this == DUE_TODAY
@@ -47,6 +59,7 @@ object ReviewPrefs {
 
     /** The three switches, in their fixed order. */
     enum class Group(val key: String, val emoji: String, val title: String, val about: String) {
+        NEEDS("needs", "✋", "Needs you", "Stuck, asked for more time, deadlines, sent back, team waiting"),
         REPLIED("replied", "✅", "Replied, check it", "They replied Done, or you chose Done, review it"),
         OVERDUE("overdue", "🔴", "Overdue", "Follow-ups and My tasks past their time"),
         SCHEDULE("sched", "🕘", "To schedule", "Follow-ups and My tasks with no time"),
@@ -58,11 +71,12 @@ object ReviewPrefs {
         ReviewSection.REPLIED -> Group.REPLIED
         ReviewSection.OVERDUE, ReviewSection.MY_LATE -> Group.OVERDUE
         ReviewSection.SCHED_FU, ReviewSection.SCHED_MY -> Group.SCHEDULE
-        ReviewSection.DUE_TODAY, ReviewSection.TEAM -> null
+        ReviewSection.STUCK, ReviewSection.MORE_TIME, ReviewSection.MY_DEADLINE, ReviewSection.SENT_BACK, ReviewSection.TEAM -> Group.NEEDS
+        ReviewSection.DUE_TODAY -> null
     }
 
-    private val ORDER = listOf(
-        ReviewSection.REPLIED, ReviewSection.OVERDUE, ReviewSection.MY_LATE, ReviewSection.SCHED_FU, ReviewSection.SCHED_MY,
+    private val ORDER = ReviewSection.NEEDS_YOU + listOf(
+        ReviewSection.OVERDUE, ReviewSection.MY_LATE, ReviewSection.SCHED_FU, ReviewSection.SCHED_MY,
     )
 
     fun order(@Suppress("UNUSED_PARAMETER") c: Context): List<ReviewSection> = ORDER
@@ -245,7 +259,25 @@ object ReviewData {
             ReviewSection.SCHED_MY to schedMy,
             ReviewSection.MY_LATE to myLate,
             ReviewSection.DUE_TODAY to dueToday,
-            ReviewSection.TEAM to teamItems(ctx, calls, now),
+        ) + teamItems(ctx, calls, now) + myNeeds(ctx, my, now)
+    }
+
+    /** 5 Dec Needs you › tasks given to you: waiting for your deadline, and sent back to you. */
+    private fun myNeeds(ctx: Context, my: List<MyTask>, now: Long): Map<ReviewSection, List<ReviewItem>> {
+        val none = mapOf(ReviewSection.MY_DEADLINE to emptyList<ReviewItem>(), ReviewSection.SENT_BACK to emptyList())
+        if (!TeamRepo.activeNow) return none
+        val me = TeamRepo.uid ?: return none
+        val tasks = TeamRepo.tasks.value
+        val linked = my.mapNotNull { m -> TeamUi.taskOfMyTask(ctx, m.id, tasks)?.takeIf { it.toUid == me }?.let { m to it } }
+        fun item(m: MyTask, sec: ReviewSection, chip: String) = ReviewItem(
+            if (m.timed) "ml:${m.id}" else "ms:${m.id}", sec, if (m.timed) ReviewItem.Kind.MY_TASK else ReviewItem.Kind.SCHED_MY, m.id,
+            m.title, if (m.hasPerson) m.personTitle else "", m.number, if (m.timed) m.dueAt else 0L,
+            listOfNotNull(chip, if (m.timed && m.dueAt <= now) lateLabel(m.dueAt, now) else null), lengthMin = m.durationMin)
+        return mapOf(
+            ReviewSection.MY_DEADLINE to linked.filter { TeamUi.needsMyDeadline(it.second) }.sortedBy { it.second.createdAt }
+                .map { (m, t) -> item(m, ReviewSection.MY_DEADLINE, "📅 from ${t.fromFirst}") },
+            ReviewSection.SENT_BACK to linked.filter { it.second.status == Team.REOPENED }
+                .map { (m, t) -> item(m, ReviewSection.SENT_BACK, "↩ from ${t.fromFirst}") },
         )
     }
 
@@ -253,11 +285,12 @@ object ReviewData {
      * Needs you › Team: your follow-ups for tasks you gave where he is stuck (red), asks to extend (purple) or asked
      * (orange), then the grey early warnings (not seen, extended again and again). Same "c:" key as the call.
      */
-    private fun teamItems(ctx: Context, calls: List<Reminder>, now: Long): List<ReviewItem> {
-        if (!TeamRepo.activeNow) return emptyList()
-        val me = TeamRepo.uid ?: return emptyList()
+    private fun teamItems(ctx: Context, calls: List<Reminder>, now: Long): Map<ReviewSection, List<ReviewItem>> {
+        val secs = listOf(ReviewSection.STUCK, ReviewSection.MORE_TIME, ReviewSection.TEAM)
+        if (!TeamRepo.activeNow) return secs.associateWith { emptyList() }
+        val me = TeamRepo.uid ?: return secs.associateWith { emptyList() }
         val tasks = TeamRepo.tasks.value
-        return calls.filter { !it.done && it.linkId != 0L }.mapNotNull { r ->
+        val ranked = calls.filter { !it.done && it.linkId != 0L }.mapNotNull { r ->
             val t = TeamUi.taskOfLink(ctx, r.linkId, tasks)?.takeIf { it.fromUid == me && it.open } ?: return@mapNotNull null
             val rank = when {
                 t.stuck -> 0
@@ -265,23 +298,35 @@ object ReviewData {
                 TeamUi.earlyWarning(ctx, t, now) != null -> 2
                 else -> return@mapNotNull null
             }
-            rank to ReviewItem("c:${r.id}", ReviewSection.TEAM, ReviewItem.Kind.CALL, r.id,
-                r.note.ifBlank { "Call back" }, r.title, r.number, r.dueAt, code = r.code)
-        }.sortedWith(compareBy({ it.first }, { it.second.at })).map { it.second }
+            Triple(rank, t.stuckAt.takeIf { rank == 0 } ?: r.dueAt, r to t)
+        }
+        return secs.withIndex().associate { (i, sec) ->
+            sec to ranked.filter { it.first == i }.sortedBy { it.second }.map { (_, _, rt) ->
+                val (r, t) = rt
+                ReviewItem("c:${r.id}", sec, ReviewItem.Kind.CALL, r.id, r.note.ifBlank { "Call back" }, r.title, r.number, r.dueAt,
+                    chips = listOf(t.toFirst), code = r.code)
+            }
+        }
     }
 
-    /** Needs you tabs: All, Replied, Overdue (follow-ups + My tasks), To schedule (both), Team. */
+    /** 5 Dec Review tabs: All, Needs you, Overdue (follow-ups + My tasks), No date (both; every one, not only old ones). */
     val TABS: List<Pair<String, List<ReviewSection>>> = listOf(
         "All" to emptyList(),
-        "Replied" to listOf(ReviewSection.REPLIED),
+        "Needs you" to ReviewSection.NEEDS_YOU,
         "Overdue" to listOf(ReviewSection.OVERDUE, ReviewSection.MY_LATE),
-        "To sched." to listOf(ReviewSection.SCHED_FU, ReviewSection.SCHED_MY),
-        "Team" to listOf(ReviewSection.TEAM),
+        "No date" to listOf(ReviewSection.SCHED_FU, ReviewSection.SCHED_MY),
     )
 
     /** The sections of a tab ([TABS] index); All = every section of the other tabs. */
     fun tabSections(tab: Int): List<ReviewSection> =
         if (tab == 0) TABS.drop(1).flatMap { it.second } else TABS.getOrNull(tab)?.second.orEmpty()
+
+    /** Home's colours: m = My tasks, f = Follow-ups, a = Assigned to me (a My task a manager gave you). */
+    fun typeOf(ctx: Context, item: ReviewItem, tasks: List<TeamTask> = TeamRepo.tasks.value): Char = when {
+        !item.isMine -> 'f'
+        TeamRepo.activeNow && TeamUi.taskOfMyTask(ctx, item.id, tasks) != null -> 'a'
+        else -> 'm'
+    }
 
     /** Count of everything in the shown sections (for Home and the 1 PM / 6 PM popup). */
     fun shownCounts(ctx: Context, now: Long = System.currentTimeMillis()): List<Pair<ReviewSection, Int>> {
@@ -297,6 +342,12 @@ object ReviewData {
             val tab = mode.removePrefix("person:").substringBefore(':').toIntOrNull() ?: 0
             val who = mode.substringAfter(':').substringAfter(':')
             return tabSections(tab).flatMap { all[it].orEmpty() }.distinctBy { it.key }.filter { ReviewSession.personOf(it) == who }
+        }
+        // ▶ Start on a My tasks / Follow-ups / Assigned to me heading: "type:<tab>:<m|f|a>".
+        if (mode.startsWith("type:")) {
+            val tab = mode.removePrefix("type:").substringBefore(':').toIntOrNull() ?: 0
+            val ty = mode.substringAfterLast(':').firstOrNull()
+            return tabSections(tab).flatMap { all[it].orEmpty() }.distinctBy { it.key }.filter { typeOf(ctx, it) == ty }
         }
         val sections = when (mode) {
             ReviewSession.MODE_ALL -> ReviewPrefs.order(ctx).filter { ReviewPrefs.session(ctx, it) }
@@ -602,11 +653,11 @@ object ReviewSession {
     }
 
     /** The 4 parts of a session, in order: emoji and name. */
-    val PARTS = listOf("✅" to "Replied", "🔴" to "Late follow-ups", "☑" to "Late My tasks", "🕘" to "To schedule")
+    val PARTS = listOf("✋" to "Needs you", "🔴" to "Late follow-ups", "☑" to "Late My tasks", "🕘" to "To schedule")
 
     fun partOf(section: ReviewSection): Int = when (section) {
-        ReviewSection.REPLIED -> 0
-        ReviewSection.OVERDUE, ReviewSection.DUE_TODAY, ReviewSection.TEAM -> 1
+        ReviewSection.REPLIED, ReviewSection.TEAM, ReviewSection.STUCK, ReviewSection.MORE_TIME, ReviewSection.MY_DEADLINE, ReviewSection.SENT_BACK -> 0
+        ReviewSection.OVERDUE, ReviewSection.DUE_TODAY -> 1
         ReviewSection.MY_LATE -> 2
         ReviewSection.SCHED_FU, ReviewSection.SCHED_MY -> 3
     }

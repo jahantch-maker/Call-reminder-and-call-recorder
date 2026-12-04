@@ -8,17 +8,19 @@
 .tp-ct{font-size:13px;font-weight:700;color:var(--onv);margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 
 /* cards */
-.tp-cwrap{margin-bottom:12px;padding:12px}
+.tp-cwrap{margin-bottom:12px;padding:10px}
 .tp-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) minmax(0,1.6fr);gap:10px}
 .tp-cards.four{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:12px}
-.tp-kpi{background:var(--card,#fff);border-radius:16px;padding:10px 14px;border-left:5px solid #A9ADB8;min-width:0;animation:tpIn .3s ease both}
+.tp-kpi{background:var(--card,#fff);border-radius:14px;padding:6px 12px;border-left:5px solid #A9ADB8;min-width:0;animation:tpIn .3s ease both}
 .tp-kpi i{display:block;font-style:normal;font-size:12px;color:var(--onv);font-weight:600}
-.tp-kpi b{display:block;font-size:28px;font-weight:800;line-height:1.15}
+.tp-kpi b{display:block;font-size:22px;font-weight:800;line-height:1.15}
 .tp-kpi em{margin-left:4px}
 .tp-kpi.r{border-color:#D64545}.tp-kpi.r b{color:#D64545}.tp-kpi.g{border-color:#2E9E5B}.tp-kpi.a{border-color:#E8A33D}.tp-kpi.n{border-color:#A9ADB8}.tp-kpi.b{border-color:#1F3A93}
 .tp-split{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:10px;align-items:stretch}
 .tp-cards.two{grid-template-columns:repeat(2,minmax(0,1fr))}
-.tp-kpi.chart{border-left:5px solid #1F3A93;padding:8px 12px 4px}
+.tp-kpi.chart{border-left:5px solid #1F3A93;padding:6px 12px 2px}
+/* 5 Dec (R3) The chart keeps one height on every screen (it grew with the width on big monitors). */
+.tp-kpi.chart .tp-svg{height:112px}
 .still .tp-kpi{animation:none}
 @keyframes tpIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 

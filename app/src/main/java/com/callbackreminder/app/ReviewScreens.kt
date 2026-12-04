@@ -63,6 +63,8 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -187,6 +189,9 @@ object ReviewUi {
     /** Which Needs you tab to open on ([ReviewData.TABS] index), asked by a Home tile. */
     val tab = MutableStateFlow<Int?>(null)
 
+    /** 5 Dec A Needs you row on Home: the part ([ReviewSection.key]) to scroll to, its tasks highlighted. */
+    val group = MutableStateFlow<String?>(null)
+
     /** A notification's task to show here ([ReviewItem.key]): scrolled to and outlined for a moment. */
     val show = MutableStateFlow<String?>(null)
 }
@@ -205,7 +210,13 @@ private fun whenLabel(at: Long, now: Long): String {
 
 // ---------------------------------------------------------------- Review page
 
-/** The Review page: every section that is switched on, with Start review, Calls only and a ▶ Start per section. */
+/**
+ * 5 Dec (Home redesign) The Review page: tabs All · Needs you · Overdue · No date that slide with the finger, the
+ * start button that follows the tab ("▶ Start review session" on All, "▶ Review Overdue" on Overdue…), and the
+ * order (Parts or 👤 By person). Parts: All and Needs you show each part with ▶ Start; Overdue and No date show My
+ * tasks / Follow-ups / Assigned to me with ▶ Start. A Needs you row on Home lands here, scrolled to its part with
+ * all its tasks highlighted.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ReviewPage(resumeKey: Int, onBack: () -> Unit, onOpenSettings: () -> Unit, onOpenSession: () -> Unit) {
@@ -220,32 +231,50 @@ fun ReviewPage(resumeKey: Int, onBack: () -> Unit, onOpenSettings: () -> Unit, o
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(resumeKey) { now = System.currentTimeMillis(); ReviewSession.init(ctx) }
     val data = remember(calls, texts, sched, mine, teamTasks, now) { ReviewData.build(ctx, now) }
-    // ✋ Needs you: All · Replied · Overdue · To sched. · Team; every Home tile opens its own tab.
+    val tabCount = ReviewData.TABS.size
+    fun itemsOf(i: Int) = ReviewData.tabSections(i).flatMap { data[it].orEmpty() }.distinctBy { it.key }
     val asked by ReviewUi.tab.collectAsState()
+    val askedGroup by ReviewUi.group.collectAsState()
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    LaunchedEffect(asked) { asked?.let { tab = it; ReviewUi.tab.value = null } }
-    val tabs = ReviewData.TABS.indices.filter { it != 4 || TeamRepo.activeNow }
-    fun countOf(i: Int) = ReviewData.tabSections(i).flatMap { data[it].orEmpty() }.distinctBy { it.key }.size
-    val shown = ReviewData.tabSections(tab)
-    val allCount = countOf(tab)
+    val pager = rememberPagerState(initialPage = tab) { tabCount }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { tab = it } }
+    fun goTab(i: Int, animate: Boolean = true) {
+        tab = i
+        scope.launch { if (animate) pager.animateScrollToPage(i) else pager.scrollToPage(i) }
+    }
+    val lists = remember { List(tabCount) { androidx.compose.foundation.lazy.LazyListState() } }
+    var highlight by remember { mutableStateOf<Set<String>>(emptySet()) }
     var newTimeFor by remember { mutableStateOf<ReviewItem?>(null) }
     var editFor by remember { mutableStateOf<ToScheduleItem?>(null) }
     var byPerson by remember { mutableStateOf(ReviewSession.byPerson(ctx)) }
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    // A tab asked from Home (Overdue, No date) or a notification; a Needs you row also names its part.
+    LaunchedEffect(asked, askedGroup) {
+        val t = asked ?: return@LaunchedEffect
+        ReviewUi.tab.value = null
+        val g = askedGroup
+        ReviewUi.group.value = null
+        goTab(t, animate = false)
+        if (g != null) {
+            if (byPerson) { byPerson = false; ReviewSession.setByPerson(ctx, false) }
+            val sec = ReviewSection.values().firstOrNull { it.key == g }
+            highlight = data[sec].orEmpty().map { it.key }.toSet()
+            kotlinx.coroutines.delay(150L)
+            lists[t].revealKey("h-$t-$g")
+        } else highlight = emptySet()
+    }
     val showAsked by ReviewUi.show.collectAsState()
-    var outlined by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(showAsked) {
         val key = showAsked ?: return@LaunchedEffect
         // The task's own row, not the people list.
         if (byPerson) { byPerson = false; ReviewSession.setByPerson(ctx, false) }
-        // The tab it was last left on may not hold it (Overdue when it sits in Replied): then All.
-        val home = data.entries.firstOrNull { (_, items) -> items.any { it.key == key } }?.key
-        if (home != null && home !in ReviewData.tabSections(tab)) tab = 0
-        outlined = key
+        val home = (1 until tabCount).firstOrNull { i -> itemsOf(i).any { it.key == key } } ?: 0
+        if (itemsOf(tab).none { it.key == key }) goTab(home, animate = false)
+        highlight = setOf(key)
         kotlinx.coroutines.delay(150L)
-        listState.revealKey(*ReviewSection.values().map { "${it.key}-$key" }.toTypedArray())
+        lists[tab].revealKey(*ReviewSection.values().map { "${it.key}-$key" }.toTypedArray())
         kotlinx.coroutines.delay(3_000L)
-        if (outlined == key) outlined = null
+        if (highlight == setOf(key)) highlight = emptySet()
         ReviewUi.show.value = null
     }
 
@@ -255,118 +284,128 @@ fun ReviewPage(resumeKey: Int, onBack: () -> Unit, onOpenSettings: () -> Unit, o
         if (ReviewSession.start(ctx, mode)) onOpenSession()
         else Toast.makeText(ctx, "Nothing to review there", Toast.LENGTH_SHORT).show()
     }
+    val cs = MaterialTheme.colorScheme
 
-    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
-        PullRefresh(Modifier.fillMaxSize()) {
-        LazyColumn(
-            state = listState,
-            contentPadding = PaddingValues(
-                start = 16.dp, end = 16.dp,
-                top = padding.calculateTopPadding() + 8.dp,
-                bottom = padding.calculateBottomPadding() + 32.dp
-            ),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            item(key = "head") {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
-                    Text("✋ Needs you", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
-                    IconButton(onClick = onOpenSettings) { Icon(Icons.Rounded.Settings, contentDescription = "Review settings") }
-                }
+    Scaffold(containerColor = cs.background) { padding ->
+        Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding())) {
+            Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
+                Text("📋 Review", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                IconButton(onClick = onOpenSettings) { Icon(Icons.Rounded.Settings, contentDescription = "Review settings") }
             }
-            if (session.active) {
-                item(key = "paused") {
-                    SessionBanner(session, onResume = { ReviewSession.resume(ctx); onOpenSession() }, onEnd = { ReviewSession.clear(ctx) })
-                }
+            if (session.active) Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+                SessionBanner(session, onResume = { ReviewSession.resume(ctx); onOpenSession() }, onEnd = { ReviewSession.clear(ctx) })
             }
-            item(key = "tabs") {
-                BoxTabs(tabs.map { "${ReviewData.TABS[it].first}\n${countOf(it)}" }, tabs.indexOf(tab).coerceAtLeast(0),
-                    { tab = tabs[it] }, compact = true)
+            UnderlineTabs(
+                ReviewData.TABS.mapIndexed { i, (label, _) -> UTab("$i", label, itemsOf(i).size) },
+                tab, { goTab(it) }, pos = { pager.currentPage + pager.currentPageOffsetFraction },
+            )
+            // The button follows the tab you are on.
+            val sessionN = remember(data) { ReviewData.queue(ctx, ReviewSession.MODE_ALL, now).size }
+            val n = if (tab == 0) sessionN else itemsOf(tab).size
+            Button(
+                onClick = { start(if (tab == 0) ReviewSession.MODE_ALL else "tab:$tab") },
+                enabled = n > 0,
+                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 6.dp).height(40.dp),
+                shape = RoundedCornerShape(20.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp),
+            ) {
+                Text(
+                    when {
+                        n == 0 -> "Nothing here"
+                        tab == 0 -> "▶ Start review session · $n"
+                        else -> "▶ Review ${ReviewData.TABS[tab].first} · $n"
+                    },
+                    fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
             }
-            item(key = "start") {
-                // ▶ Start review runs only the tab you are on.
-                Button(
-                    onClick = { start("tab:$tab") },
-                    enabled = allCount > 0,
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
-                    shape = RoundedCornerShape(18.dp),
-                ) { Text(if (allCount > 0) "▶ Start review · $allCount" else "Nothing here", fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
-            }
-            item(key = "order") {
-                // Parts (today's order) or 👤 By person: picked once, remembered.
-                Column {
-                    ChipHeading("REVIEW ORDER", modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
-                    BoxTabs(listOf("Parts", "👤 By person"), if (byPerson) 1 else 0, { byPerson = it == 1; ReviewSession.setByPerson(ctx, it == 1) })
-                }
-            }
-            if (byPerson) {
-                // 👤 By person: one row per person (most tasks first, no person last); ▶ reviews only that person.
-                val people = shown.flatMap { data[it].orEmpty() }.distinctBy { it.key }.groupBy { ReviewSession.personOf(it) }
-                val order = people.keys.sortedWith(compareBy<String>({ it.isEmpty() }, { -(people[it]?.size ?: 0) }))
-                item(key = "people-h") { ChipHeading("PEOPLE IN THIS REVIEW", modifier = Modifier.padding(start = 4.dp, top = 4.dp)) }
-                if (order.isEmpty()) item(key = "people-e") {
-                    Text("Nothing here", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 4.dp))
-                }
-                items(order, key = { "p-$it" }) { k ->
-                    val list = people[k].orEmpty()
-                    val name = if (k.isEmpty()) "No person" else TeamRepo.memberByKey(k)?.name
-                        ?: list.firstOrNull { it.person.isNotBlank() }?.person ?: list.first().number
-                    val replied = list.count { it.section == ReviewSection.REPLIED }
-                    PersonReviewRow(
-                        name = name, none = k.isEmpty(),
-                        count = "${list.size}" + (if (replied > 0) " · $replied replied" else "") + if (k.isEmpty()) " · last" else "",
-                        onStart = { start("person:$tab:$k") },
-                    )
-                }
-                return@LazyColumn
-            }
-            val seen = mutableSetOf<String>()
-            shown.forEach { sec ->
-                // In All a task shows once, in the first part it belongs to.
-                val list = data[sec].orEmpty().filter { seen.add(it.key) }
-                item(key = "h-${sec.key}") {
-                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "${sec.emoji} ${sec.title.uppercase()} · ${list.size}",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = if (sec == ReviewSection.OVERDUE) LateRed else MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.weight(1f)
-                        )
-                        if (list.isNotEmpty() && tab == 0) {
-                            FilledTonalButton(
-                                onClick = { start(sec.key) },
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                                modifier = Modifier.height(32.dp)
-                            ) { Text("▶ Start", fontSize = 13.sp) }
+            ChipHeading("REVIEW ORDER", modifier = Modifier.padding(start = 16.dp, bottom = 4.dp))
+            BoxTabs(listOf("Parts", "👤 By person"), if (byPerson) 1 else 0, { byPerson = it == 1; ReviewSession.setByPerson(ctx, it == 1) },
+                Modifier.padding(horizontal = 12.dp))
+            SwipePager(pager, Modifier.fillMaxWidth().weight(1f).padding(top = 6.dp)) { page ->
+                LazyColumn(
+                    state = lists[page],
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 32.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val all = itemsOf(page)
+                    if (all.isEmpty()) {
+                        item(key = "empty-$page") {
+                            Text(
+                                if (page == 1) "✓ Nothing needs you right now" else "Nothing here",
+                                color = if (page == 1) Tones.done.fg else cs.onSurfaceVariant, fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth().padding(top = 30.dp),
+                            )
+                        }
+                        return@LazyColumn
+                    }
+                    fun rows(list: List<ReviewItem>, part: String) = items(list, key = { "$part-${it.key}" }) { item ->
+                        Box(Modifier.animateItem()) {
+                            ReviewRow(
+                                item = item,
+                                now = now,
+                                onCall = { ReviewActions.call(ctx, item) },
+                                onDone = {
+                                    ReviewActions.done(ctx, item)
+                                    Toast.makeText(ctx, "Done · ${item.title}", Toast.LENGTH_SHORT).show()
+                                },
+                                onNewTime = { newTimeFor = item },
+                                onDetails = { editFor = ToScheduleStore.items.value.firstOrNull { it.id == item.id } },
+                                highlighted = item.key in highlight,
+                            )
                         }
                     }
-                }
-                if (list.isEmpty()) {
-                    item(key = "e-${sec.key}") {
-                        Text("Nothing here", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 4.dp))
+                    fun head(key: String, label: String, color: Color, mode: String, dot: Color? = null) = item(key = key) {
+                        Row(Modifier.fillMaxWidth().padding(top = 6.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (dot != null) {
+                                Box(Modifier.size(8.dp).clip(RoundedCornerShape(2.dp)).background(dot))
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            Text(label, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.5.sp, color = color,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            Text(
+                                "▶ Start", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = Tones.done.fg, maxLines = 1,
+                                modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Tones.done.bg).clickable { start(mode) }
+                                    .padding(horizontal = 11.dp, vertical = 4.dp),
+                            )
+                        }
                     }
-                }
-                items(list, key = { "${sec.key}-${it.key}" }) { item ->
-                    Box(Modifier.animateItem()) {
-                    ReviewRow(
-                        item = item,
-                        now = now,
-                        onCall = { ReviewActions.call(ctx, item) },
-                        onDone = {
-                            ReviewActions.done(ctx, item)
-                            Toast.makeText(ctx, "Done · ${item.title}", Toast.LENGTH_SHORT).show()
-                        },
-                        onNewTime = { newTimeFor = item },
-                        onDetails = { editFor = ToScheduleStore.items.value.firstOrNull { it.id == item.id } },
-                        highlighted = outlined == item.key,
-                    )
+                    if (byPerson) {
+                        // 👤 By person: one heading per person (most tasks first, no person last), ▶ reviews only them.
+                        val people = all.groupBy { ReviewSession.personOf(it) }
+                        val order = people.keys.sortedWith(compareBy<String>({ it.isEmpty() }, { -(people[it]?.size ?: 0) }))
+                        order.forEach { k ->
+                            val list = people[k].orEmpty()
+                            val name = if (k.isEmpty()) "No person" else TeamRepo.memberByKey(k)?.name
+                                ?: list.firstOrNull { it.person.isNotBlank() }?.person ?: list.first().number
+                            head("p-$page-$k", "${name.uppercase()} · ${list.size}", cs.onSurface, "person:$page:$k")
+                            rows(list, "p$k")
+                        }
+                        return@LazyColumn
+                    }
+                    if (page >= 2) {
+                        // Overdue / No date: My tasks, Follow-ups, Assigned to me.
+                        listOf('m' to "MY TASKS", 'f' to "FOLLOW-UPS", 'a' to "ASSIGNED TO ME").forEach { (ty, label) ->
+                            val list = all.filter { ReviewData.typeOf(ctx, it, teamTasks) == ty }
+                            if (list.isEmpty()) return@forEach
+                            head("h-$page-$ty", "$label · ${list.size}", typeColor(ty), "type:$page:$ty", dot = typeColor(ty))
+                            rows(list, "t$ty")
+                        }
+                        return@LazyColumn
+                    }
+                    val seen = mutableSetOf<String>()
+                    ReviewData.tabSections(page).forEach { sec ->
+                        // In All a task shows once, in the first part it belongs to.
+                        val list = data[sec].orEmpty().filter { seen.add(it.key) }
+                        if (list.isEmpty()) return@forEach
+                        head("h-$page-${sec.key}", "${sec.emoji} ${sec.title.uppercase()} · ${list.size}",
+                            if (sec == ReviewSection.OVERDUE || sec == ReviewSection.STUCK) LateRed else cs.primary, sec.key)
+                        rows(list, sec.key)
                     }
                 }
             }
-        }
         }
     }
 
@@ -383,6 +422,18 @@ fun ReviewPage(resumeKey: Int, onBack: () -> Unit, onOpenSettings: () -> Unit, o
         )
     }
     editFor?.let { t -> FollowUpDialog(onDismiss = { editFor = null }, item = t) }
+}
+
+/** Home and Review's colours for the three kinds of task (m My tasks, f Follow-ups, a Assigned to me). */
+@Composable
+internal fun typeColor(ty: Char): Color {
+    val dark = LocalDarkTheme.current
+    return when (ty) {
+        'f' -> if (dark) Color(0xFF3FD6B8) else Color(0xFF0E9F87)
+        'a' -> if (dark) Color(0xFFD58BE3) else Color(0xFFB44BC9)
+        'd' -> if (dark) Color(0xFFF0A050) else Color(0xFFC2660A)
+        else -> if (dark) Color(0xFF9C97FF) else Color(0xFF4F46E5)
+    }
 }
 
 /** One person on Needs you › 👤 By person: initial, name, how many (and replied), ▶ to review only them. */
@@ -1660,138 +1711,6 @@ private fun CountBox(n: String, label: String, color: Color, modifier: Modifier)
             // The bright tile colours are too pale as text on white, so light mode uses a deeper shade.
             Text(n, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = if (LocalDarkTheme.current) color else androidx.compose.ui.graphics.lerp(color, Color.Black, 0.45f))
             Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-// ---------------------------------------------------------------- Home card
-
-/** Home's Review card under search: count, breakdown, ▶ Start review and Open; Resume / End while a session waits. */
-@Composable
-fun ReviewHomeCard(
-    resumeKey: Int,
-    onStart: () -> Unit,
-    onOpen: () -> Unit,
-    onResume: () -> Unit,
-    onOpenOverdue: () -> Unit = onOpen,
-    onOpenToSchedule: () -> Unit = onOpen,
-) {
-    val ctx = LocalContext.current
-    val s by ReviewSession.state.collectAsState()
-    val calls by ReminderStore.items.collectAsState()
-    val texts = SmsStore.shown(LocalContext.current, SmsStore.items.collectAsState().value)
-    val sched by ToScheduleStore.items.collectAsState()
-    val mine by MyTaskStore.items.collectAsState()
-    LaunchedEffect(resumeKey) { ReviewSession.init(ctx) }
-    val teamTasks by TeamRepo.tasks.collectAsState()
-    val counts = remember(calls, texts, sched, mine, teamTasks, resumeKey) { ReviewData.shownCounts(ctx) }
-    val team = remember(calls, teamTasks, resumeKey) { ReviewData.build(ctx)[ReviewSection.TEAM].orEmpty().size }
-    fun openTab(i: Int) { ReviewUi.tab.value = i; onOpen() }
-    fun count(g: ReviewPrefs.Group) = counts.filter { ReviewPrefs.groupOf(it.first) == g }.sumOf { it.second }
-    val replied = count(ReviewPrefs.Group.REPLIED)
-    val overdue = count(ReviewPrefs.Group.OVERDUE)
-    val schedule = count(ReviewPrefs.Group.SCHEDULE)
-    val all = replied + overdue + schedule
-    // "Start review" goes through the parts switched on in Settings › Review.
-    val total = remember(counts) { counts.filter { ReviewPrefs.session(ctx, it.first) }.sumOf { it.second } }
-    val cs = MaterialTheme.colorScheme
-
-    Surface(shape = RoundedCornerShape(20.dp), color = cs.surface, shadowElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
-        Column(
-            Modifier.padding(horizontal = 12.dp, vertical = 10.dp).animateContentSize(androidx.compose.animation.core.tween(220)),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable(onClick = onOpen)) {
-                Text("✋ Needs you", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
-                if (all > 0) {
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        "$all",
-                        color = Color.White,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 13.sp,
-                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(cs.error).padding(horizontal = 7.dp, vertical = 1.dp)
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                Text("See all ›", color = cs.primary, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1,
-                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { openTab(0) }.padding(horizontal = 6.dp, vertical = 4.dp))
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                val green = Tones.done.pair
-                val red = Tones.late.pair
-                val amber = Tones.amber.pair
-                NeedTile(replied, "Replied,\ncheck it", green, Modifier.weight(1f)) { openTab(1) }
-                NeedTile(overdue, "Overdue", red, Modifier.weight(1f)) { openTab(2) }
-                NeedTile(schedule, "To\nschedule", amber, Modifier.weight(1f)) { openTab(3) }
-            }
-            // Your staff waiting on you: one line, opens the Team tab. His own (need your deadline, sent back) stay lines.
-            if (team > 0 && TeamRepo.activeNow) {
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Tones.date.bg).clickable { openTab(4) }
-                        .padding(horizontal = 10.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("👥 Team · $team waiting on you", color = Tones.date.fg, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1,
-                        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    Text("›", color = Tones.date.fg, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                }
-            }
-            Column { TeamNeedsLines(mineOnly = true) }
-            val paused = s.active && s.status == ReviewSession.Status.PAUSED
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Button(
-                    onClick = {
-                        when {
-                            paused -> { ReviewSession.resume(ctx); onResume() }
-                            s.active -> onResume()
-                            else -> onStart()
-                        }
-                    },
-                    enabled = s.active || total > 0,
-                    modifier = Modifier.weight(1f).height(42.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = if (s.active) ButtonDefaults.buttonColors(containerColor = PausedFg, contentColor = PausedInk) else ButtonDefaults.buttonColors(),
-                ) {
-                    Text(
-                        when {
-                            paused -> "▶ Continue · ${s.total - s.handled} left"
-                            s.active -> "▶ Review running · ${s.handled}/${s.total}"
-                            total > 0 -> "▶ Start review · $total"
-                            else -> "Nothing to review"
-                        },
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                androidx.compose.animation.AnimatedVisibility(visible = s.active) {
-                    TextButton(onClick = { ReviewSession.clear(ctx) }) { Text("End", color = cs.onSurfaceVariant) }
-                }
-            }
-        }
-    }
-}
-
-/** One coloured tile on Needs you: the count and what it is; tap opens that list. */
-@Composable
-private fun NeedTile(n: Int, label: String, colors: Pair<Color, Color>, modifier: Modifier, onClick: () -> Unit) {
-    val (bg, fg) = colors
-    Surface(onClick = onClick, shape = RoundedCornerShape(12.dp), color = bg, contentColor = fg, modifier = modifier.heightIn(min = 48.dp)) {
-        // A narrow tile (small phone, Large display size) puts the number above the words, so no word is broken.
-        androidx.compose.foundation.layout.BoxWithConstraints(contentAlignment = Alignment.Center) {
-            val count: @Composable () -> Unit = {
-                androidx.compose.animation.AnimatedContent(n, label = "needCount") { v ->
-                    Text("$v", fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, lineHeight = 24.sp)
-                }
-            }
-            if (maxWidth >= 104.dp) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                count()
-                Spacer(Modifier.width(6.dp))
-                FitText(label, 12.sp, fontWeight = FontWeight.Bold, lineHeight = 13.sp, maxLines = 2)
-            } else Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                count()
-                FitText(label.replace("\n", " "), 12.sp, fontWeight = FontWeight.Bold, lineHeight = 13.sp, maxLines = 2,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            }
         }
     }
 }

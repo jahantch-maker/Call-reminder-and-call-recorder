@@ -20,6 +20,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.ui.unit.em
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -371,8 +373,9 @@ fun RecentChips(
     fun clashes(ms: Long) = busy != null && busy.lengthMin > 0 && ms > now &&
         CalendarData.clashes(ctx, ms, busy.lengthMin, busy.excludeTaskId).isNotEmpty()
     // A recent time equal to it is left out, and the next one fills its place.
+    // 5 Dec (Q4) Passed times are hidden (the next one fills the place).
     val shown = remember(recent, same) {
-        (recent + RecentPicks.loadAll(ctx)).distinct().filter { it / 60_000L != same / 60_000L }.take(RecentPicks.MAX)
+        (recent + RecentPicks.loadAll(ctx)).distinct().filter { it / 60_000L != same / 60_000L && it > now }.take(RecentPicks.MAX)
     }
     fun dayWord(at: java.time.ZonedDateTime, passed: Boolean) = when (at.toLocalDate()) {
         today -> "Today"
@@ -383,7 +386,7 @@ fun RecentChips(
         if (!enabled) emptySet() else (shown + same).filter { clashes(it) }.toSet()
     }
     Row(
-        Modifier.fillMaxWidth().then(if (enabled) Modifier else Modifier.alpha(0.4f)),
+        Modifier.fillMaxWidth().height(IntrinsicSize.Min).then(if (enabled) Modifier else Modifier.alpha(0.4f)),
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         SameTimeChip(same, copied, now, on, latest, compact, Modifier.weight(1f), busy = same in busyAt, onPick = pickIt)
@@ -401,7 +404,7 @@ fun RecentChips(
                     .background(if (sel) cs.primary else cs.surface)
                     .border(1.5.dp, if (off) cs.outlineVariant else if (clash) BusyRed else cs.primary, RoundedCornerShape(12.dp))
                     .clickable(enabled = !off) { pickIt(ms) }
-                    .then(if (compact) Modifier.height(TimeChipH) else Modifier)
+                    .then(if (compact) Modifier.chipHeight() else Modifier)
                     .padding(vertical = if (compact) 0.dp else 4.dp, horizontal = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
@@ -411,10 +414,10 @@ fun RecentChips(
                     off -> cs.outline
                     else -> cs.primary
                 }
-                Text(dayText, fontSize = if (compact) 9.5.sp else 10.5.sp, color = if (sel) cs.onPrimary else if (clash) BusyRed else cs.outline, maxLines = 1)
+                Text(dayText, fontSize = if (compact) 9.5.sp else 10.5.sp, lineHeight = 1.15.em, color = if (sel) cs.onPrimary else if (clash) BusyRed else cs.outline, maxLines = 1)
                 Text(
                     at.format(DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())),
-                    fontSize = if (compact) 12.sp else 13.sp, fontWeight = FontWeight.Bold, color = fg, maxLines = 1
+                    fontSize = if (compact) 12.sp else 13.sp, lineHeight = 1.15.em, fontWeight = FontWeight.Bold, color = fg, maxLines = 1
                 )
             }
         }
@@ -451,16 +454,16 @@ fun SameTimeChip(
             .background(if (sel) SameOrange else amber.bg)
             .border(1.5.dp, if (off) cs.outlineVariant else if (busy) BusyRed else SameOrange, RoundedCornerShape(12.dp))
             .clickable(enabled = !off) { onPick(same) }
-            .then(if (compact) Modifier.height(TimeChipH) else Modifier)
+            .then(if (compact) Modifier.chipHeight() else Modifier)
             .padding(vertical = if (compact) 0.dp else 4.dp, horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Text((if (copied) "$day same" else day) + if (busy) " · busy" else "", fontSize = if (compact) 9.5.sp else 10.5.sp,
+        Text((if (copied) "$day same" else day) + if (busy) " · busy" else "", fontSize = if (compact) 9.5.sp else 10.5.sp, lineHeight = 1.15.em,
             color = if (sel) Color(0xFF3A2000) else if (busy) BusyRed else amber.fg.copy(alpha = 0.85f), maxLines = 1)
         Text(
             at.format(DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())),
-            fontSize = if (compact) 12.sp else 13.sp, fontWeight = FontWeight.Bold,
+            fontSize = if (compact) 12.sp else 13.sp, lineHeight = 1.15.em, fontWeight = FontWeight.Bold,
             color = when {
                 sel -> Color(0xFF3A2000)
                 off -> cs.outline
@@ -792,13 +795,13 @@ private val BusyRed = Color(0xFFEB5050)
 /** +15m / +30m / +1h / +2h from now (urgent tasks, Snooze, after-call popup). */
 @Composable
 fun PlusRow(compact: Boolean = false, onPick: (Long) -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 6.dp)) {
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 6.dp)) {
         listOf("+15m" to 15, "+30m" to 30, "+1h" to 60, "+2h" to 120).forEach { (label, min) ->
             // 3 Dec (P2-Q14) Compact: two lines like every other time chip ("in" over the time), the same height.
             Column(
                 Modifier
                     .weight(1f)
-                    .height(if (compact) TimeChipH else 36.dp)
+                    .then(if (compact) Modifier.chipHeight() else Modifier.height(36.dp))
                     .clip(RoundedCornerShape(if (compact) 9.dp else 10.dp))
                     .background(PlusBg)
                     .clickable { onPick(System.currentTimeMillis() + min * 60_000L) },
@@ -887,7 +890,7 @@ fun FreeSlotsRow(
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         ChipHeading(if (lengthMin > 0) "BEST FREE SLOTS · ${CalendarData.lengthLabel(lengthMin.toLong())}" else "BEST FREE SLOTS")
         Row(
-            Modifier.fillMaxWidth(),
+            Modifier.fillMaxWidth().height(IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -905,14 +908,14 @@ fun FreeSlotsRow(
                                 .background(if (on) FitGreen else FitGreenBg)
                                 .border(1.5.dp, FitGreen, RoundedCornerShape(12.dp))
                                 .clickable { onPick(ms) }
-                                .then(if (compact) Modifier.height(TimeChipH) else Modifier)
+                                .then(if (compact) Modifier.chipHeight() else Modifier)
                                 .padding(vertical = if (compact) 0.dp else 4.dp, horizontal = 2.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            Text(slotDay(ms), fontSize = if (compact) 9.5.sp else 10.5.sp,
+                            Text(slotDay(ms), fontSize = if (compact) 9.5.sp else 10.5.sp, lineHeight = 1.15.em,
                                 color = if (on) Color.White else FitGreenInk.copy(alpha = 0.75f), maxLines = 1)
-                            Text(Fmt.timeOnly(ms), fontSize = if (compact) 12.sp else 13.sp, fontWeight = FontWeight.Bold,
+                            Text(Fmt.timeOnly(ms), fontSize = if (compact) 12.sp else 13.sp, lineHeight = 1.15.em, fontWeight = FontWeight.Bold,
                                 color = if (on) Color.White else FitGreenInk, maxLines = 1)
                         }
                     }
@@ -954,13 +957,13 @@ fun PickChip(modifier: Modifier = Modifier, compact: Boolean = false, onClick: (
                 )
             }
             .clickable(onClick = onClick)
-            .then(if (compact) Modifier.height(TimeChipH) else Modifier)
+            .then(if (compact) Modifier.chipHeight() else Modifier)
             .padding(vertical = if (compact) 0.dp else 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Text("📅", fontSize = if (compact) 9.5.sp else 10.5.sp, maxLines = 1)
-        Text("Pick", fontSize = if (compact) 12.sp else 13.sp, fontWeight = FontWeight.Bold, color = cs.primary, maxLines = 1)
+        Text("📅", fontSize = if (compact) 9.5.sp else 10.5.sp, lineHeight = 1.15.em, maxLines = 1)
+        Text("Pick", fontSize = if (compact) 12.sp else 13.sp, lineHeight = 1.15.em, fontWeight = FontWeight.Bold, color = cs.primary, maxLines = 1)
     }
 }
 

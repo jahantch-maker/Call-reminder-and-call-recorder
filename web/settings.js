@@ -46,7 +46,8 @@
     const ppl = RB.tp.people(true);
     return `<div class="stcols"><div class="card st-card"><h4 class="st-h">Score</h4>
       ${num("tpwon", c.wOn, "Weight: tasks on time", "%", "How much the on time % counts in the score. Score = on time % × this + dossier % × the dossier weight, divided by both added.")}${num("tpwdos", c.wDos, "Weight: dossier", "%", "Score = on time % × this + dossier % × this, divided by both added")}
-      ${num("tpred", c.redBelow, "Red row when the score is under", "%", "A person's row turns red on Team Performance when the score is under this. Example: 70 = a score of 69 shows red.")}${num("tpweak", c.weakDay, "Red dossier day when under", "%", "A day on the dossier calendar turns red when less than this share of that day's dossier tasks was ticked.")}</div>
+      ${num("tpred", c.redBelow, "Red row when the score is under", "%", "A person's row turns red on Team Performance when the score is under this. Example: 70 = a score of 69 shows red.")}${num("tpweak", c.weakDay, "Red dossier day when under", "%", "A day on the dossier calendar turns red when less than this share of that day's dossier tasks was ticked.")}
+      ${RB.stSwitch("rank", "Show positions (1st, 2nd, 3rd)", "On: each person's position (★1st, ★2nd, 3rd…) shows next to the score on Team Performance, its person list and the meeting step. Off: only the score % shows. People with nothing done or due in the period never get a position.", 'data-tpranks="1"', c.ranks)}</div>
       <div class="card st-card"><h4 class="st-h">Lists</h4>
       ${num("tpgrace", c.grace, "Not scheduled counts after", "days", "A task with no date for longer than this")}${num("tpolder", c.older, "Oldest overdue list shows tasks over", "days", "The Oldest overdue list shows only tasks overdue for more days than this.")}
       ${num("tpmoved", c.movedN, "Moved list: date moved at least", "times", "A task shows in the Moved list once its date was moved this many times or more.")}${num("tpoldn", c.oldOverN, "Oldest overdue: rows before Show all", "rows", "How many tasks the Oldest overdue list shows before a Show all link.")}${num("tpneedn", c.needsN, "Needs help: people shown", "people", "How many people with the lowest score the Needs help box shows.")}
@@ -273,6 +274,10 @@
         const [k, i] = b.dataset.tpshow.split(":"), show = JSON.parse(JSON.stringify(RB.tp.cfg().show)); show[k][Number(i)] = !show[k][Number(i)];
         b.classList.toggle("on", show[k][Number(i)]); b.setAttribute("aria-checked", show[k][Number(i)]);
         tpQuick({ show }, "Team Performance: show or hide changed");
+      }));
+      root.querySelectorAll("[data-tpranks]").forEach((b) => (b.onclick = () => {
+        const on = !RB.tp.cfg().ranks; b.classList.toggle("on", on); b.setAttribute("aria-checked", on);
+        tpQuick({ ranks: on }, "Team Performance: positions " + (on ? "shown" : "hidden"));
       }));
       root.querySelectorAll("[data-tphide]").forEach((c) => (c.onchange = () => { c.closest("label").classList.toggle("on", c.checked); tpQuick({ hidden: [...root.querySelectorAll("[data-tphide]")].filter((x) => x.checked).map((x) => x.dataset.tphide) }, "Team Performance: hidden people changed"); }));
       if (S.tab.settings === "rules") RB.rulesBind(root);

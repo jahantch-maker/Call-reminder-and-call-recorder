@@ -456,6 +456,8 @@ private object Screen {
     const val NEW_PLOT_FILE = 41
     const val TASK_RULES = 42
     const val MEETING_POINT = 43
+    /** 5 Dec Your days: Today · Tomorrow · Upcoming (from Home's Today card and This week). */
+    const val DAYS = 44
 }
 
 /** The tab (and the list inside it) that shows a task from Home, People, a person page or Your day. */
@@ -762,6 +764,7 @@ private fun AppRoot(
                     )
                 }
                 Screen.REVIEW_SESSION -> ReviewSessionScreen(resumeKey = resumeKey, onBack = { back() })
+                Screen.DAYS -> DaysScreen(resumeKey = resumeKey, onBack = { back() }, onOpenItem = { if (!TaskOpenUi.open(it)) showTab(tabFor(it)) })
                 else -> MainTabs(
                     tab = tab,
                     onTab = { tab = it },
@@ -930,6 +933,8 @@ private fun MainTabs(tab: Int, onTab: (Int) -> Unit, resumeKey: Int, open: (Int)
                             SearchUi.initial.value = it
                             open(Screen.SEARCH)
                         },
+                        onOpenDays = { DaysUi.day.value = it; open(Screen.DAYS) },
+                        onOpenBackup = { open(Screen.BACKUP_SETTINGS) },
                     )
                 }
               }

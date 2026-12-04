@@ -15,6 +15,9 @@ import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,6 +46,8 @@ internal fun WorkBlock(
     showPerson: Boolean,
     onOpen: (WorkItem) -> Unit,
     snack: SnackbarHostState? = null,
+    /** 5 Dec These cards get the highlight (a day tapped on Home). */
+    highlight: Set<String> = emptySet(),
 ) {
     val ctx = LocalContext.current
     val host = snack ?: remember { SnackbarHostState() }
@@ -67,6 +72,13 @@ internal fun WorkBlock(
         shown.forEachIndexed { i, w ->
             key(w.key) {
                 val pos = rowPos(i, shown.size)
+                val hl = w.key in highlight
+                val hlColor = MaterialTheme.colorScheme.primary
+                Box(if (hl) Modifier.drawWithContent {
+                    drawContent()
+                    drawRect(hlColor.copy(alpha = 0.08f))
+                    drawRect(hlColor, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+                } else Modifier) {
                 when (w.kind) {
                     WorkItem.Kind.CALL, WorkItem.Kind.TEXT -> {
                         val e = entryOf(w)
@@ -108,6 +120,7 @@ internal fun WorkBlock(
                             pos = pos,
                         )
                     }
+                }
                 }
             }
         }

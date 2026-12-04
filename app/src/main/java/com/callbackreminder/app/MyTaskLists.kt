@@ -115,9 +115,9 @@ internal val NoTimeFg: Color @Composable get() = Tones.amber.fg
 internal fun ListTabs(tabs: List<UTab>, selected: Int, onSelect: (Int) -> Unit, pos: () -> Float, onNewList: () -> Unit) {
     UnderlineTabs(tabs, selected, onSelect, pos) {
         // Built like a tab (not a TextButton, whose taller touch size pushed this row 4 dp lower than Follow-ups).
-        Column(Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onNewList).padding(horizontal = 9.dp, vertical = 4.dp)) {
+        Column(Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onNewList).padding(start = 9.dp, end = 9.dp, top = 4.dp)) {
             Text("＋ New list", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, fontSize = TAB_TEXT, maxLines = 1)
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(11.dp))
         }
     }
 }
@@ -160,8 +160,9 @@ internal fun UnderlineTabs(
     val state = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(selected, tabs.size) { if (selected in tabs.indices) state.animateScrollToItem(maxOf(0, selected - 1)) }
     val line = MaterialTheme.colorScheme.primary
-    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.BottomStart) {
-        Box(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+    // 5 Dec (like the mockup) the line sits close under the words, and a thin divider runs under the whole row.
+    Column(Modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth()) {
             androidx.compose.foundation.lazy.LazyRow(
                 state = state,
                 modifier = Modifier.fillMaxWidth(),
@@ -174,7 +175,7 @@ internal fun UnderlineTabs(
             Box(
                 Modifier
                     .align(Alignment.BottomStart)
-                    .padding(bottom = 4.dp)
+                    .padding(bottom = 3.dp)
                     .offset {
                         val p = (pos?.invoke() ?: selected.toFloat()).coerceIn(0f, maxOf(0, tabs.size - 1).toFloat())
                         val seen = state.layoutInfo.visibleItemsInfo
@@ -193,6 +194,7 @@ internal fun UnderlineTabs(
                     .background(line, RoundedCornerShape(2.dp))
             )
         }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
     }
 }
 
@@ -200,7 +202,7 @@ internal fun UnderlineTabs(
 private fun ListTab(t: UTab, on: Boolean, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Column(
-        Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 9.dp, vertical = 4.dp),
+        Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(start = 9.dp, end = 9.dp, top = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -214,12 +216,12 @@ private fun ListTab(t: UTab, on: Boolean, onClick: () -> Unit) {
             if (t.badge > 0) {
                 Spacer(Modifier.width(4.dp))
                 Surface(color = Tones.blue.fg, shape = RoundedCornerShape(50)) {
-                    Text("${t.badge}", color = Tones.blue.bg, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp))
+                    Text("${t.badge}", color = Tones.blue.bg, fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(horizontal = 6.dp))
                 }
             }
         }
-        // Room for the sliding line (drawn by the row).
-        Spacer(Modifier.height(6.dp))
+        // Room for the sliding line (drawn by the row, 5 dp under the words).
+        Spacer(Modifier.height(11.dp))
     }
 }
 
@@ -751,7 +753,7 @@ internal fun MyTaskDialog(
                 }
             } else {
                 val choices = remember { MyTaskStore.lengthChoices(ctx) }
-                BoxHead(if (length <= 0) "HOW LONG · pick one first" else "HOW LONG", warn = length <= 0)
+                BoxHead(if (length <= 0) "HOW LONG · pick one first" else "HOW LONG", warn = length <= 0, top = 0.dp)
                 val isCustom = length > 0 && length !in choices
                 BrownChips(choices.map { lengthChip(it) to (it == length) } + ((if (isCustom) "✎ " + lengthChip(length) else "✎") to isCustom)) { i ->
                     if (i < choices.size) length = choices[i] else customLength = true
@@ -761,7 +763,7 @@ internal fun MyTaskDialog(
                     heading = "SET TIME · pick one" + if (due > 0L) " · now 🕒 ${Fmt.dueLabel(due)}" else if (length <= 0) " · pick How long first" else "",
                     onLocked = { Toast.makeText(ctx, "Pick how long first", Toast.LENGTH_SHORT).show() },
                 ) {
-                    BoxHead("IN")
+                    BoxHead("IN", top = 2.dp)
                     PlusRow(compact = true) { pickTime(it) }
                     Spacer(Modifier.height(4.dp))
                     FreeSlotsRow(length, existing?.id ?: -1L, due.takeIf { it > 0L }, onPick = { pickTime(it) }, compact = true)
@@ -777,16 +779,9 @@ internal fun MyTaskDialog(
                     modifier = Modifier.padding(top = 4.dp))
             }
             if (due > 0L) {
-                // Extra heads-ups before the due time; tap to add or remove, as many as you like.
+                // Extra heads-ups before the due time (5 Dec Q6: one editable set, too-long ones hidden).
                 BoxHead("REMIND ME BEFORE")
-                val opts = listOf(10, 30, 60, 120, 180, 1440, 2880)
-                BrownChips(opts.map { TaskAlarms.beforeLabel(it) to (it in before) }) { i ->
-                    val m = opts[i]
-                    before = if (m in before) before - m else (before + m).sorted()
-                }
-                val now = System.currentTimeMillis()
-                val passed = before.count { due - it * 60_000L <= now }
-                if (passed > 0) Text("$passed already passed, skipped", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                RemindBeforeChips(due, before) { before = it }
             }
         }
         val clashes = remember(due, length, existing?.id) {
@@ -808,8 +803,6 @@ internal fun MyTaskDialog(
                 )
             }
         }
-        if (due <= 0L) Text("🕘 No time yet: you can set it later", fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
 
         SectionHead("MARK")
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
