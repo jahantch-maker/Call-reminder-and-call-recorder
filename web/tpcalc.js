@@ -19,6 +19,8 @@
     // [main screen, person report]; null = that place has no such part
     show: { oldOver: [true, true], oldUns: [null, true], moved: [null, true], needs: [false, null], trend: [true, true], dosBars: [true, true], byType: [null, true] },
     oldOverN: 3, needsN: 3, hidden: [],
+    // 5 Dec (R1) "Show positions (1st, 2nd, 3rd)": off to start with; the score % always shows.
+    ranks: false,
   };
   function cfg() {
     const p = (D.cfg && D.cfg.perf) || {};
@@ -172,14 +174,17 @@
     }
     return out;
   }
-  /** All rows of a period, ranked by Score (rank always follows Score). */
+  /** All rows of a period, ranked by Score (rank always follows Score). Sort by [byRank] (no position last). */
+  const byRank = (a, b) => (a.rank || 1e9) - (b.rank || 1e9) || RB.first(a.m.name).localeCompare(RB.first(b.m.name));
   function board(p, now) {
     const rows = people().map((m) => Object.assign({ m }, person(m.uid, p, now)));
-    rows.slice().sort((x, y) => (y.score == null ? -1 : y.score) - (x.score == null ? -1 : x.score) || RB.first(x.m.name).localeCompare(RB.first(y.m.name)))
-      .forEach((r, i) => (r.rank = i + 1));
+    // 5 Dec (R2) Nothing done or due in the period (no score): no position. Equal scores share a position (1, 1, 3).
+    const scored = rows.filter((r) => r.score != null).sort((x, y) => y.score - x.score || RB.first(x.m.name).localeCompare(RB.first(y.m.name)));
+    scored.forEach((r, i) => (r.rank = i && r.score === scored[i - 1].score ? scored[i - 1].rank : i + 1));
+    rows.forEach((r) => { if (r.score == null) r.rank = null; });
     return rows;
   }
   const avg = (arr) => { const v = arr.filter((x) => x != null); return v.length ? Math.round(v.reduce((s, x) => s + x, 0) / v.length) : null; };
 
-  RB.tp = { DEF, cfg, sod, addDays, weekStart, PERIODS, range, prevRange, dayList, isoDay, parseDay, tt, isOff, people, items, KIND, facts, dosDays, dosPct, hasDossier, score, person, trend, board, avg, GRACE };
+  RB.tp = { DEF, cfg, sod, addDays, weekStart, PERIODS, range, prevRange, dayList, isoDay, parseDay, tt, isOff, people, items, KIND, facts, dosDays, dosPct, hasDossier, score, person, trend, board, byRank, avg, GRACE };
 })();

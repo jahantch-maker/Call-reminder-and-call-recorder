@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Arrangement
@@ -240,6 +241,7 @@ internal fun PersonPicker(prompt: String?, onPicked: (name: String, number: Stri
         else Toast.makeText(ctx, "Allow call log access to pick from recent calls", Toast.LENGTH_LONG).show()
     }
 
+    val contactPick = rememberContactPick(contactLauncher)
     // 3 Dec (P2-Q17) Two rows of two slim chips with their full names, the same in every window.
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (prompt != null) {
@@ -251,7 +253,7 @@ internal fun PersonPicker(prompt: String?, onPicked: (name: String, number: Stri
         }
         val chips: List<Pair<String, () -> Unit>> = listOfNotNull(
             if (hasTeam) "👥 Team" to { showTeam = true } else null,
-            "📇 Contacts" to { ContactPick.launch(ctx, contactLauncher) },
+            "📇 Contacts" to contactPick.open,
             "🕘 Recent calls" to {
                 if (CallLookup.hasPermission(ctx)) showRecent = true
                 else callLogPermission.launch(Manifest.permission.READ_CALL_LOG)
@@ -260,7 +262,9 @@ internal fun PersonPicker(prompt: String?, onPicked: (name: String, number: Stri
         )
         chips.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                row.forEach { (label, onClick) -> PersonChip(label, Modifier.weight(1f), onClick) }
+                row.forEach { (label, onClick) ->
+                    PersonChip(label, Modifier.weight(1f), onClick, onLongClick = if (label == "📇 Contacts") contactPick.rechoose else null)
+                }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
@@ -296,14 +300,15 @@ internal fun PersonPicker(prompt: String?, onPicked: (name: String, number: Stri
 
 /** One slim person chip (Team, Contacts, Recent calls, Used recently). */
 @Composable
-private fun PersonChip(label: String, modifier: Modifier, onClick: () -> Unit) {
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private fun PersonChip(label: String, modifier: Modifier, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
     val cs = MaterialTheme.colorScheme
     Box(
         modifier
             .height(34.dp)
             .clip(RoundedCornerShape(18.dp))
             .border(1.5.dp, cs.outlineVariant, RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick),
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         contentAlignment = Alignment.Center
     ) {
         Text(label, color = cs.primary, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
@@ -466,9 +471,17 @@ internal fun UsedRecentlyDialog(onPick: (RecentPeople.Person) -> Unit, onDismiss
             if (people.isEmpty()) {
                 Text("No one yet. The last ${RecentPeople.MAX} people you set a reminder for will show here.")
             } else {
-                Column {
+                // 5 Dec (Q3) Most recent first; someone in the team shows like the 👥 Team list.
+                val tasks by TeamRepo.tasks.collectAsState()
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                     people.forEach { person ->
                         val title = person.name.ifBlank { person.number }
+                        val m = TeamRepo.memberByNumber(person.number)
+                        if (m != null) {
+                            TeamPickRow(m, tasks.count { it.toUid == m.uid && it.fromUid == TeamRepo.uid && it.open }) { onPick(person) }
+                            HorizontalDivider()
+                            return@forEach
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()

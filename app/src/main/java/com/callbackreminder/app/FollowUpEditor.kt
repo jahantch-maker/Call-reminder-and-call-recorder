@@ -5,6 +5,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.ui.unit.em
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -853,11 +855,12 @@ fun FollowUpDialog(
             val headsUp: @Composable () -> Unit = {
                 if (beforeOn && (if (teamMember != null) whenDone else true)) {
                     BoxHead("REMIND ME BEFORE HIS DEADLINE")
-                    val opts = listOf(60, 180, 1440, 2880)
-                    BrownChips(opts.map { TaskAlarms.beforeLabel(it) to (it in dlBefore) }) { i ->
-                        val m = opts[i]
-                        dlBefore = if (m in dlBefore) dlBefore - m else (dlBefore + m).sorted()
+                    // 5 Dec (Q6): the same editable set as My tasks; too-long ones (past his deadline or my time) hidden.
+                    val target = when {
+                        teamMember != null -> if (myTime) due ?: 0L else deadline
+                        else -> givenAny?.let { it.due.takeIf { d -> d > 0L } ?: it.deadline } ?: 0L
                     }
+                    RemindBeforeChips(target.takeIf { it > 0L } ?: Long.MAX_VALUE, dlBefore) { dlBefore = it }
                 }
             }
             when {
@@ -880,7 +883,7 @@ fun FollowUpDialog(
                             generateSequence(java.time.LocalDate.now(z)) { it.plusDays(1) }.take(10)
                                 .mapNotNull { d -> TeamRules.dutyEnd(ctx, d) }.filter { it > System.currentTimeMillis() + 3_600_000L }.take(3).toList()
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             opts.forEach { ms -> TwoLineChip(slotDay(ms), Fmt.timeOnly(ms), deadline == ms) { deadline = ms; whenOpen = false } }
                             repeat(3 - opts.size) { Spacer(Modifier.weight(1f)) }
                             PickChip(Modifier.weight(1f), compact = true) { pickLatest = true }
@@ -890,17 +893,17 @@ fun FollowUpDialog(
                         SetTimeBox(enabled = true, heading = "SET TIME · pick one" + (due?.let { " · now 🕒 ${Fmt.dueLabel(it)}" } ?: "")) {
                             if (hisFree.isNotEmpty()) {
                                 BoxHead("${teamMember.first.uppercase()}'S FREE SLOTS")
-                                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                     hisFree.forEach { ms ->
                                         val on = due == ms
                                         Column(
-                                            Modifier.weight(1f).height(TimeChipH).clip(RoundedCornerShape(12.dp))
+                                            Modifier.weight(1f).chipHeight().clip(RoundedCornerShape(12.dp))
                                                 .background(if (on) FitGreen else FitGreenBg).border(1.5.dp, FitGreen, RoundedCornerShape(12.dp))
                                                 .clickable { setDue(ms) },
                                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                                         ) {
-                                            Text(slotDay(ms), fontSize = 9.5.sp, color = if (on) Color.White else FitGreenInk.copy(alpha = 0.75f), maxLines = 1)
-                                            Text(Fmt.timeOnly(ms), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (on) Color.White else FitGreenInk, maxLines = 1)
+                                            Text(slotDay(ms), fontSize = 9.5.sp, lineHeight = 1.15.em, color = if (on) Color.White else FitGreenInk.copy(alpha = 0.75f), maxLines = 1)
+                                            Text(Fmt.timeOnly(ms), fontSize = 12.sp, lineHeight = 1.15.em, fontWeight = FontWeight.Bold, color = if (on) Color.White else FitGreenInk, maxLines = 1)
                                         }
                                     }
                                     repeat(4 - hisFree.size) { Spacer(Modifier.weight(1f)) }

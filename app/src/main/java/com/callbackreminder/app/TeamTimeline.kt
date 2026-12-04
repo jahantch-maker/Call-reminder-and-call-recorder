@@ -847,7 +847,7 @@ internal fun TeamAttachRow(attach: List<TeamAttach>, onAttach: (List<TeamAttach>
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         ChipHeading("ATTACH", modifier = Modifier.align(Alignment.CenterVertically))
         TextButton(onClick = pick, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("📷 Photo") }
-        TeamHoldToRecord(onState = { recording = it }, onRecorded = { b, d -> onAttach(attach + TeamAttach(Team.VOICE, b, d)) }, size = 34.dp)
+        TeamHoldToRecord(onState = { recording = it }, onRecorded = { b, d -> latest[0] = latest[0] + TeamAttach(Team.VOICE, b, d); onAttach(latest[0]) }, size = 34.dp)
         Text(if (recording) "Recording…" else "tap 🎤", fontSize = 12.sp,
             color = if (recording) Color(0xFFFF5A5A) else cs.onSurfaceVariant)
     }

@@ -2,10 +2,15 @@ package com.callbackreminder.app
 
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PageSize
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.PagerScope
+import androidx.compose.foundation.pager.PagerSnapDistance
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
@@ -66,11 +71,7 @@ fun TabPagerLayout(
         val h = head.maxOfOrNull { it.height } ?: 0
         val top = h.toDp()
         val body = subcompose("pages") {
-            HorizontalPager(
-                state = pager,
-                key = { keys.getOrElse(it) { "$it" } },
-                userScrollEnabled = swipe,
-            ) { i -> keys.getOrNull(i)?.let { k -> page(k, pages.of(k), top) } }
+            SwipePager(pager, key = { keys.getOrElse(it) { "$it" } }, swipe = swipe) { i -> keys.getOrNull(i)?.let { k -> page(k, pages.of(k), top) } }
         }.map { it.measure(c) }
         layout(c.maxWidth, c.maxHeight) {
             body.forEach { it.place(0, 0) }
@@ -86,4 +87,29 @@ fun TabPagerLayout(
             head.forEach { it.place(0, -(a + (b - a) * abs(f)).roundToInt()) }
         }
     }
+}
+
+/**
+ * 5 Dec (Home redesign, "swipe like the mockup") The one sliding pager every tab screen uses: one page per swipe
+ * however hard the fling (no skipping a list), the next page already drawn so it slides in with its content, and
+ * every page fills the whole height so a swipe on the empty space under a short list works too.
+ */
+@Composable
+fun SwipePager(
+    pager: PagerState,
+    modifier: Modifier = Modifier,
+    key: ((Int) -> Any)? = null,
+    swipe: Boolean = true,
+    content: @Composable PagerScope.(Int) -> Unit,
+) {
+    HorizontalPager(
+        state = pager,
+        modifier = modifier,
+        pageSize = PageSize.Fill,
+        beyondViewportPageCount = 1,
+        flingBehavior = PagerDefaults.flingBehavior(state = pager, pagerSnapDistance = PagerSnapDistance.atMost(1)),
+        key = key,
+        userScrollEnabled = swipe,
+        verticalAlignment = androidx.compose.ui.Alignment.Top,
+    ) { i -> val scope = this; Box(Modifier.fillMaxSize()) { scope.content(i) } }
 }

@@ -29,6 +29,26 @@ object ChangeLog {
 
     val entries = listOf(
         Entry(
+            "0.67.0", "5 Dec",
+            new = listOf(
+                "A new Home: today's date, one notice at a time, a Today ring for every kind of task, the Review card and This week",
+                "Review card: Needs you rows (stuck, more time, deadlines, sent back, replies, team), Overdue and No date bars, and one Start review session button",
+                "Your days: Today, Tomorrow and Upcoming. Tap a day in This week to open it with its tasks highlighted",
+                "Review page: All, Needs you, Overdue and No date tabs. The button reviews the tab you are on. Overdue and No date split My tasks, Follow-ups and Assigned to me",
+                "Tabs now slide one page per swipe, smoothly, even on the empty space under a short list",
+                "The whole 🎤 Voice chip records: tap for hands free (tap again to send) or hold to talk. The recording bar shows right above Cancel and Save",
+                "Remind me before: your own chips (up to 5), changed with ✎. Times longer than the time left are hidden",
+                "Long-press 📇 Contacts to choose which contacts app opens",
+                "Used recently shows team members with their photo and designation",
+            ),
+            fixed = listOf(
+                "Contacts no longer asks which app to open every time",
+                "Time chips: the words always stay inside the chip, on every phone and text size. Passed recent times are hidden",
+                "Less empty space at the top of the task windows",
+                "Double-tapping the microphone no longer starts a recording by mistake",
+            ),
+        ),
+        Entry(
             "0.66.0", "4 Dec",
             new = listOf(
                 "New My task and New follow-up now open the same simple window, also from the after-call popup and when you edit a task",

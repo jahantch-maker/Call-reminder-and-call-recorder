@@ -76,8 +76,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material.icons.rounded.Check
 
 /**
- * The Home tab: date and search, the Needs you card (Replied, Overdue, To schedule, Start review), three rings
- * (Follow-ups, My tasks, Dossier done today) and one time-ordered "Next up" list with the same cards as everywhere.
+ * The Home tab (5 Dec redesign): RB mark and the day, search, one notice, the Today ring (opens Your days), the
+ * Review card (Needs you, Overdue, No date, one review button) and This week.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -98,12 +98,13 @@ fun HomeScreen(
     onOpenItem: (WorkItem) -> Unit,
     onOpenSearch: (String) -> Unit = {},
     onOpenUpdate: () -> Unit = {},
+    onOpenDays: (Int) -> Unit = {},
+    onOpenBackup: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val newerVersion by AppUpdate.newer.collectAsState()
     LaunchedEffect(Unit) { AppUpdate.autoCheck(ctx) }
     val unreadable by Db.failed.collectAsState()
-    var unreadableSeen by remember { mutableStateOf(false) }
     val calls by ReminderStore.items.collectAsState()
     val texts = SmsStore.shown(LocalContext.current, SmsStore.items.collectAsState().value)
     val toSchedule by ToScheduleStore.items.collectAsState()
@@ -141,7 +142,38 @@ fun HomeScreen(
     val myDone = myTasks.count { it.done && it.doneAt >= startOfToday }
     val myLeft = myTasks.count { !it.done && it.timed && it.dueAt < endOfToday }
 
-    val nextUp = open.filter { !it.inReview && it.at < endOfToday }.sortedBy { it.at }
+    val teamTasks by TeamRepo.tasks.collectAsState()
+    val assigned = remember(myTasks, teamTasks) {
+        if (!TeamRepo.activeNow) emptySet() else myTasks.filter { TeamUi.taskOfMyTask(ctx, it.id, teamTasks) != null }.map { it.id }.toSet()
+    }
+    fun myCount(a: Boolean): Pair<Int, Int> {
+        val l = myTasks.filter { (it.id in assigned) == a }
+        val done = l.count { it.done && it.doneAt >= startOfToday }
+        return done to done + l.count { !it.done && it.timed && it.dueAt < endOfToday }
+    }
+    val dosMissed = dossierToday.count { records[DossierStore.key(it.id, dossierDay)]?.done != true && it.dueAt(dossierDay) < now }
+    val todayCounts = TodayCounts(myCount(false), fuDone to fuDone + fuLeft, myCount(true), dossierDone to dossierToday.size, dosMissed)
+    // This week: open tasks with a time, per day and kind.
+    val week = remember(open, assigned, now) {
+        (0 until 7).map { i ->
+            val d = today.plusDays(i.toLong())
+            val kinds = open.filter { !it.inReview && it.kind != WorkItem.Kind.DOSSIER && Instant.ofEpochMilli(it.at).atZone(zone).toLocalDate() == d }
+                .map { if (it.kind == WorkItem.Kind.MY_TASK) (if (it.id in assigned) 'a' else 'm') else 'f' }
+            Triple(d, OffDays.isOff(d), kinds)
+        }
+    }
+    // One notice at a time: data problem, Finish setup, Update ready, then what's new.
+    SetupBannerUi.tick.intValue
+    val notices = buildList {
+        if (unreadable.isNotEmpty()) add(HomeNotice("data", "⚠ Some data couldn't be read", "nothing was deleted", HomeNotice.RED, "Restore from backup", onOpenBackup, hide = false))
+        if (!status.requiredOk) add(HomeNotice("setup", "⚙️ Finish setup", "${4 - status.missingRequired} of 4 done", HomeNotice.RED, "Set up now", onOpenSetup,
+            progress = (4 - status.missingRequired) / 4f, hide = false))
+        newerVersion?.let { v -> add(HomeNotice("update-${v.name}", "⬆️ Update ready", v.name, HomeNotice.AMBER, "Update now", onOpenUpdate)) }
+        if (status.requiredOk && (!status.callPhone || !status.notificationAccess) && AppSettings.get(ctx, SetupBannerUi.SHOW_CALL_DIRECT))
+            add(HomeNotice("tip-call", "📞 New: call directly + WhatsApp calls", "", HomeNotice.BLUE, "Open setup", onOpenSetup))
+        if (status.requiredOk && !status.recordingReady && AppSettings.get(ctx, AppSettings.REC_PHONE))
+            add(HomeNotice("tip-rec", "🎙️ New: call recording", "", HomeNotice.BLUE, "Set up", onOpenRecordingSettings))
+    }
     val snack = remember { SnackbarHostState() }
 
     PullRefresh(Modifier.fillMaxSize()) {
@@ -151,101 +183,27 @@ fun HomeScreen(
     ) { padding ->
         LazyColumn(
             contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = padding.calculateTopPadding() + 8.dp,
+                start = 12.dp,
+                end = 12.dp,
+                top = padding.calculateTopPadding() + 4.dp,
                 bottom = padding.calculateBottomPadding() + 96.dp
             ),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            item(key = "header") {
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    // One line: "Good morning  Tue 21 Oct".
-                    Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
-                        Text(
-                            greeting(Instant.ofEpochMilli(now).atZone(zone).toLocalTime()),
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 1,
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            today.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault())),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            modifier = Modifier.padding(bottom = 3.dp)
-                        )
-                    }
-                    TopActions()
-                }
-            }
-
+            item(key = "header") { HomeHeader(today) }
             item(key = "search") { HomeSearchBar(onOpen = onOpenSearch) }
-
-            // A newer version is waiting: Update itself lives at the top of Settings.
-            newerVersion?.let { v ->
-                item(key = "update") {
-                    Banner(
-                        title = "Update available",
-                        body = "Version ${v.name} is ready. Open Settings to update.",
-                        button = "Open Settings",
-                        onClick = onOpenUpdate
-                    )
-                }
-            }
-
-            // A list that couldn't be read is never saved over: say so, and point to the backup.
-            if (unreadable.isNotEmpty() && !unreadableSeen) {
-                item(key = "unreadable") {
-                    Banner(
-                        title = "Some of your data couldn't be read",
-                        body = "Nothing was deleted or saved over it. Restore last night's backup in Settings › Backup " +
-                            "to get it back.",
-                        button = "Got it",
-                        onClick = { unreadableSeen = true }
-                    )
-                }
-            }
-
-            // Needs you: Replied, Overdue and To schedule, with Start review under them.
+            if (notices.isNotEmpty()) item(key = "notice") { NoticeSlot(notices) }
+            item(key = "today") { TodayCard(todayCounts) { onOpenDays(0) } }
             item(key = "review") {
-                ReviewHomeCard(
+                ReviewCard(
                     resumeKey = resumeKey,
-                    onStart = {
-                        if (ReviewSession.start(ctx, ReviewSession.MODE_ALL)) onOpenSession()
-                        else onOpenReview()
-                    },
-                    onOpen = onOpenReview,
+                    onOpen = { t, g -> ReviewUi.tab.value = t; ReviewUi.group.value = g; onOpenReview() },
+                    onStart = { if (ReviewSession.start(ctx, ReviewSession.MODE_ALL)) onOpenSession() else onOpenReview() },
                     onResume = onOpenSession,
-                    onOpenOverdue = onOpenOverdue,
-                    onOpenToSchedule = onOpenToSchedule,
                 )
             }
-
-            setupBanners(status, ctx, onOpenSetup, onOpenRecordingSettings)
-
-            item(key = "rings") {
-                TodayRings(
-                    fuDone = fuDone, fuTotal = fuDone + fuLeft,
-                    myDone = myDone, myTotal = myDone + myLeft,
-                    dossierDone = dossierDone, dossierTotal = dossierToday.size,
-                    onFollowUps = onOpenCalls,
-                    onMyTasks = { onOpenMyTasks(MyTasksUi.ONE_TIME) },
-                    onDossier = { onOpenMyTasks(MyTasksUi.DOSSIER) },
-                )
-            }
-
-            item(key = "next-title") {
-                ChipHeading("NEXT UP", modifier = Modifier.padding(top = 2.dp, start = 4.dp))
-            }
-
-            if (nextUp.isEmpty()) {
-                item(key = "next-empty") {
-                    EmptyPicture(Icons.Rounded.EventAvailable, "Nothing left for today", "Tap ＋ to add a follow-up or a task.")
-                }
-            }
-            if (nextUp.isNotEmpty()) item(key = "next-list") { WorkBlock(nextUp, now, showPerson = true, onOpen = onOpenItem, snack = snack) }
+            item(key = "week-h") { ChipHeading("THIS WEEK", modifier = Modifier.padding(start = 4.dp)) }
+            item(key = "week") { WeekStrip(week) { onOpenDays(it) } }
         }
     }
 
@@ -271,12 +229,6 @@ fun HomeScreen(
             onSwitchKind = { newTask = false; onOpenMyTasks(MyTasksUi.DOSSIER) }.takeUnless { TeamDossier.webOnly() },
         )
     }
-}
-
-private fun greeting(t: LocalTime): String = when {
-    t.hour < 12 -> "Good morning"
-    t.hour < 17 -> "Good afternoon"
-    else -> "Good evening"
 }
 
 @Composable
@@ -322,178 +274,10 @@ private fun CreateOption(
     }
 }
 
-/** The "finish setup" cards that used to sit on top of the call list. */
-private fun LazyListScope.setupBanners(
-    status: SetupStatus,
-    ctx: android.content.Context,
-    onOpenSetup: () -> Unit,
-    onOpenRecordingSettings: () -> Unit,
-) {
-    if (!status.requiredOk) {
-        item(key = "setup") {
-            Banner(
-                title = "Finish setup",
-                body = "${status.missingRequired} permission(s) still needed for the popup after each call.",
-                button = "Set up now",
-                onClick = onOpenSetup
-            )
-        }
-    }
-    // ✕ on a setup card: it never comes back (read here so the list redraws at once).
-    SetupBannerUi.tick.intValue
-    if (status.requiredOk && (!status.callPhone || !status.notificationAccess) && AppSettings.get(ctx, SetupBannerUi.SHOW_CALL_DIRECT)) {
-        item(key = "setup_new") {
-            Banner(
-                title = "New: call directly + WhatsApp calls",
-                body = listOfNotNull(
-                    "Allow \"Call directly\" so Call back dials without opening the dialer."
-                        .takeIf { !status.callPhone },
-                    "Turn on Notification access to get the popup after WhatsApp calls."
-                        .takeIf { !status.notificationAccess },
-                ).joinToString(" "),
-                button = "Open setup",
-                onClick = onOpenSetup,
-                onClose = { AppSettings.set(ctx, SetupBannerUi.SHOW_CALL_DIRECT, false); SetupBannerUi.tick.intValue++ },
-            )
-        }
-    }
-    if (status.requiredOk && !status.recordingReady && AppSettings.get(ctx, AppSettings.REC_PHONE)) {
-        item(key = "setup_recording") {
-            Banner(
-                title = "New: call recording",
-                body = "Allow the Microphone and switch on the call-recording Accessibility service " +
-                    "to record your calls.",
-                button = "Set up recording",
-                onClick = onOpenRecordingSettings,
-                // ✕ = no recording: phone recording goes off (Settings › Call recording switches it on again).
-                onClose = { AppSettings.set(ctx, AppSettings.REC_PHONE, false); SetupBannerUi.tick.intValue++ },
-            )
-        }
-    }
-}
-
 /** Redraws the setup cards after a ✕. */
 internal object SetupBannerUi {
     const val SHOW_CALL_DIRECT = "setup_banner_call_direct"
     val tick = androidx.compose.runtime.mutableIntStateOf(0)
-}
-
-@Composable
-private fun Banner(title: String, body: String, button: String, onClick: () -> Unit, onClose: (() -> Unit)? = null) {
-    Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.Top) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.weight(1f).padding(top = 2.dp)
-                )
-                if (onClose != null) {
-                    Text(
-                        "✕",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClose).padding(horizontal = 10.dp, vertical = 2.dp)
-                    )
-                }
-            }
-            Spacer(Modifier.height(4.dp))
-            Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-            Spacer(Modifier.height(12.dp))
-            Button(onClick = onClick) { Text(button) }
-        }
-    }
-}
-
-/**
- * Three rings: Follow-ups, My tasks and Dossier, each done today out of due today with "N left". A full ring turns
- * green with ✓. Tapping a ring opens that page.
- */
-@Composable
-private fun TodayRings(
-    fuDone: Int,
-    fuTotal: Int,
-    myDone: Int,
-    myTotal: Int,
-    dossierDone: Int,
-    dossierTotal: Int,
-    onFollowUps: () -> Unit,
-    onMyTasks: () -> Unit,
-    onDossier: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val dark = LocalDarkTheme.current
-    val purple = if (dark) Color(0xFFB79CFF) else Color(0xFF7C4DFF)
-    val amber = if (dark) Color(0xFFFFC14D) else Color(0xFFE09A12)
-    Card(
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = cs.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-    ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp)) {
-            RingItem(fuDone, fuTotal, cs.primary, "Follow-ups", Modifier.weight(1f), onFollowUps)
-            RingItem(myDone, myTotal, purple, "My tasks", Modifier.weight(1f), onMyTasks)
-            RingItem(dossierDone, dossierTotal, amber, "Dossier", Modifier.weight(1f), onDossier)
-        }
-    }
-}
-
-private fun frac(a: Int, b: Int): Float = if (b <= 0) 0f else (a.toFloat() / b).coerceIn(0f, 1f)
-
-@Composable
-private fun RingItem(done: Int, total: Int, color: Color, label: String, modifier: Modifier, onClick: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    val full = total > 0 && done >= total
-    val green = if (LocalDarkTheme.current) Color(0xFF3FD6B8) else Color(0xFF0E9F87)
-    val ring by androidx.compose.animation.animateColorAsState(if (full) green else color, androidx.compose.animation.core.tween(400), label = "ringColor")
-    val sweep by androidx.compose.animation.core.animateFloatAsState(
-        frac(done, total), androidx.compose.animation.core.tween(700), label = "ring"
-    )
-    val track = cs.outlineVariant.copy(alpha = 0.5f)
-    val ringBox: @Composable () -> Unit = {
-        Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
-            androidx.compose.foundation.Canvas(Modifier.size(38.dp)) {
-                val w = 4.5.dp.toPx()
-                val inset = w / 2
-                val sz = androidx.compose.ui.geometry.Size(size.width - w, size.height - w)
-                val tl = androidx.compose.ui.geometry.Offset(inset, inset)
-                val st = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                drawArc(track, 0f, 360f, false, tl, sz, style = st)
-                if (sweep > 0f) drawArc(ring, -90f, 360f * sweep, false, tl, sz, style = st)
-            }
-            androidx.compose.animation.Crossfade(full, label = "ringMid") { f ->
-                if (f) Icon(Icons.Rounded.Check, contentDescription = "All done", tint = green, modifier = Modifier.size(18.dp))
-                else Text("$done/$total", fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-            }
-        }
-    }
-    val sub = when {
-        total == 0 -> "nothing due"
-        full -> "all done"
-        else -> "${total - done} left"
-    }
-    // Narrow (small phone, Large display size): the words go under the ring instead of beside it, never cut.
-    androidx.compose.foundation.layout.BoxWithConstraints(modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick)) {
-        if (maxWidth >= 116.dp) Row(Modifier.padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            ringBox()
-            Spacer(Modifier.width(6.dp))
-            Column {
-                FitText(label, 13.sp, fontWeight = FontWeight.Bold)
-                FitText(sub, 11.sp, color = cs.onSurfaceVariant)
-            }
-        } else Column(Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            ringBox()
-            Spacer(Modifier.height(3.dp))
-            FitText(label, 13.sp, fontWeight = FontWeight.Bold)
-            FitText(sub, 11.sp, color = cs.onSurfaceVariant)
-        }
-    }
 }
 
 /** Counts everything due today or late across the app and fires the once-a-day "Day cleared" burst at zero. */

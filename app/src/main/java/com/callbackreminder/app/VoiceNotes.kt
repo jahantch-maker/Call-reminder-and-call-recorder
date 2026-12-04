@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -46,6 +47,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -223,51 +225,74 @@ private object BottomOfWindow : PopupPositionProvider {
 }
 
 /**
- * 🎤 Voice notes, like WhatsApp. Tap once: it records hands free and a bar at the bottom shows 🔴 the time and the
- * live wave with 🗑 Delete · ⏸ Pause · ➤ Send (after ⏸: ▶ listen first, 🎙 record more). Hold: release sends,
- * slide left cancels, slide up 🔒 switches to the hands-free bar. Up to 2 minutes. Asks for the microphone the
- * first time. [onState] is true while recording (hold or bar).
+ * One voice recorder's state (5 Dec, pending-list Q1): shared by the round 🎤 ([TeamHoldToRecord]) and the whole
+ * 🎤 Voice chip in the task windows, so both record the same way: tap = hands free, hold = talk and release to
+ * send, slide left cancels, slide up 🔒 locks. While hands free, a second tap on the same 🎤 sends.
  */
+internal class VoiceRec {
+    var active by mutableStateOf(false)
+    var locked by mutableStateOf(false)
+    var paused by mutableStateOf(false)
+    var slide by mutableFloatStateOf(0f)
+    var ms by mutableLongStateOf(0L)
+    var levels by mutableStateOf(emptyList<Int>())
+    internal var end: (Boolean) -> Unit = {}
+    internal var start: () -> Boolean = { false }
+    internal var cancelled: () -> Unit = {}
+    fun pause() { TeamMedia.pauseRecording(); ms = TeamMedia.elapsedMs(); paused = true }
+}
+
 @Composable
-internal fun TeamHoldToRecord(onState: (Boolean) -> Unit, onRecorded: (ByteArray, Long) -> Unit, size: Dp = 48.dp) {
+internal fun rememberVoiceRec(onState: (Boolean) -> Unit, onRecorded: (ByteArray, Long) -> Unit): VoiceRec {
     val ctx = LocalContext.current
-    val density = LocalDensity.current
-    var active by remember { mutableStateOf(false) }
-    var locked by remember { mutableStateOf(false) }
-    var pausedRec by remember { mutableStateOf(false) }
-    var slide by remember { mutableFloatStateOf(0f) }
-    var ms by remember { mutableLongStateOf(0L) }
-    var levels by remember { mutableStateOf(emptyList<Int>()) }
+    val rec = remember { VoiceRec() }
+    val st by rememberUpdatedState(onState)
+    val done by rememberUpdatedState(onRecorded)
     val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) Toast.makeText(ctx, "Now tap 🎤 to record", Toast.LENGTH_SHORT).show()
     }
-    fun end(send: Boolean) {
+    rec.end = { send ->
         TeamMedia.stopPlaying()
-        active = false
-        locked = false
-        pausedRec = false
-        slide = 0f
-        onState(false)
-        if (!send) { TeamMedia.cancelRecording(); return }
-        val r = TeamMedia.stopRecording()
-        if (r == null) Toast.makeText(ctx, "Too short: speak a little longer", Toast.LENGTH_SHORT).show()
-        else onRecorded(r.first, r.second)
+        rec.active = false
+        rec.locked = false
+        rec.paused = false
+        rec.slide = 0f
+        st(false)
+        if (!send) TeamMedia.cancelRecording()
+        else {
+            val r = TeamMedia.stopRecording()
+            if (r == null) Toast.makeText(ctx, "Too short: speak a little longer", Toast.LENGTH_SHORT).show()
+            else done(r.first, r.second)
+        }
+    }
+    rec.cancelled = { rec.end(false); Toast.makeText(ctx, "Voice note cancelled", Toast.LENGTH_SHORT).show() }
+    rec.start = start@{
+        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            askMic.launch(Manifest.permission.RECORD_AUDIO)
+            return@start false
+        }
+        if (!TeamMedia.startRecording(ctx)) {
+            Toast.makeText(ctx, "The microphone is busy", Toast.LENGTH_SHORT).show()
+            return@start false
+        }
+        rec.active = true
+        rec.ms = 0L
+        rec.levels = emptyList()
+        st(true)
+        true
     }
     // A call's ringtone must not get into the note: the ringer is silenced while recording (Settings › Voice notes);
     // without Do Not Disturb access a ringing call pauses the note instead.
-    DisposableEffect(active) {
+    DisposableEffect(rec.active) {
         var stop: () -> Unit = {}
-        // `active` is read again when the effect is disposed (after it turned false), so what was started is kept here.
         var silenced = false
-        if (active) {
+        if (rec.active) {
             silenced = RingerSilence.begin(ctx)
             if (!silenced && RingerSilence.enabled(ctx)) {
                 stop = RingerSilence.watchRinging(ctx) {
                     if (TeamMedia.recording) {
-                        TeamMedia.pauseRecording()
-                        ms = TeamMedia.elapsedMs()
-                        pausedRec = true
-                        locked = true
+                        rec.pause()
+                        rec.locked = true
                         Toast.makeText(ctx, "Paused: a call is coming in", Toast.LENGTH_SHORT).show()
                     }
                 }
@@ -276,131 +301,140 @@ internal fun TeamHoldToRecord(onState: (Boolean) -> Unit, onRecorded: (ByteArray
         onDispose { stop(); if (silenced) RingerSilence.end(ctx) }
     }
     // While recording: one wave bar every 100 ms, the time, and the 2-minute stop (it then waits on the bar).
-    LaunchedEffect(active, pausedRec) {
-        while (active && !pausedRec) {
+    LaunchedEffect(rec.active, rec.paused) {
+        while (rec.active && !rec.paused) {
             TeamMedia.sampleLevel()
-            ms = TeamMedia.elapsedMs()
-            levels = TeamMedia.liveLevels()
-            if (ms >= TeamMedia.MAX_VOICE_MS) { TeamMedia.pauseRecording(); pausedRec = true; locked = true }
+            rec.ms = TeamMedia.elapsedMs()
+            rec.levels = TeamMedia.liveLevels()
+            if (rec.ms >= TeamMedia.MAX_VOICE_MS) { rec.pause(); rec.locked = true }
             delay(100)
         }
     }
-    val cancelPx = with(density) { 110.dp.toPx() }
-    val lockPx = with(density) { 70.dp.toPx() }
-    Box(
-        Modifier.size(if (active && !locked) size + 12.dp else size).clip(CircleShape)
-            .background(if (active) RecRed else VoiceGreen)
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    val down = awaitFirstDown()
-                    if (locked) return@awaitEachGesture
-                    if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                        askMic.launch(Manifest.permission.RECORD_AUDIO)
-                        return@awaitEachGesture
-                    }
-                    if (!TeamMedia.startRecording(ctx)) {
-                        Toast.makeText(ctx, "The microphone is busy", Toast.LENGTH_SHORT).show()
-                        return@awaitEachGesture
-                    }
-                    val t0 = System.currentTimeMillis()
-                    active = true
-                    ms = 0L
-                    levels = emptyList()
-                    onState(true)
-                    var moved = false
-                    while (true) {
-                        val e = awaitPointerEvent()
-                        val c = e.changes.firstOrNull { it.id == down.id } ?: break
-                        val d = c.position - down.position
-                        if (kotlin.math.abs(d.x) > 24f || kotlin.math.abs(d.y) > 24f) moved = true
-                        slide = d.x.coerceAtMost(0f)
-                        if (d.x < -cancelPx) { c.consume(); end(send = false); Toast.makeText(ctx, "Voice note cancelled", Toast.LENGTH_SHORT).show(); return@awaitEachGesture }
-                        if (d.y < -lockPx) { c.consume(); locked = true; slide = 0f; return@awaitEachGesture }
-                        if (!c.pressed) {
-                            c.consume()
-                            // A quick tap (no hold) means hands free.
-                            if (!moved && System.currentTimeMillis() - t0 < 400L) { locked = true; slide = 0f }
-                            else end(send = true)
-                            return@awaitEachGesture
-                        }
-                    }
-                }
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(Icons.Rounded.Mic, contentDescription = "Record a voice note", tint = if (active) Color.White else Color(0xFF053D2E))
-    }
-    if (active && !locked) {
-        // Holding: the slide-to-cancel hint and the 🔒 above the finger.
-        Popup(popupPositionProvider = BottomOfWindow, properties = PopupProperties(focusable = false)) {
-            Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Box(Modifier.size(10.dp).clip(CircleShape).background(RecRed))
-                    Text(TeamMedia.duration(ms), fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    // The live wave: rises when you speak, flat dots when you are quiet.
-                    WaveBars(levels.takeLast(LIVE_BARS).map { it.coerceAtLeast(1) / 9f }, 1f, MaterialTheme.colorScheme.primary,
-                        dot = false, big = false, modifier = Modifier.weight(1f).height(26.dp), scrollGap = 5.dp)
-                    Text("‹ Slide to cancel", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = with(density) { (-slide / 3).toDp() }.coerceAtMost(40.dp)))
-                }
+    // Leaving the screen mid-recording throws the note away (no stray recording left running).
+    DisposableEffect(Unit) { onDispose { if (rec.active) rec.end(false) } }
+    return rec
+}
+
+/** The 🎤 touch: on anything (the round button or the whole Voice chip). */
+internal fun Modifier.voiceRecInput(rec: VoiceRec, cancelPx: Float, lockPx: Float): Modifier = pointerInput(rec) {
+    awaitEachGesture {
+        val down = awaitFirstDown()
+        down.consume()
+        if (rec.locked) {
+            // Hands free: the second tap on the same 🎤 sends (it used to do nothing, then start again).
+            val up = waitForUpOrCancellation()
+            if (up != null && rec.locked) { up.consume(); rec.end(true) }
+            return@awaitEachGesture
+        }
+        if (rec.active || !rec.start()) return@awaitEachGesture
+        val t0 = System.currentTimeMillis()
+        var moved = false
+        while (true) {
+            val e = awaitPointerEvent()
+            val c = e.changes.firstOrNull { it.id == down.id } ?: break
+            val d = c.position - down.position
+            if (kotlin.math.abs(d.x) > 24f || kotlin.math.abs(d.y) > 24f) moved = true
+            rec.slide = d.x.coerceAtMost(0f)
+            if (d.x < -cancelPx) { c.consume(); rec.cancelled(); return@awaitEachGesture }
+            if (d.y < -lockPx) { c.consume(); rec.locked = true; rec.slide = 0f; return@awaitEachGesture }
+            if (!c.pressed) {
+                c.consume()
+                // A quick tap (no hold) means hands free.
+                if (!moved && System.currentTimeMillis() - t0 < 400L) { rec.locked = true; rec.slide = 0f }
+                else rec.end(true)
+                return@awaitEachGesture
             }
         }
-    }
-    if (locked) {
-        RecordingBar(
-            ms = ms, levels = levels, paused = pausedRec,
-            onDelete = { end(send = false) },
-            onPause = { TeamMedia.pauseRecording(); ms = TeamMedia.elapsedMs(); pausedRec = true },
-            onMore = {
-                TeamMedia.stopPlaying()
-                if (TeamMedia.resumeRecording(ctx)) pausedRec = false
-                else Toast.makeText(ctx, if (ms >= TeamMedia.MAX_VOICE_MS - 1000) "2 minutes is the most" else "The microphone is busy", Toast.LENGTH_SHORT).show()
-            },
-            onSend = { end(send = true) },
-        )
+        // The finger was lost (e.g. the list scrolled): keep it as hands free rather than dropping the note.
+        if (rec.active) { rec.locked = true; rec.slide = 0f }
     }
 }
 
-/** The hands-free bar: 🔴 time + live wave (or ▶ listen when paused), then 🗑 · ⏸ / 🎙 · ➤. */
+/**
+ * 🎤 Voice notes, like WhatsApp. Tap once: it records hands free and a bar at the bottom shows 🔴 the time and the
+ * live wave with 🗑 Delete · ⏸ Pause · ➤ Send (after ⏸: ▶ listen first, 🎙 record more). Hold: release sends,
+ * slide left cancels, slide up 🔒 switches to the hands-free bar. Up to 2 minutes. Asks for the microphone the
+ * first time. [onState] is true while recording (hold or bar).
+ */
 @Composable
-private fun RecordingBar(ms: Long, levels: List<Int>, paused: Boolean, onDelete: () -> Unit, onPause: () -> Unit, onMore: () -> Unit, onSend: () -> Unit) {
+internal fun TeamHoldToRecord(onState: (Boolean) -> Unit, onRecorded: (ByteArray, Long) -> Unit, size: Dp = 48.dp) {
+    val rec = rememberVoiceRec(onState, onRecorded)
+    val density = LocalDensity.current
+    Box(
+        Modifier.size(if (rec.active && !rec.locked) size + 12.dp else size).clip(CircleShape)
+            .background(if (rec.active) RecRed else VoiceGreen)
+            .voiceRecInput(rec, with(density) { 110.dp.toPx() }, with(density) { 70.dp.toPx() }),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Rounded.Mic, contentDescription = "Record a voice note", tint = if (rec.active) Color.White else Color(0xFF053D2E))
+    }
+    if (rec.active) Popup(
+        popupPositionProvider = BottomOfWindow,
+        onDismissRequest = { if (rec.locked) rec.end(false) },
+        properties = PopupProperties(focusable = rec.locked, dismissOnClickOutside = false),
+    ) {
+        Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
+            VoiceRecBar(rec, Modifier.navigationBarsPadding())
+        }
+    }
+}
+
+/**
+ * What shows while [rec] records: holding = 🔴 time, live wave, "‹ Slide to cancel"; hands free = the bar with
+ * 🗑 · ⏸ / 🎙 · ➤. The task windows put it right above Cancel / Save (inside the window, keyboard open or not).
+ */
+@Composable
+internal fun VoiceRecBar(rec: VoiceRec, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
-    Popup(popupPositionProvider = BottomOfWindow, onDismissRequest = onDelete, properties = PopupProperties(focusable = true, dismissOnClickOutside = false)) {
-        Surface(color = cs.surface, tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
-                Surface(shape = RoundedCornerShape(22.dp), color = cs.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
-                    if (paused) {
-                        val bytes = remember(ms) { TeamMedia.recordedBytes() }
-                        VoicePlayer("rec-preview-$ms", bytes, ms, wave = waveOf(levels), fg = cs.onSurface,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), button = 32.dp)
-                    } else Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(10.dp).clip(CircleShape).background(RecRed))
-                        Spacer(Modifier.width(8.dp))
-                        Text(TeamMedia.duration(ms), fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.width(44.dp))
-                        // The newest bars, sliding in from the right.
-                        WaveBars(levels.takeLast(LIVE_BARS).map { it.coerceAtLeast(1) / 9f }, 1f, cs.primary, dot = false, big = false,
-                            modifier = Modifier.weight(1f).height(26.dp), scrollGap = 5.dp)
-                    }
-                }
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp, start = 6.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onDelete, modifier = Modifier.size(46.dp).clip(CircleShape).background(cs.surfaceVariant)) {
-                        Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = cs.onSurfaceVariant)
-                    }
-                    Spacer(Modifier.weight(1f))
-                    if (paused) IconButton(onClick = onMore, modifier = Modifier.size(46.dp).clip(CircleShape).background(cs.surfaceVariant)) {
-                        Icon(Icons.Rounded.Mic, contentDescription = "Record more", tint = RecRed)
-                    } else IconButton(onClick = onPause, modifier = Modifier.size(46.dp).clip(CircleShape).background(cs.surfaceVariant)) {
-                        Icon(Icons.Rounded.Pause, contentDescription = "Pause", tint = cs.onSurface)
-                    }
-                    Spacer(Modifier.weight(1f))
-                    IconButton(onClick = onSend, modifier = Modifier.size(52.dp).clip(CircleShape).background(VoiceGreen)) {
-                        Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send", tint = Color(0xFF053D2E))
-                    }
-                }
+    val density = LocalDensity.current
+    if (!rec.locked) {
+        Row(
+            modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(Modifier.size(10.dp).clip(CircleShape).background(RecRed))
+            Text(TeamMedia.duration(rec.ms), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            // The live wave: rises when you speak, flat dots when you are quiet.
+            WaveBars(rec.levels.takeLast(LIVE_BARS).map { it.coerceAtLeast(1) / 9f }, 1f, cs.primary,
+                dot = false, big = false, modifier = Modifier.weight(1f).height(26.dp), scrollGap = 5.dp)
+            Text("‹ Slide to cancel", fontSize = 12.sp, color = cs.onSurfaceVariant, maxLines = 1,
+                modifier = Modifier.padding(start = with(density) { (-rec.slide / 3).toDp() }.coerceAtMost(40.dp)))
+        }
+        return
+    }
+    Column(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Surface(shape = RoundedCornerShape(22.dp), color = cs.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
+            if (rec.paused) {
+                val bytes = remember(rec.ms) { TeamMedia.recordedBytes() }
+                VoicePlayer("rec-preview-${rec.ms}", bytes, rec.ms, wave = waveOf(rec.levels), fg = cs.onSurface,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), button = 32.dp)
+            } else Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(10.dp).clip(CircleShape).background(RecRed))
+                Spacer(Modifier.width(8.dp))
+                Text(TeamMedia.duration(rec.ms), fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, modifier = Modifier.width(44.dp))
+                // The newest bars, sliding in from the right.
+                WaveBars(rec.levels.takeLast(LIVE_BARS).map { it.coerceAtLeast(1) / 9f }, 1f, cs.primary, dot = false, big = false,
+                    modifier = Modifier.weight(1f).height(26.dp), scrollGap = 5.dp)
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp, start = 6.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { rec.end(false) }, modifier = Modifier.size(46.dp).clip(CircleShape).background(cs.surfaceVariant)) {
+                Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = cs.onSurfaceVariant)
+            }
+            Spacer(Modifier.weight(1f))
+            if (rec.paused) IconButton(onClick = {
+                TeamMedia.stopPlaying()
+                if (TeamMedia.resumeRecording(ctx)) rec.paused = false
+                else Toast.makeText(ctx, if (rec.ms >= TeamMedia.MAX_VOICE_MS - 1000) "2 minutes is the most" else "The microphone is busy", Toast.LENGTH_SHORT).show()
+            }, modifier = Modifier.size(46.dp).clip(CircleShape).background(cs.surfaceVariant)) {
+                Icon(Icons.Rounded.Mic, contentDescription = "Record more", tint = RecRed)
+            } else IconButton(onClick = { rec.pause() }, modifier = Modifier.size(46.dp).clip(CircleShape).background(cs.surfaceVariant)) {
+                Icon(Icons.Rounded.Pause, contentDescription = "Pause", tint = cs.onSurface)
+            }
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = { rec.end(true) }, modifier = Modifier.size(52.dp).clip(CircleShape).background(VoiceGreen)) {
+                Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send", tint = Color(0xFF053D2E))
             }
         }
     }

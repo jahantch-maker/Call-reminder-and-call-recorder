@@ -32,7 +32,8 @@
   const dday = (t) => new Date(t).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
   const letter = (t) => "SMTWTFS"[new Date(t).getDay()];
   const ord = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
-  const rk = (r) => (r ? `<span class="tp-rk ${r <= 3 ? "top" : ""}">${r <= 3 ? "★" : ""}${ord(r)}</span>` : "");
+  // 5 Dec (R1) Positions show only when Settings › Team Performance › "Show positions" is on.
+  const rk = (r) => (r && T.cfg().ranks ? `<span class="tp-rk ${r <= 3 ? "top" : ""}">${r <= 3 ? "★" : ""}${ord(r)}</span>` : "");
   const pc = (v) => (v == null ? "–" : v + "%");
   const av = (m, big) => { const ph = m && m.photo; return `<span class="tp-av${big ? " big" : ""}">${ph ? `<img src="${esc(ph)}" alt="" referrerpolicy="no-referrer">` : esc((first(m && m.name)[0] || "?").toUpperCase())}</span>`; };
   const daysAgo = (t, now) => Math.max(1, Math.round((T.sod(now) - T.sod(t)) / DAY));
@@ -108,13 +109,13 @@
     // the table
     const [k, dir] = S.tpSort;
     const val = { name: (r) => first(r.m.name).toLowerCase(), on: (r) => r.f.on, over: (r) => r.f.overdue, uns: (r) => r.f.uns, moved: (r) => r.f.moved, dos: (r) => r.dos, score: (r) => r.score }[k] || ((r) => r.score);
-    rows.sort((x, y) => { const a = val(x), b = val(y); if (a === b) return x.rank - y.rank; if (a == null) return 1; if (b == null) return -1; return (a < b ? -1 : 1) * dir; });
+    rows.sort((x, y) => { const a = val(x), b = val(y); if (a === b) return T.byRank(x, y); if (a == null) return 1; if (b == null) return -1; return (a < b ? -1 : 1) * dir; });
     const showDos = c.show.dosBars[0], showTr = c.show.trend[0];
     const nDays = T.dayList(...T.range(p, now)).length, BW = !showDos ? 0 : nDays > 14 ? 380 : nDays > 7 ? 300 : nDays > 1 ? 200 : 80;
     const cols = `34px minmax(110px,1fr) minmax(150px,1.4fr) 58px 58px 58px 58px ${showDos ? BW + "px " : ""}52px 128px${showTr ? " 104px" : ""}`;
     const th = (t, key) => `<button class="tp-th ${k === key ? "on" : ""}" data-tpsort="${key}">${t} <span>${k === key ? (dir > 0 ? "▲" : "▼") : "▲▼"}</span></button>`;
     const band = `<div class="tp-band" style="grid-template-columns:${cols}"><span></span><span></span><span class="b t" style="grid-column:span 5">TASKS ${legend}</span><span class="b d" style="grid-column:span ${showDos ? 2 : 1}">DOSSIER <em>· daily tasks done</em></span><span class="b s" style="grid-column:span ${showTr ? 2 : 1}">SCORE <em>· ${c.wOn}% tasks + ${c.wDos}% dossier</em></span></div>`;
-    const hdr = `<div class="tp-tr tp-thr" style="grid-template-columns:${cols}"><span></span>${th("Person", "name")}<span></span>${th("On time", "on")}${th("Over-<br>due", "over")}${th("Not<br>sched.", "uns")}${th("Moved<br>" + c.movedN + "+", "moved")}${showDos ? '<span class="tp-c tp-small">Each day</span>' : ""}${th("%", "dos")}${th("Score · rank", "score")}${showTr ? `<span class="tp-c tp-small">${c.weeks}-wk score</span>` : ""}</div>`;
+    const hdr = `<div class="tp-tr tp-thr" style="grid-template-columns:${cols}"><span></span>${th("Person", "name")}<span></span>${th("On time", "on")}${th("Over-<br>due", "over")}${th("Not<br>sched.", "uns")}${th("Moved<br>" + c.movedN + "+", "moved")}${showDos ? '<span class="tp-c tp-small">Each day</span>' : ""}${th("%", "dos")}${th(c.ranks ? "Score · rank" : "Score", "score")}${showTr ? `<span class="tp-c tp-small">${c.weeks}-wk score</span>` : ""}</div>`;
     const body = rows.map((r) => {
       const red = r.score != null && r.score < c.redBelow;
       return `<button class="tp-tr tp-row${red ? " flag" : ""}" style="grid-template-columns:${cols}" data-tpsel="${esc(r.uid)}">${av(r.m)}<span class="tp-name">${esc(first(r.m.name))}</span>${stackBar(r.f)}
@@ -123,7 +124,7 @@
         <span class="tp-c tp-sc"><b class="${red ? "low" : ""}">${pc(r.score)}</b>${rk(r.rank)}</span>${showTr ? `<span class="tp-spark">${line(64, 24, r.tr, [], r.tr[r.tr.length - 1] >= r.tr[0] ? "#1F3A93" : "#D64545")}${arrow(r.tr)}</span>` : ""}</button>`;
     }).join("");
     const table = `<div class="card tp-tcard${S._tpAnim === "close" ? " back" : ""}"><div class="tp-scroll"><div class="tp-table">${band}${hdr}${body || '<div class="muted" style="padding:12px">No people to show.</div>'}</div></div>
-      <div class="tp-hint tp-foot">Click a person to open their report · click a heading to sort · Score = Tasks on time % × ${c.wOn}% + Dossier % × ${c.wDos}% · rank always follows Score · number on top = dossier tasks done that day · day letters skip each person's weekly off day (from their timetable)</div></div>`;
+      <div class="tp-hint tp-foot">Click a person to open their report · click a heading to sort · Score = Tasks on time % × ${c.wOn}% + Dossier % × ${c.wDos}%${c.ranks ? " · rank always follows Score" : ""} · no score (–) = nothing done or due in this period · number on top = dossier tasks done that day · day letters skip each person's weekly off day (from their timetable)</div></div>`;
     // oldest overdue (+ needs help, off unless switched on in Settings)
     let bottom = "";
     if (c.show.oldOver[0]) {
@@ -143,7 +144,7 @@
   // ------------------------------------------------------------------ the person report (Overview, after a click)
   function report(all, now, p) {
     const c = T.cfg(), r = all.find((x) => x.uid === S.tpSel), m = r.m, anim = S._tpAnim === "open";
-    const list = all.slice().sort((a, b) => a.rank - b.rank).map((x) => `<button class="tp-pl ${x.uid === r.uid ? "on" : ""}" data-tpsel="${esc(x.uid)}">${av(x.m)}<span class="tp-name">${esc(first(x.m.name))}</span><b class="${x.score != null && x.score < c.redBelow ? "low" : ""}">${pc(x.score)}</b>${rk(x.rank)}</button>`).join("");
+    const list = all.slice().sort(T.byRank).map((x) => `<button class="tp-pl ${x.uid === r.uid ? "on" : ""}" data-tpsel="${esc(x.uid)}">${av(x.m)}<span class="tp-name">${esc(first(x.m.name))}</span><b class="${x.score != null && x.score < c.redBelow ? "low" : ""}">${pc(x.score)}</b>${rk(x.rank)}</button>`).join("");
     const avgOver = all.length ? (all.reduce((s, x) => s + x.f.overdue, 0) / all.length).toFixed(1) : "0";
     const kpi = (lbl, n, cls, sub) => `<div class="tp-kpi ${cls}"><i>${lbl}</i><b>${n}</b><i>${sub}</i></div>`;
     const tr = T.trend(r.uid, now, c.weeks), team = Array.from({ length: c.weeks }, (_, i) => T.avg(all.map((x) => T.trend(x.uid, now, c.weeks)[i])));
@@ -171,7 +172,7 @@
         ${cur.length > 3 ? `<button class="tp-more" data-tpallold="1">${S.tpAllOld ? "Show less" : "Show all " + cur.length + " ›"}</button>` : ""}</div>`);
     }
     return `<div class="tp-rep${anim ? " in" : ""}"><div class="card tp-plist">${list}</div>
-      <div class="card tp-panel"><div class="tp-ph">${av(m, true)}<b>${esc(first(m.name))}</b>${rk(r.rank)}<span class="tp-hint">of ${all.length} · ${esc(pName(p).toLowerCase())}</span><div class="sp"></div><button class="btnp" data-tpopen="${esc(r.uid)}">Open tasks ›</button><button class="btnt" data-tpclose="1" title="Esc also closes">✕ Close</button></div>
+      <div class="card tp-panel"><div class="tp-ph">${av(m, true)}<b>${esc(first(m.name))}</b>${rk(r.rank)}<span class="tp-hint">${r.rank && c.ranks ? "of " + all.filter((x) => x.rank).length + " · " : ""}${esc(pName(p).toLowerCase())}</span><div class="sp"></div><button class="btnp" data-tpopen="${esc(r.uid)}">Open tasks ›</button><button class="btnt" data-tpclose="1" title="Esc also closes">✕ Close</button></div>
       <div class="tp-cards four">${kpi("Score", pc(r.score), "b", "on time " + pc(r.f.on) + " · dossier " + pc(r.dos))}${kpi("Overdue now", r.f.overdue, "r", "team avg " + avgOver)}${kpi("Not scheduled", r.f.uns, "n", "older than " + c.grace + " days")}${kpi("Moved " + c.movedN + "+", r.f.moved, "a", "tasks")}</div>
       ${parts.join("")}${lower.length ? `<div class="tp-two">${lower.join("")}</div>` : ""}</div></div>`;
   }
@@ -180,7 +181,7 @@
   const TABS = [["all", "All"], ["own", "My tasks"], ["fu", "Follow-ups"], ["given", "Assigned to him"], ["dossier", "Dossier"], ["cal", "Calendar"]];
   const inTab = (x, tab) => tab === "all" || (tab === "given" ? x.kind === "given" || x.kind === "plot" : x.kind === tab);
   function personTab() {
-    const now = Date.now(), c = T.cfg(), board = T.board("week", now), ppl = board.slice().sort((a, b) => a.rank - b.rank);
+    const now = Date.now(), c = T.cfg(), board = T.board("week", now), ppl = board.slice().sort(T.byRank);
     if (!ppl.length) return { html: '<div class="card">No people to show yet.</div>' };
     if (S.person && ppl.some((r) => r.uid === S.person)) { S.tpPerson = S.person; S.person = null; }   // from Meetings
     if (!S.tpPerson || !ppl.some((r) => r.uid === S.tpPerson)) S.tpPerson = ppl[0].uid;
