@@ -322,14 +322,14 @@
     if (Array.isArray(msgs[id])) msgs[id].forEach((m) => L.push({ at: m.at, tag: ["blu", m.kind === "photo" ? "Photo" : "Voice"], h: msgHtml(m) }));
     else if (kinds.length && !i.b) L.push({ at: i.at || t, tag: ["blu", "Proof"], h: '<span class="tp-hint">Proof sent. Update the phone app to see it here.</span>' });
     L.sort((a, b) => b.at - a.at);
-    const lines = L.map((l) => `<div class="tp-ev"><span class="tp-hint">${clock(l.at)}</span><div><span class="tag ${l.tag[0]}">${l.tag[1]}</span> ${l.h}</div></div>`).join("");
+    const lines = L.map((l) => `<div class="tp-ev"><span class="tp-evt">${clock(l.at)}</span><div><span class="tag ${l.tag[0]}">${l.tag[1]}</span> ${l.h}</div></div>`).join("");
     return `<div class="tp-tl${S._tpFresh === id ? " in" : ""}"><div class="tp-tltop"><span><b>${dday(t)}</b></span><span class="sp"></span><span>Latest first</span></div>${lines}${msgs[id] === "loading" ? '<div class="tp-hint">Loading proof…</div>' : ""}<div class="tp-hint" style="margin-top:6px">View only.</div></div>`;
   }
 
   // ------------------------------------------------------------------ Timeline (same look as Plot files: day pills, time column)
   function timeline(x, now) {
     const L = [], tag = (t) => (/given by|created|added/i.test(t) ? ["grn", "Created"] : /moved|later|snooz|extend|new time|deadline changed|📅/i.test(t) ? ["yel", "Moved"] : /done|✓|completed|checked/i.test(t) ? ["grn", "Done"] : ["", "Update"]);
-    (x.events || []).forEach((e) => { const t = String(e.text || ""); L.push({ at: e.at, tag: tag(t), h: esc(t) + (e.note ? ` <i class="tp-hint">“${esc(e.note)}”</i>` : "") }); });
+    (x.events || []).forEach((e) => { const t = String(e.text || ""); L.push({ at: e.at, tag: tag(t), h: esc(RB.oneDate(t)) + (e.note ? ` <i class="tp-hint">“${esc(e.note)}”</i>` : "") }); });
     if (x.kind === "fu") (x.raw.moves || []).forEach((m) => L.push({ at: m.at, tag: ["yel", "Moved"], h: `Moved ${m.from ? dday(m.from) + " " + clock(m.from) : ""} → ${m.to ? dday(m.to) + " " + clock(m.to) : ""}${m.r ? " · reason: <b>" + esc(m.r) + "</b>" : ""}` }));
     else (x.reasons || []).forEach((r) => L.push({ at: r.at, tag: ["red", r.k === "move" ? "Moved" : "Reason"], h: `Why: <b>${esc(r.r)}</b>${r.o || x.outside ? ' <span class="tp-hint">(outside)</span>' : ""}${r.n ? ` <i class="tp-hint">“${esc(r.n)}”</i>` : ""}` }));
     // Team task talk, or (v0.65.6) the notes on his own My task, or (2 Dec) on his follow-up.
@@ -340,7 +340,7 @@
     }
     L.sort((a, b) => b.at - a.at);
     const t0 = T.sod(now); let last = null;
-    const lines = L.map((l) => { const d = T.sod(l.at), pill = d !== last ? `<div class="tp-day"><span>${d === t0 ? "Today · " : ""}${dday(l.at)}</span></div>` : ""; last = d; return `${pill}<div class="tp-ev"><span class="tp-hint">${clock(l.at)}</span><div><span class="tag ${l.tag[0]}">${l.tag[1]}</span> ${l.h}</div></div>`; }).join("");
+    const lines = L.map((l) => { const d = T.sod(l.at), pill = d !== last ? `<div class="tp-day"><span>${d === t0 ? "Today · " : ""}${dday(l.at)}</span></div>` : ""; last = d; return `${pill}<div class="tp-ev"><span class="tp-evt">${clock(l.at)}</span><div><span class="tag ${l.tag[0]}">${l.tag[1]}</span> ${l.h}</div></div>`; }).join("");
     const top = [x.created ? `Created <b>${dshort(x.created)}</b>${x.kind === "given" || x.kind === "plot" ? " by " + esc(first(x.from)) : ""}` : "", x.promise ? `First promise <b>${dshort(x.promise)}</b>` : "No date yet", x.due && x.due !== x.promise ? `Now due <b class="${!x.done && x.promise < now ? "low" : ""}">${dshort(x.due)}</b>` : "", x.moves ? `Moved <b class="amb">${x.moves} time${x.moves > 1 ? "s" : ""}</b>` : ""].filter(Boolean).map((s) => `<span>${s}</span>`).join("");
     return `<div class="tp-tl${S._tpFresh === x.id ? " in" : ""}"><div class="tp-tltop">${top}<span class="sp"></span><span>Latest first</span></div>${lines || '<div class="tp-hint" style="padding:8px 0">Nothing on the Timeline yet.</div>'}${mk && msgs[mk] === "loading" ? '<div class="tp-hint">Loading notes…</div>' : ""}<div class="tp-hint" style="margin-top:6px">View only · call recordings stay on the phone.</div></div>`;
   }

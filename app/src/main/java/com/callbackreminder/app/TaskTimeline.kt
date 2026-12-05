@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -215,33 +216,30 @@ fun TaskTimelineWindow(
                         if (it is TimelineLine) it.at else (it as TaskNote).at
                     }
                 }
+                val firsts = remember(rows) { runFirsts(rows) { if (it is TaskNote) "me" else null } }
                 val list = androidx.compose.foundation.lazy.rememberLazyListState()
                 LaunchedEffect(rows.size) { if (rows.isNotEmpty()) list.animateScrollToItem(rows.size - 1) }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     LazyColumn(
                         state = list, modifier = Modifier.fillMaxSize(),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        // 5 Dec WhatsApp spacing (see chatGap): 2 dp between notes in a row, 6 dp before the first.
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                     ) {
                         if (rows.isEmpty()) item {
                             Text("Nothing yet. From now on, every ring, snooze, call and move is listed here.",
                                 color = cs.onSurfaceVariant, modifier = Modifier.padding(vertical = 16.dp))
                         }
-                        items(rows, key = {
+                        itemsIndexed(rows, key = { _, it ->
                             when (it) {
                                 is DayChip -> "d${TimelineDates.day(it.at)}"
                                 is TaskNote -> "n${it.at}"
                                 else -> "l${(it as TimelineLine).at}${it.text.hashCode()}"
                             }
-                        }) { x ->
+                        }) { i, x ->
                             when (x) {
                                 is DayChip -> DayChipView(x.label)
-                                is TimelineLine -> Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(TimelineDates.unfreeze(TeamRepo.withoutWrongOutside(x.text), x.at) + " · " + Fmt.timeOnly(x.at), fontSize = 12.5.sp,
-                                        color = if (x.bad) cs.error else cs.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                                    if (x.note.isNotBlank()) Text("“${x.note}”", fontStyle = FontStyle.Italic, fontSize = 13.sp, color = cs.onSurfaceVariant)
-                                }
-                                is TaskNote -> NoteRow(x, x.at in selected, selected.isNotEmpty(),
+                                is TimelineLine -> TimelineLogRow(x.at, TimelineDates.unfreeze(TeamRepo.withoutWrongOutside(x.text), x.at), x.bad, x.note)
+                                is TaskNote -> NoteRow(x, firsts[i], x.at in selected, selected.isNotEmpty(),
                                     onToggle = { selected = if (x.at in selected) selected - x.at else selected + x.at },
                                     onPhoto = { viewing = TaskNotes.bytes(ctx, x) })
                             }
@@ -255,11 +253,12 @@ fun TaskTimelineWindow(
                     MentionPanel(launcher, draft) { draft = it }
                     if (recording) Text("🔴 Recording…", fontSize = 12.sp, color = cs.error, modifier = Modifier.padding(start = 16.dp, top = 4.dp))
                     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        ChatPill(draft, { draft = it }, if (onWeb) "🌐 Note · also shown on the website" else "🔒 Note · only on this phone", Modifier.weight(1f)) {
-                            voiceMic(draft.text) { draft = androidx.compose.ui.text.input.TextFieldValue(it, androidx.compose.ui.text.TextRange(it.length)) }?.invoke()
+                        ChatPill(draft, { draft = it }, if (onWeb) "🌐 Write a note…" else "🔒 Write a note…", Modifier.weight(1f)) {
+                            voiceMic(draft.text, small = true) { draft = androidx.compose.ui.text.input.TextFieldValue(it, androidx.compose.ui.text.TextRange(it.length)) }?.invoke()
                             HelpAtButton(launcher) { draft = insertAtSign(draft) }
-                            ChatIconButton(pickPhoto) { Icon(Icons.Rounded.PhotoCamera, contentDescription = "Add a photo", tint = cs.onSurfaceVariant) }
                         }
+                        Spacer(Modifier.width(6.dp))
+                        ChatAttachButton(Icons.Rounded.PhotoCamera, "Add a photo", pickPhoto)
                         Spacer(Modifier.width(6.dp))
                         if (draft.text.isNotBlank()) ChatSendButton(onClick = {
                             // Tagged people are asked to help and get the message; it stays in this Timeline too.
@@ -282,39 +281,40 @@ fun TaskTimelineWindow(
     viewing?.let { b -> PhotoViewer(listOf(b), onDismiss = { viewing = null }) }
 }
 
-/** One private note on the right like a sent message: the long press (anywhere on the row) selects it. */
+/**
+ * One private note on the right like a sent message (5 Dec: the one bubble look, no ticks as only you see it): the long
+ * press (anywhere on the row) selects it.
+ */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun NoteRow(n: TaskNote, selected: Boolean, selecting: Boolean, onToggle: () -> Unit, onPhoto: () -> Unit) {
+private fun NoteRow(n: TaskNote, first: Boolean, selected: Boolean, selecting: Boolean, onToggle: () -> Unit, onPhoto: () -> Unit) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
-    Box(
-        Modifier.fillMaxWidth().background(if (selected) cs.primary.copy(alpha = 0.18f) else androidx.compose.ui.graphics.Color.Transparent)
+    val fg = cs.onPrimaryContainer
+    val meta = fg.copy(alpha = 0.7f)
+    ChatBubbleRow(
+        mine = true, tail = first, bg = cs.primaryContainer,
+        modifier = Modifier.padding(top = chatGap(true, first))
+            .background(if (selected) cs.primary.copy(alpha = 0.18f) else androidx.compose.ui.graphics.Color.Transparent)
             .combinedClickable(onClick = { if (selecting) onToggle() }, onLongClick = onToggle),
-        contentAlignment = Alignment.CenterEnd,
+        overlay = { if (selecting) Box(Modifier.matchParentSize().clickable(onClick = onToggle)) },
     ) {
-        Surface(shape = RoundedCornerShape(16.dp), color = cs.primaryContainer, modifier = Modifier.widthIn(max = 300.dp)) {
-            Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                when (n.kind) {
-                    TaskNotes.VOICE -> {
-                        val bytes = remember(n.file) { TaskNotes.bytes(ctx, n) }
-                        VoicePlayer("note-${n.at}", bytes, n.durMs, n.wave, cs.onPrimaryContainer, modifier = Modifier.widthIn(min = 230.dp)) {
-                            Text(Fmt.timeOnly(n.at), fontSize = 11.sp, color = cs.onPrimaryContainer.copy(alpha = 0.7f))
-                        }
-                    }
-                    TaskNotes.PHOTO -> {
-                        val bmp = remember(n.file) { TaskNotes.bytes(ctx, n)?.let { TeamMedia.bitmap(it) }?.asImageBitmap() }
-                        if (bmp != null) Image(bmp, contentDescription = "Photo", contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(220.dp, 160.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = if (selecting) onToggle else onPhoto))
-                        else Text("📷 Photo", modifier = Modifier.padding(4.dp))
-                    }
-                    else -> Text(mentionStyled(n.text, rememberMentionTags(), mentionBlue()), fontSize = 15.sp, color = cs.onPrimaryContainer)
+        when (n.kind) {
+            TaskNotes.VOICE -> {
+                val bytes = remember(n.file) { TaskNotes.bytes(ctx, n) }
+                VoicePlayer("note-${n.at}", bytes, n.durMs, n.wave, fg, modifier = Modifier.bubbleVoice()) {
+                    Text(Fmt.timeOnly(n.at), fontSize = 11.sp, lineHeight = 13.sp, color = meta)
                 }
-                if (n.kind != TaskNotes.VOICE) Text(Fmt.timeOnly(n.at), fontSize = 11.sp, color = cs.onPrimaryContainer.copy(alpha = 0.7f),
-                    modifier = Modifier.align(Alignment.End))
             }
+            TaskNotes.PHOTO -> {
+                val bmp = remember(n.file) { TaskNotes.bytes(ctx, n)?.let { TeamMedia.bitmap(it) }?.asImageBitmap() }
+                if (bmp != null) Image(bmp, contentDescription = "Photo", contentScale = ContentScale.Crop,
+                    modifier = Modifier.bubblePhoto().clickable(onClick = if (selecting) onToggle else onPhoto))
+                else Text("📷 Photo", modifier = Modifier.padding(4.dp))
+                BubbleMeta(n.at, meta, Modifier.align(Alignment.End).padding(top = 3.dp))
+            }
+            else -> BubbleText(mentionStyled(n.text, rememberMentionTags(), mentionBlue()), fg) { BubbleMeta(n.at, meta) }
         }
-        if (selecting) Box(Modifier.matchParentSize().clickable(onClick = onToggle))
     }
 }
 

@@ -32,6 +32,8 @@
     return n + (/hours/i.test(s.timer) ? " working hour" : " working day") + (n === 1 ? "" : "s");
   };
   RB.fmtDay = (t) => new Date(t).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+  /** 5 Dec: "Sun 6 Dec, 9:00 am → Sun 6 Dec, 5:30 pm" says the date once (same as the phone Timeline). */
+  RB.oneDate = (s) => String(s || "").replace(/(^|[·→(] )([^·→(),]+), (\d{1,2}:\d{2}\s?[ap]\.?m\.?) → \2, /gi, "$1$2, $3 → ");
   RB.fmtShort = (t) => new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
   RB.fmtWhen = (t) => RB.fmtDay(t) + ", " + new Date(t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
   RB.gkey = (g) => String(g || "").trim().toLowerCase();

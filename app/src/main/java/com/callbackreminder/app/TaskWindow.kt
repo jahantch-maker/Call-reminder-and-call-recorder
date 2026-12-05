@@ -294,7 +294,7 @@ internal fun DetailsSection(
             androidx.compose.material3.OutlinedTextField(
                 value = note,
                 onValueChange = onNote,
-                trailingIcon = voiceMic(note, onNote),
+                trailingIcon = voiceMic(note, onText = onNote),
                 placeholder = { Text("More details") },
                 maxLines = 5,
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp).focusRequester(focus),

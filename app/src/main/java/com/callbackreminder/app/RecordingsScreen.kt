@@ -698,7 +698,7 @@ private fun RecordingFilters(
             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
             trailingIcon = if (query.isNotEmpty()) {
                 { IconButton(onClick = { onQuery("") }) { Icon(Icons.Rounded.Close, contentDescription = "Clear search") } }
-            } else voiceMic(query, onQuery),
+            } else voiceMic(query, onText = onQuery),
             shape = RoundedCornerShape(28.dp),
             modifier = Modifier.fillMaxWidth()
         )

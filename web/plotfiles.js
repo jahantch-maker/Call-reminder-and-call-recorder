@@ -277,7 +277,7 @@
   function timeline(tasks, all, f) {
     const L = [];
     tasks.forEach((t) => {
-      (t.events || []).forEach((e) => L.push({ at: e.at, s: t.step, h: esc(e.text) }));
+      (t.events || []).forEach((e) => L.push({ at: e.at, s: t.step, h: esc(RB.oneDate(e.text)) }));
       (M[t.id] || []).forEach((m) => L.push({ at: m.at, s: t.step, h: msgHtml(m) }));
     });
     if (all && f) (f.edits || []).forEach((e) => L.push({ at: e.at, s: "Details", h: `<b>${esc(first(e.name))}</b> edited <b>${esc(e.field)}</b>: ${esc(e.from || "—")} → ${esc(e.to || "—")}` }));

@@ -20,6 +20,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyListScope
@@ -30,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -186,9 +188,11 @@ object HelpRepo {
     }
 
     fun markSeen(c: Context, t: HelpThread) {
-        if ((_seen.value[t.id] ?: 0L) >= t.lastMsgAt) return
-        _seen.value = _seen.value + (t.id to t.lastMsgAt)
-        prefs(c).edit().putLong(t.id, t.lastMsgAt).apply()
+        // 5 Dec a new ask with no message yet counts as seen once opened too (Home's 💬 Mentioned you).
+        val at = maxOf(t.lastMsgAt, t.createdAt)
+        if ((_seen.value[t.id] ?: 0L) >= at) return
+        _seen.value = _seen.value + (t.id to at)
+        prefs(c).edit().putLong(t.id, at).apply()
     }
 
     fun listenMsgs(id: String, onChange: (List<HelpMsg>) -> Unit): ListenerRegistration? {
@@ -220,6 +224,15 @@ object HelpRepo {
         _threads.value.filter {
             it.ownerUid == me && isActive(it, me) && it.lastMsgBy != me && it.lastMsgBy.isNotEmpty() && it.lastMsgAt > (_seen.value[it.id] ?: 0L)
         }.sortedByDescending { it.lastMsgAt }
+
+    /**
+     * 5 Dec (his choice 1a) Home's 💬 Mentioned you: someone @mentioned you to help on a task, and the talk has something
+     * you haven't opened yet (the ask itself, or a message from someone else).
+     */
+    fun mentionsForMe(me: String): List<HelpThread> =
+        _threads.value.filter {
+            it.ownerUid != me && isActive(it, me) && it.lastMsgBy != me && maxOf(it.lastMsgAt, it.createdAt) > (_seen.value[it.id] ?: 0L)
+        }.sortedByDescending { maxOf(it.lastMsgAt, it.createdAt) }
 
     fun forKey(me: String?, key: String): HelpThread? = me?.let { u -> _threads.value.firstOrNull { it.id == idFor(u, key) } }
 
@@ -457,8 +470,9 @@ fun HelpStrip(l: HelpLauncher?) {
 @Composable
 fun HelpAtButton(l: HelpLauncher?, onAt: () -> Unit) {
     if (l == null) return
+    // 5 Dec: an icon, not a typed "@", so it sits exactly in the middle like the other buttons.
     IconButton(onClick = onAt, modifier = Modifier.size(40.dp)) {
-        Text("@", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(Icons.Rounded.AlternateEmail, contentDescription = "Ask a team member to help", tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -638,23 +652,20 @@ fun HelpThreadWindow(id: String, onDismiss: () -> Unit) {
                         msgs.map { HelpRowItem(it.at, it.text, it.fromUid, it.fromName, if (it.line) 1 else 2, "m${it.id}") }
                     withDayChips(all.sortedBy { it.at }) { it.at }
                 }
+                val firsts = remember(rows) { runFirsts(rows) { (it as? HelpRowItem)?.takeIf { r -> r.kind == 2 }?.fromUid } }
                 val list = rememberLazyListState()
                 LaunchedEffect(rows.size) { if (rows.isNotEmpty()) list.animateScrollToItem(rows.size - 1) }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     LazyColumn(
                         state = list, modifier = Modifier.fillMaxSize(),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        // 5 Dec WhatsApp spacing (see chatGap).
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                     ) {
-                        items(rows, key = { if (it is DayChip) "d${TimelineDates.day(it.at)}" else (it as HelpRowItem).key }) { x ->
+                        itemsIndexed(rows, key = { _, it -> if (it is DayChip) "d${TimelineDates.day(it.at)}" else (it as HelpRowItem).key }) { i, x ->
                             when (x) {
                                 is DayChip -> DayChipView(x.label)
-                                is HelpRowItem -> if (x.kind != 2) {
-                                    Text(
-                                        x.text + " · " + Fmt.timeOnly(x.at), fontSize = 12.5.sp, color = cs.onSurfaceVariant,
-                                        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
-                                    )
-                                } else HelpBubble(x, mine = x.fromUid == me)
+                                is HelpRowItem -> if (x.kind != 2) TimelineLogRow(x.at, x.text)
+                                else HelpBubble(x, mine = x.fromUid == me, first = firsts[i], Modifier.padding(top = chatGap(true, firsts[i])))
                             }
                         }
                     }
@@ -664,6 +675,7 @@ fun HelpThreadWindow(id: String, onDismiss: () -> Unit) {
                     if (isOwner) MentionPanel(launcher, draft) { draft = it }
                     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         ChatPill(draft, { draft = it }, if (isOwner) "Message…" else "Reply…", Modifier.weight(1f)) {
+                            voiceMic(draft.text, small = true) { draft = TextFieldValue(it, androidx.compose.ui.text.TextRange(it.length)) }?.invoke()
                             if (isOwner) HelpAtButton(launcher) { draft = insertAtSign(draft) }
                         }
                         Spacer(Modifier.width(6.dp))
@@ -695,20 +707,15 @@ fun HelpThreadWindow(id: String, onDismiss: () -> Unit) {
     }
 }
 
+/** One message of the help talk: the same bubble as every Timeline; 3 or more people talk here, so theirs carry the name. */
 @Composable
-private fun HelpBubble(x: HelpRowItem, mine: Boolean) {
+private fun HelpBubble(x: HelpRowItem, mine: Boolean, first: Boolean, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
-    Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
-        Surface(shape = RoundedCornerShape(16.dp), color = if (mine) cs.primaryContainer else cs.surfaceVariant, modifier = Modifier.widthIn(max = 300.dp)) {
-            Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                if (!mine) Text(Names.first(x.fromName) ?: x.fromName, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = cs.primary)
-                Text(mentionStyled(x.text, rememberMentionTags(), mentionBlue()), fontSize = 15.sp, color = if (mine) cs.onPrimaryContainer else cs.onSurface)
-                Text(
-                    Fmt.timeOnly(x.at), fontSize = 11.sp, color = (if (mine) cs.onPrimaryContainer else cs.onSurface).copy(alpha = 0.7f),
-                    modifier = Modifier.align(Alignment.End),
-                )
-            }
-        }
+    val fg = if (mine) cs.onPrimaryContainer else cs.onSurface
+    ChatBubbleRow(mine, tail = first, bg = if (mine) cs.primaryContainer else cs.surface, modifier = modifier) {
+        if (!mine && first) Text(Names.first(x.fromName) ?: x.fromName, fontWeight = FontWeight.ExtraBold, fontSize = 11.5.sp, lineHeight = 14.sp,
+            color = cs.primary, modifier = Modifier.padding(bottom = 2.dp))
+        BubbleText(mentionStyled(x.text, rememberMentionTags(), mentionBlue()), fg) { BubbleMeta(x.at, fg.copy(alpha = 0.7f)) }
     }
 }
 

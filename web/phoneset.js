@@ -75,7 +75,7 @@
       ["Each SIM", [po("Each SIM", "His own SIMs")]],
       ["Only in duty hours", [{ id: "dutyOnly", t: "After-call popup only in duty hours", k: "inv", inv: "popupHours", d: "🔒 Locked: always on. 📱 His choice: he turns it on or off himself. A number that still has an open task with him always asks." }]],
       ["Close by itself", [{ id: "autoClose", t: "Close by itself", c: "sel", o: [[0, "Off"], [5, "5s"], [10, "10s"], [15, "15s"], [30, "30s"], [60, "60s"]], d: "The popup closes after a few seconds if he doesn't touch it, like Skip (the call stays in Calls)." }]],
-      ["Hold to call", [{ id: "hold", t: "Hold to call", c: "sel", o: [[0, "Off"], [1, "1s"], [2, "2s"]], d: "“Call again” on the popups calls only when he holds it." }]],
+      ["Hold to call", [{ id: "hold", t: "Hold to call", c: "sel", o: [[0, "Off"], [500, "0.5s"], [1000, "1s"], [1500, "1.5s"]], n: (v) => (v > 0 && v < 10 ? Math.min(v * 1000, 1500) : v), d: "“Call again” on the popups calls only when he holds it." }]],
       ["Try it out", [po("See the popup")]] ] },
     { id: "rec", title: "Call recording", grp: "CALLS & TEXTS", ic: "mic", tone: "#E5566A", desc: "Recording his calls. Recordings never leave his phone.", cards: [
       ["Allowed", [{ id: "callRec", g: "app", t: "Call recording allowed", c: "sw", k: "web", d: "On: call recording is allowed; he still has to turn it on in his own phone. Off: no call recording." }]],

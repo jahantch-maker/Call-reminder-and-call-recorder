@@ -56,6 +56,14 @@
       ["Ask removed", "The ❓ Ask button is gone: a normal message (or @someone) does the same. Old Ask messages show as normal messages.", "", "0.61.0"],
       ["📅 Extend deadline", "Asks the giver for a new deadline with a reason; the giver approves or keeps the old one.", "", "0.55"],
     ]],
+    ["Timeline look", [
+      ["One look everywhere", "Every Timeline on the phone looks the same: a team task, your My task, a follow-up and a Helping talk. Yours on the right, theirs on the left, a bubble is at most 80% of the screen wide.", "", "0.67.3"],
+      ["Action lines", "Lines like “First seen” start with their time in bold black; the words follow right after it in grey, on the left. The same on the website. When a time moves on the same day, the date shows once.", "“5:44 pm Time moved · Sun 6 Dec, 9:00 am → 5:30 pm”.", "0.67.3"],
+      ["Bubbles", "The time (and on yours the ✓✓ ticks) sits at the end of the text's last line when it fits, else just below on the right. Messages in a row from one person sit 2 dp apart, a new person 6 dp; the first of a row has a small tail. No names when only two people talk; in Helping (3 or more) the first message of each person shows the name. Your private notes have no ticks.", "", "0.67.3"],
+      ["Voice notes", "Every voice note is the same size for sent and received: ▶, the wave centred on it, the speed chip 1× / 1.5× / 2×, the length under the wave and the time on the right. One kept online (from WhatsApp) looks the same; ▶ loads it and plays.", "", "0.67.3"],
+      ["Message bar", "📷 sits next to the 🎙 button. Inside the box only 🎤 voice typing and @. While you type, 🎙 turns into ➤. The bar always stays above the phone's own buttons.", "", "0.67.3"],
+      ["No-date follow-ups", "A follow-up with no date has a Timeline link too.", "", "0.67.3"],
+    ]],
     ["Timeline attachments", [
       ["📎 Attach", "The 📎 in a Timeline has Camera, Gallery, Files (on the phone) and From WhatsApp. Photos are always made small (about 150 KB). Voice notes, documents and videos can be up to 15 MB.", "A 20 MB video: “Too big, share a smaller file”.", "0.62.0"],
       ["From WhatsApp", "Tap From WhatsApp in the task, then in WhatsApp hold the photo, voice note or file › Share › RB360. It lands in the same task, marked “↪ from WhatsApp”. Sharing to RB360 from any other app asks which open task it is for.", "A plot owner sends his CNIC photo on WhatsApp: share it to RB360 and it goes into his plot step.", "0.62.0"],
@@ -102,7 +110,7 @@
     ["After-call popup", [
       ["Only in duty hours", "On by default: outside the notification window calls don't show the popup, unless the number has an open task with you. The office can lock this switch.", "A family call at 11 PM: no popup.", "0.61.0"],
       ["Close by itself", "Off by default. When on (5 to 60 s, 15 s when turned on), a live countdown closes it like Skip. Any touch keeps it open.", "15 s: “⏱ Closes in 12s · touch to keep it open”.", "0.61.0"],
-      ["Hold to call", "Off by default. When on, “Call again” calls only after holding it 1 or 2 seconds. A quick tap shows a hint.", "", "0.61.0"],
+      ["Hold to call", "Off by default. When on, “Call again” calls only after holding it 0.5, 1 or 1.5 seconds (a fill shows the time). A quick tap shows a hint. An old 2-second setting now means 1.5 seconds.", "", "0.67.3"],
       ["Per SIM", "A SIM can be switched off; its calls stay quiet unless the number has an open task.", "", "0.44"],
     ]],
     ["Texts and WhatsApp lists", [
@@ -166,7 +174,8 @@
       ["Tight spacing", "Text takes only the room its size needs, so rows, headings and count pills sit close like the design. Words never overlap or leave their chip, button or screen, from Extra small to Large display size. Urdu text keeps taller lines.", "", "0.67.1"],
     ]],
     ["Phone lists", [
-      ["Needs you rows", "Home › Review card shows a row only when it has something, in this order: Stuck · Asked for more time · Tasks need your deadline · Sent back to you · Replied / done, check it · Team waiting on you. A row opens Review › Needs you at that part with all its tasks highlighted. With none: “✓ Nothing needs you right now”.", "“🔴 Stuck · Imran needs help 1” opens Needs you at Stuck.", "0.67.0"],
+      ["Needs you rows", "Home › Review card shows a row only when it has something, in this order: Stuck · Asked for more time · Tasks need your deadline · Sent back to you · Replied / done, check it · Team waiting on you · 💬 Mentioned you. Rows are at least 34 dp tall; Overdue and No date 46 dp with a 10 dp bar. A row opens Review › Needs you at that part with all its tasks highlighted. With none: “✓ Nothing needs you right now”.", "“🔴 Stuck · Imran needs help 1” opens Needs you at Stuck.", "0.67.3"],
+      ["💬 Mentioned you", "Shows when someone @mentioned you on a Timeline (asked you to help) and you haven't opened that talk since. One opens the talk; more open 🤝 Helping. Opening it clears the row. Other new Timeline messages only show the slim “new on Timeline” bar on the card and a notification.", "Hasnain writes “@Basharat send the drawing”: Basharat's Home shows 💬 Mentioned you 1.", "0.67.3"],
       ["Swipe lists", "Every tab screen (My tasks lists, Follow-ups people, Review, Your days) slides one page per swipe, also on the empty space under a short list; the line under the tabs follows the finger. The next page is already drawn, so it slides in with its tasks.", "", "0.67.0"],
       ["Contacts button", "📇 Contacts opens the contacts app you chose before, else Samsung Contacts, else the only contacts app, with no Android “Open with” popup. With several and none chosen yet, the app shows its own short list (phone contacts apps only) and remembers your pick. Long-press 📇 Contacts to choose again.", "", "0.67.0"],
       ["Cards", "An opened card shows no name · number line (the chip has the name) and the list only when it is a real list; “No list” is never shown.", "", "0.65.0"],
@@ -198,7 +207,7 @@
     ]],
   ];
 
-  const LATEST = "0.65.1";   // bump with each build: rules changed in it get the green tag
+  const LATEST = "0.67.3";   // bump with each build: rules changed in it get the green tag
   RB.rulesHtml = () => {
     const n = RB.RULES.reduce((t, [, rs]) => t + rs.length, 0);
     // The search sits in the card's frozen top, so it stays in view while the rules scroll (Settings redesign J4).

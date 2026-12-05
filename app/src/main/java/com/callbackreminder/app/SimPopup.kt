@@ -51,7 +51,15 @@ object SimPopup {
     /** 27 Nov (S15a) "Close by itself" after this many seconds (0 = off), and (S15b) "Hold to call" for this many (0 = off). */
     fun autoClose(c: Context) = AppSettings.getString(c, "popup_autoclose").toIntOrNull() ?: 0
     fun setAutoClose(c: Context, s: Int) = AppSettings.setString(c, "popup_autoclose", s.toString())
-    fun holdToCall(c: Context) = AppSettings.getString(c, "popup_hold").toIntOrNull() ?: 0
+    /** 5 Dec: Hold to call in milliseconds: 0 (off), 500, 1000 or 1500. Old values in seconds (1, 2) read as 1 s and 1.5 s. */
+    val HOLD_MS = listOf(500, 1000, 1500)
+    fun holdLabel(ms: Int) = if (ms % 1000 == 0) "${ms / 1000}s" else "${ms / 1000.0}s"
+    fun holdToCall(c: Context): Int = holdMs(AppSettings.getString(c, "popup_hold").toIntOrNull() ?: 0)
+    fun holdMs(v: Int): Int = when {
+        v <= 0 -> 0
+        v < 10 -> (v * 1000).coerceAtMost(1500)
+        else -> HOLD_MS.minBy { kotlin.math.abs(it - v) }
+    }
     fun setHoldToCall(c: Context, s: Int) = AppSettings.setString(c, "popup_hold", s.toString())
 
     /** False when the call went through a SIM switched off (or came outside duty hours) and the number has no open task with you. */

@@ -550,11 +550,13 @@ object MyTaskStore {
         // v0.48 Done after its first time: one tap on why it was late.
         val promise = OnTime.promise(t)
         if (done && promise > 0L && now - promise > 60_000L && TeamRepo.activeNow) ReasonAsk.askMyTask(appCtx, t, ReasonAsk.LATE)
+        if (!done) ReasonAsk.dropLate("my:$id")
     }
 
     @Synchronized
     fun delete(id: Long) {
         save(_items.value.filter { it.id != id })
+        ReasonAsk.dropLate("my:$id")
         TaskAlarms.cancelTask(appCtx, id)
         TaskAlarms.cancelTaskNotification(appCtx, id)
     }
@@ -615,6 +617,7 @@ object MyTaskStore {
         save(if (list.any { it.id == t.id }) list.map { if (it.id == t.id) t else it } else list + t)
         TaskAlarms.cancelTaskNotification(appCtx, t.id)
         if (t.done) TaskAlarms.cancelTask(appCtx, t.id) else TaskAlarms.scheduleTask(appCtx, t)
+        if (!t.done) ReasonAsk.dropLate("my:${t.id}")
     }
 }
 

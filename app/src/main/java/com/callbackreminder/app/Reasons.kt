@@ -176,6 +176,27 @@ object ReasonAsk {
         else -> OnTime.label(promise, true, doneAt, 0, "moved")?.removePrefix("⏱ ")?.let { "Done · $it" } ?: "Why late?"
     }
 
+    /** 5 Dec: the task was opened again (untick, Undo) or deleted: its "why late?" is no longer asked. */
+    @Synchronized
+    fun dropLate(key: String) {
+        if (!::appCtx.isInitialized) return
+        val list = _pending.value
+        if (list.any { it.key == key && it.kind == LATE }) save(list.filterNot { it.key == key && it.kind == LATE })
+    }
+
+    /**
+     * 5 Dec: only ask about a task that is still there, and "why late?" only while it is still done. Covers asks saved
+     * before this fix and team tasks reopened by the giver. A hidden ask is dropped after a week like any other.
+     */
+    fun stillDue(a: Ask, my: List<MyTask>, team: List<TeamTask>): Boolean {
+        val id = a.key.substringAfter(':')
+        return when {
+            a.key.startsWith("my:") -> my.firstOrNull { it.id.toString() == id }?.let { a.kind != LATE || it.done } ?: false
+            a.key.startsWith("team:") -> team.firstOrNull { it.id == id }?.let { a.kind != LATE || it.status == Team.DONE || it.status == Team.CHECKED } ?: false
+            else -> true
+        }
+    }
+
     @Synchronized
     fun answer(a: Ask, reason: String, note: String) {
         save(_pending.value.filterNot { it.key == a.key && it.kind == a.kind })
@@ -193,7 +214,9 @@ object ReasonAsk {
 fun ReasonAskHost() {
     val pending by ReasonAsk.pending.collectAsState()
     val later by ReasonAsk.later.collectAsState()
-    val a = pending.firstOrNull { "${it.key}|${it.kind}" !in later } ?: return
+    val my by MyTaskStore.items.collectAsState()
+    val team by TeamRepo.tasks.collectAsState()
+    val a = pending.firstOrNull { "${it.key}|${it.kind}" !in later && ReasonAsk.stillDue(it, my, team) } ?: return
     val own by LateReasons.own.collectAsState()
     val outside by LateReasons.outside.collectAsState()
     val cs = MaterialTheme.colorScheme

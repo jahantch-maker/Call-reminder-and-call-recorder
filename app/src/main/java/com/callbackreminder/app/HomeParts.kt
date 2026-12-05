@@ -265,6 +265,10 @@ internal fun ReviewCard(
     val data = remember(calls, texts, sched, mine, teamTasks, resumeKey) { ReviewData.build(ctx) }
     val total = remember(data) { ReviewData.queue(ctx, ReviewSession.MODE_ALL).size }
     val needs = ReviewSection.NEEDS_YOU.map { it to data[it].orEmpty() }.filter { it.second.isNotEmpty() }
+    // 5 Dec (his choice 1a) 💬 Mentioned you: someone @mentioned you on a Timeline and you haven't opened it since.
+    val helpThreads by HelpRepo.threads.collectAsState()
+    val helpSeen by HelpRepo.seen.collectAsState()
+    val mentions = remember(helpThreads, helpSeen) { TeamRepo.uid?.let { HelpRepo.mentionsForMe(it) }.orEmpty() }
     fun split(secs: List<ReviewSection>) = secs.flatMap { data[it].orEmpty() }.distinctBy { it.key }.map { ReviewData.typeOf(ctx, it, teamTasks) }
     val overdue = remember(data) { split(ReviewData.tabSections(2)) }
     val noDate = remember(data) { split(ReviewData.tabSections(3)) }
@@ -278,29 +282,23 @@ internal fun ReviewCard(
                 modifier = Modifier.weight(1f))
             SeeAll()
         }
-        SubHead("NEEDS YOU · ${needs.sumOf { it.second.size }}")
-        if (needs.isEmpty()) Text("✓ Nothing needs you right now", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Tones.done.fg,
+        SubHead("NEEDS YOU · ${needs.sumOf { it.second.size } + mentions.size}")
+        if (needs.isEmpty() && mentions.isEmpty()) Text("✓ Nothing needs you right now", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Tones.done.fg,
             modifier = Modifier.padding(horizontal = 2.dp, vertical = 4.dp))
         needs.forEach { (sec, list) ->
             val bar = needColors(sec)
             val bg = if (dark) bar.copy(alpha = 0.16f) else lerp(bar, Color.White, 0.9f)
             val fg = if (dark) lerp(bar, Color.White, 0.45f) else lerp(bar, Color.Black, 0.45f)
             val label = "${sec.emoji} ${sec.title}" + if (sec == ReviewSection.STUCK) list.first().chips.firstOrNull()?.let { " · $it needs help" }.orEmpty() else ""
-            Row(
-                Modifier.padding(bottom = 4.dp).fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(9.dp)).background(bg)
-                    .clickable { onOpen(1, sec.key) }.padding(end = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.width(4.dp).fillMaxHeight().background(bar))
-                Spacer(Modifier.width(8.dp))
-                Text(label, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(vertical = 5.dp))
-                Spacer(Modifier.width(6.dp))
-                // A wide pill (like the mockup), never taller than it is wide.
-                Text("${list.size}", fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(bar).widthIn(min = 22.dp).padding(horizontal = 7.dp))
-                Text("  ›", fontSize = 15.sp, color = fg.copy(alpha = 0.6f))
+            NeedRow(label, list.size, bar, bg, fg) { onOpen(1, sec.key) }
+        }
+        if (mentions.isNotEmpty()) {
+            val bar = if (dark) Color(0xFFB39DFF) else MentionPurple
+            NeedRow("💬 Mentioned you", mentions.size, bar, if (dark) bar.copy(alpha = 0.16f) else lerp(bar, Color.White, 0.9f),
+                if (dark) lerp(bar, Color.White, 0.45f) else lerp(bar, Color.Black, 0.45f)) {
+                // One opens its talk; more open the 🤝 Helping list. Opening a talk clears it from here.
+                mentions.singleOrNull()?.let { HelpUi.openThread.value = it.id }
+                    ?: run { HelpUi.showList.value = true; TeamUi.request.value = TeamUi.MY_TASKS }
             }
         }
         SubHead("YOUR TASKS")
@@ -331,6 +329,29 @@ internal fun ReviewCard(
     }
 }
 
+private val MentionPurple = Color(0xFF7B4FD6)
+
+/** One Needs you row: a coloured left edge, the label, its count pill and ›. 5 Dec (his ask) at least 34 dp tall, 6 dp apart. */
+@Composable
+private fun NeedRow(label: String, count: Int, bar: Color, bg: Color, fg: Color, onClick: () -> Unit) {
+    Row(
+        Modifier.padding(bottom = 6.dp).fillMaxWidth().heightIn(min = 34.dp).height(IntrinsicSize.Min).clip(RoundedCornerShape(10.dp)).background(bg)
+            .clickable(onClick = onClick).padding(end = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(4.dp).fillMaxHeight().background(bar))
+        Spacer(Modifier.width(8.dp))
+        Text(label, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(vertical = 5.dp))
+        Spacer(Modifier.width(6.dp))
+        // A wide pill (like the mockup), never taller than it is wide.
+        Text("$count", fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(bar).widthIn(min = 22.dp).padding(horizontal = 7.dp))
+        Text("  ›", fontSize = 15.sp, color = fg.copy(alpha = 0.6f))
+    }
+}
+
 @Composable
 private fun SubHead(text: String) = Text(
     text, fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -342,7 +363,8 @@ private fun SubHead(text: String) = Text(
 private fun SplitRow(label: String, color: Color, kinds: List<Char>, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Row(
-        Modifier.padding(bottom = 6.dp).fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(12.dp)).background(cs.surfaceVariant.copy(alpha = 0.5f))
+        // 5 Dec (his ask) a bit taller than the Needs you rows: at least 46 dp, 7 dp apart.
+        Modifier.padding(bottom = 7.dp).fillMaxWidth().heightIn(min = 46.dp).height(IntrinsicSize.Min).clip(RoundedCornerShape(12.dp)).background(cs.surfaceVariant.copy(alpha = 0.5f))
             .clickable(onClick = onClick).padding(end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -350,7 +372,7 @@ private fun SplitRow(label: String, color: Color, kinds: List<Char>, onClick: ()
         Spacer(Modifier.width(10.dp))
         Text(label, fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, modifier = Modifier.widthIn(min = 84.dp))
         Spacer(Modifier.width(8.dp))
-        Row(Modifier.weight(1f).height(7.dp).clip(RoundedCornerShape(4.dp)).background(cs.outlineVariant.copy(alpha = 0.45f))) {
+        Row(Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(5.dp)).background(cs.outlineVariant.copy(alpha = 0.45f))) {
             listOf('m', 'f', 'a').forEach { k ->
                 val n = kinds.count { it == k }
                 if (n > 0) Box(Modifier.weight(n.toFloat()).fillMaxHeight().background(typeColor(k)))
