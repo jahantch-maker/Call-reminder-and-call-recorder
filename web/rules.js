@@ -36,7 +36,7 @@
       ["How long first", "A My task's time needs its length first: until How long is picked, In, Best free slots and Recent stay grey. Best free slots shows up to 4 free times.", "Pick 1h: the four free 1-hour slots appear.", "0.66.0"],
       ["⭐ Pin and 🔴 Urgent", "⭐ Pin keeps a task at the top of your own list. 🔴 Urgent makes the card red for everyone who sees it and puts it first. List order: Urgent, then Pinned, then the rest by time. Urgent no longer turns ⭐ on by itself. Every kind of task can be urgent.", "An urgent task due Friday shows above a normal task due today.", "0.66.0"],
       ["🔒 Private when you make it", "In a team, a new My task can be 🔒 Private from the start, so its notes, photos and voice notes never reach the website.", "", "0.66.0"],
-      ["Every follow-up rings you", "The “Remind me to call” switch is gone: every follow-up with a person gives you a call reminder once it has a time. With no time it waits in To schedule.", "", "0.66.0"],
+      ["Every follow-up rings you", "The “Remind me to call” switch is gone: every follow-up with a person gives you a call reminder once it has a time. With no date it waits in No date.", "", "0.66.0"],
       ["Team member: He picks or I pick", "For a team member, 👤 He picks / 🕒 I pick come first. He picks: set “<Name> must finish by (Latest)”, and he picks his own deadline up to it. I pick: you set the time yourself.", "", "0.66.0"],
       ["Remind me before", "One set of chips for both windows (My task and follow-up), up to 5, starting 10 min · 30 min · 1 hour · 3 hours · 1 day. ✎ in the window changes them (any minutes, hours or days). A chip longer than the time left before the task (or his deadline) is hidden, and a picked one that becomes too long is taken off. On a task you give it only shows when Phone app settings › Task rules › “Remind me before his deadline” is on.", "Task in 2 hours: only 10 min, 30 min and 1 hour show.", "0.67.0"],
       ["His free slots", "Under 🕒 I pick you see up to 4 free times from his own calendar (his tasks, dossier and timetable). His private tasks count as busy, with no names. Shown only when Phone app settings › Task rules › “See his free slots” is on (off to start with).", "", "0.66.0"],
@@ -108,8 +108,8 @@
     ["Texts and WhatsApp lists", [
       ["Text messages switch", "Off (Access › Calls and texts): every SMS part disappears from the phone, including home lists, widgets, the calendar, reviews and the morning summary. Scheduled texts pause and nothing is deleted; they come back when it is on. Team SMS are not affected. From 0.66.0 it starts OFF for every team member until it is turned on here (the owner always has texts).", "Switched off: texts vanish from Home, the widget and the calendar. Switched on again: they all come back.", "0.66.0"],
       ["Texts start off", "Text messages start off for everyone in a team, the owner too, until turned on here in Phone app settings › Text messages. A phone not in any team keeps texts on.", "", "0.67.0"],
-      ["Task list message", "Lists go in groups: 🔴 Late, ⏳ No time yet, 📅 Today, 🗓 Later, numbered, with a blank line after each task. WhatsApp shows the headings in bold.", "*Ali, your open tasks (27 Nov)* … 1. Send the map / Due 25 Nov, 5:00 pm · T-12", "0.61.0"],
-      ["Send which tasks?", "Before sending, you tick the groups. Late, No time yet and Today are ticked; Later isn't. The daily list sends the first three.", "", "0.61.0"],
+      ["Task list message", "Lists go in groups: 🔴 Late, ⏳ No date, 📅 Today, 🗓 Later, numbered, with a blank line after each task. WhatsApp shows the headings in bold.", "*Ali, your open tasks (27 Nov)* … 1. Send the map / Due 25 Nov, 5:00 pm · T-12", "0.61.0"],
+      ["Send which tasks?", "Before sending, you tick the groups. Late, No date and Today are ticked; Later isn't. The daily list sends the first three.", "", "0.61.0"],
       ["Pending list from the website", "Team Performance › Person › Send pending list on WhatsApp: all open tasks from everyone (not dossier); “Last sent” shows who sent it last.", "", "0.61.0"],
     ]],
     ["Phone and backup", [
@@ -162,6 +162,8 @@
       ["Review button", "Home: ▶ Start review session · N reviews Needs you, Overdue and No date (as switched on in Settings › Review). Paused: the same spot says ▶ Continue review session · N left. Nothing left: ✓ All reviewed today.", "", "0.67.0"],
       ["Review tabs", "Review: All · Needs you · Overdue · No date. The button reviews the tab you are on (“▶ Review Overdue · 9”). Parts on Overdue and No date shows My tasks, Follow-ups and Assigned to me, each with ▶ Start. 👤 By person stays.", "", "0.67.0"],
       ["Your days", "Today · Tomorrow · Upcoming. Upcoming has a heading per date. Tap a day in This week: it opens on that day with its tasks highlighted. The weekly off day shows “–” and can't be tapped.", "", "0.67.0"],
+      ["One name: No date", "A task with no time is called “No date” everywhere: the Review session part, its cards, Settings › Review, task chips (⏱ No date), the person page, the widget, WhatsApp lists and Team Performance. The old names “To schedule”, “No time yet” and “Not scheduled” are gone.", "A follow-up saved without a time shows “⏱ No date” and waits in the No date list.", "0.67.1"],
+      ["Tight spacing", "Text takes only the room its size needs, so rows, headings and count pills sit close like the design. Words never overlap or leave their chip, button or screen, from Extra small to Large display size. Urdu text keeps taller lines.", "", "0.67.1"],
     ]],
     ["Phone lists", [
       ["Needs you rows", "Home › Review card shows a row only when it has something, in this order: Stuck · Asked for more time · Tasks need your deadline · Sent back to you · Replied / done, check it · Team waiting on you. A row opens Review › Needs you at that part with all its tasks highlighted. With none: “✓ Nothing needs you right now”.", "“🔴 Stuck · Imran needs help 1” opens Needs you at Stuck.", "0.67.0"],
@@ -184,7 +186,7 @@
       ["Show positions", "Settings › Team Performance › “Show positions (1st, 2nd, 3rd)”, off to start with. Off: no ★1st / 2nd anywhere (overview, person list, report, meeting step); the score % still shows.", "", "0.67.0"],
       ["Nothing done or due", "A person with nothing done or due in the period gets an empty bar, “–” for the score, no position and no pink row.", "A new staff member with no tasks: grey bar, –.", "0.67.0"],
       ["Equal scores", "People with the same score share a position; the next one skips (1st, 1st, 3rd).", "", "0.67.0"],
-      ["No date still counts", "Tasks with no date for longer than “Not scheduled counts after” still pull the score down.", "", "0.67.0"],
+      ["No date still counts", "Tasks with no date for longer than “No date counts after” still pull the score down.", "", "0.67.0"],
     ]],
     ["Website settings", [
       ["Typing never jumps", "While you type in any box on the website, updates from phones and other people wait until you stop typing for 2 seconds or leave the box, and while a drop-down or time picker is open, until you leave it. When the page does redraw, the cursor stays in the same box at the same spot.", "Typing a dossier task while his phone ticks a task: the cursor stays where you are typing.", "0.65.5"],

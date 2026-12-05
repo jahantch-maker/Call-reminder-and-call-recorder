@@ -431,7 +431,7 @@ private fun MyTasksBody(c: Context, widgetId: Int, cfg: WidgetConfig, col: Widge
 @Composable
 private fun TaskLine(c: Context, t: MyTask, col: WidgetColors, s: Float, now: Long) {
     val late = t.timed && t.dueAt <= now
-    val sub = if (t.timed) RowFmt.dayTitle(RowFmt.dayOf(t.dueAt)) + " · " + Fmt.timeOnly(t.dueAt) else "No time"
+    val sub = if (t.timed) RowFmt.dayTitle(RowFmt.dayOf(t.dueAt)) + " · " + Fmt.timeOnly(t.dueAt) else "No date"
     Row(GlanceModifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
             GlanceModifier.size(24.dp).cornerRadius(12.dp).background(col.onVar)
@@ -511,7 +511,7 @@ private fun ReviewBody(c: Context, cfg: WidgetConfig, col: WidgetColors, now: Lo
                 Row(GlanceModifier.fillMaxWidth()) {
                     Count(n.toReview, "To review", col.primaryC, col.onPrimaryC, toReview, GlanceModifier.defaultWeight())
                     Spacer(GlanceModifier.width(6.dp))
-                    Count(n.toSchedule, "To schedule", col.tertiaryC, col.onTertiaryC, toSchedule, GlanceModifier.defaultWeight())
+                    Count(n.toSchedule, "No date", col.tertiaryC, col.onTertiaryC, toSchedule, GlanceModifier.defaultWeight())
                     Spacer(GlanceModifier.width(6.dp))
                     Count(n.overdue, "Overdue", col.errorC, col.onErrorC, overdue, GlanceModifier.defaultWeight())
                 }

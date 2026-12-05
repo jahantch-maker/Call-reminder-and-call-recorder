@@ -308,7 +308,7 @@ object FollowUps {
         starred: Boolean,
         urgent: Boolean,
         oldDue: Long,
-        why: String = "Time removed, waiting in To schedule",
+        why: String = "Time removed, now in No date",
     ): ToScheduleItem {
         val calls = ReminderStore.items.value.filter { it.linkId == linkId }
         val texts = SmsStore.items.value.filter { it.linkId == linkId }
@@ -367,7 +367,7 @@ object FollowUps {
             starred = call?.starred ?: false,
             urgent = call?.urgent ?: false,
             oldDue = pendingCall?.dueAt ?: text?.taskDue?.takeIf { it > 0L } ?: pendingText?.dueAt ?: 0L,
-            why = why ?: "Time removed, waiting in To schedule",
+            why = why ?: "Time removed, now in No date",
         )
     }
 

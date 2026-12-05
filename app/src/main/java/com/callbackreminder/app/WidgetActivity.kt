@@ -352,7 +352,7 @@ class WidgetActivity : ComponentActivity() {
             Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 24.dp + navBarMissing()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(t.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 Text(
-                    (if (t.timed) Fmt.dueLabel(t.dueAt) else "No time") + if (t.name.isNotBlank()) " · ${t.name}" else "",
+                    (if (t.timed) Fmt.dueLabel(t.dueAt) else "No date") + if (t.name.isNotBlank()) " · ${t.name}" else "",
                     color = if (!t.done && t.timed && t.dueAt < System.currentTimeMillis()) cs.error else cs.onSurfaceVariant,
                     fontSize = 13.sp
                 )

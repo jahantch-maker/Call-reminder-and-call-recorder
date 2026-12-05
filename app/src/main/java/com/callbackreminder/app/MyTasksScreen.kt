@@ -403,7 +403,7 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
                     onRemoveTime = {
                         val before = t
                         MyTaskStore.edit(t.id, t.title, t.note, 0L, t.name, t.number, remindBefore = emptyList())
-                        scope.offerUndo(snack, "Time removed · in To schedule") { MyTaskStore.restore(before) }
+                        scope.offerUndo(snack, "Time removed · now No date") { MyTaskStore.restore(before) }
                     },
                     onMoveToFollowUps = { moveFor = t },
                     onDelete = { deleteTask(t) },

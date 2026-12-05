@@ -139,7 +139,7 @@ internal class FuController(
         val undo = undoFor(e)
         val item = FollowUps.removeTime(ctx, e.call, e.text)
         openKey = null
-        scope.offerUndo(snack, "Time removed · texts paused · in To schedule") {
+        scope.offerUndo(snack, "Time removed · texts paused · now No date") {
             ToScheduleStore.remove(item.id)
             undo()
         }

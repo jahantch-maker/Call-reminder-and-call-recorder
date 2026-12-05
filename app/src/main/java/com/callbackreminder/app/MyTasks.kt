@@ -486,7 +486,7 @@ object MyTaskStore {
             position = minOf(top, now),
             remindBefore = remindBefore.distinct().sorted(),
             durationMin = cleanLength(durationMin),
-            events = listOf(TaskEvent(now, if (dueAt > 0L) "Created · due ${Fmt.fullDate(dueAt)}" else "Created · no time")),
+            events = listOf(TaskEvent(now, if (dueAt > 0L) "Created · due ${Fmt.fullDate(dueAt)}" else "Created · no date")),
         )
         save(_items.value + t)
         if (t.hasPerson) RecentPeople.record(appCtx, t.name, t.number)
@@ -589,7 +589,7 @@ object MyTaskStore {
         if (old == new) return null
         val now = System.currentTimeMillis()
         return when {
-            new <= 0L -> TaskEvent(now, "Time removed (To schedule)")
+            new <= 0L -> TaskEvent(now, "Time removed (No date)")
             old <= 0L -> TaskEvent(now, "Time set · ${Fmt.fullDate(new)}")
             else -> TaskEvent(now, "Time moved · ${Fmt.fullDate(old)} → ${Fmt.fullDate(new)}")
         }

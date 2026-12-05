@@ -27,8 +27,8 @@ enum class ReviewSection(
 ) {
     REPLIED("replied", "✅", "Replied / done, check it", "They texted back the task number, or you chose Done, review it", true, true),
     OVERDUE("overdue", "🔴", "Overdue", "Calls, and texts with no reply", true, true),
-    SCHED_FU("sched_fu", "🕘", "To schedule · Follow-ups", "No time or no person yet", true, true),
-    SCHED_MY("sched_my", "🕘", "To schedule · My tasks", "My tasks with no time", true, true),
+    SCHED_FU("sched_fu", "🕘", "No date · Follow-ups", "No date or no person yet", true, true),
+    SCHED_MY("sched_my", "🕘", "No date · My tasks", "My tasks with no date", true, true),
     MY_LATE("my_late", "☑", "Overdue My tasks", "Past their time", true, true),
     DUE_TODAY("due_today", "🔔", "Still due today", "Calls later today", true, false),
     TEAM("team", "👥", "Team waiting on you", "Your staff is waiting on you: not seen, extended again and again", true, true),
@@ -62,7 +62,7 @@ object ReviewPrefs {
         NEEDS("needs", "✋", "Needs you", "Stuck, asked for more time, deadlines, sent back, team waiting"),
         REPLIED("replied", "✅", "Replied, check it", "They replied Done, or you chose Done, review it"),
         OVERDUE("overdue", "🔴", "Overdue", "Follow-ups and My tasks past their time"),
-        SCHEDULE("sched", "🕘", "To schedule", "Follow-ups and My tasks with no time"),
+        SCHEDULE("sched", "🕘", "No date", "Follow-ups and My tasks with no date"),
         /** v0.44: today's Dossier blocks whose time has passed and aren't ticked, after everything else. */
         DOSSIER("dossier", "📋", "Dossier", "Today's blocks whose time has passed, not ticked yet · last"),
     }
@@ -234,7 +234,7 @@ object ReviewData {
         val schedFu = ToScheduleStore.items.value.sortedBy { it.createdAt }.map {
             ReviewItem("s:${it.id}", ReviewSection.SCHED_FU, ReviewItem.Kind.SCHED_FU, it.id,
                 it.headline, if (it.number.isNotBlank() || it.name.isNotBlank()) it.title else "", it.number, 0L,
-                buildList { if (it.number.isBlank()) add("👤 No person"); if (!it.callOn && !it.textOn) add("🔕 No alert"); if (isEmpty()) add("No time") })
+                buildList { if (it.number.isBlank()) add("👤 No person"); if (!it.callOn && !it.textOn) add("🔕 No alert") })
         }
         val my = MyTaskStore.items.value.filter { !it.done }
         val schedMy = my.filter { !it.timed }.sortedBy { it.createdAt }.map {
@@ -653,7 +653,7 @@ object ReviewSession {
     }
 
     /** The 4 parts of a session, in order: emoji and name. */
-    val PARTS = listOf("✋" to "Needs you", "🔴" to "Late follow-ups", "☑" to "Late My tasks", "🕘" to "To schedule")
+    val PARTS = listOf("✋" to "Needs you", "🔴" to "Late follow-ups", "☑" to "Late My tasks", "🕘" to "No date")
 
     fun partOf(section: ReviewSection): Int = when (section) {
         ReviewSection.REPLIED, ReviewSection.TEAM, ReviewSection.STUCK, ReviewSection.MORE_TIME, ReviewSection.MY_DEADLINE, ReviewSection.SENT_BACK -> 0

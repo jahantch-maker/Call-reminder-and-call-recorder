@@ -475,7 +475,7 @@ object DailyList {
  * line after each. SMS gets the same text without the * bold marks.
  */
 object TaskListText {
-    enum class Group(val label: String) { LATE("🔴 Late"), NO_TIME("⏳ No time yet"), TODAY("📅 Today"), LATER("🗓 Later") }
+    enum class Group(val label: String) { LATE("🔴 Late"), NO_TIME("⏳ No date"), TODAY("📅 Today"), LATER("🗓 Later") }
 
     /** Sent when nobody picks: Later stays out. */
     val DEFAULT = setOf(Group.LATE, Group.NO_TIME, Group.TODAY)

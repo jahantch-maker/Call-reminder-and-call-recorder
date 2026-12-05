@@ -85,8 +85,8 @@
     });
     return s + "</svg>";
   }
-  const stackBar = (f) => { const t = f.onTime + f.late + f.overdue + f.uns; if (!t) return '<div class="tp-bar empty"></div>'; return `<div class="tp-bar" title="On time ${f.onTime} · Late ${f.late} · Overdue ${f.overdue} · Not scheduled ${f.uns}">${[[f.onTime, "g"], [f.late, "a"], [f.overdue, "r"], [f.uns, "n"]].map(([x, c]) => (x ? `<i class="${c}" style="width:${(x / t) * 100}%"></i>` : "")).join("")}</div>`; };
-  const legend = '<span class="tp-leg"><i class="g"></i>On time<i class="a"></i>Late<i class="r"></i>Overdue<i class="n"></i>Not scheduled</span>';
+  const stackBar = (f) => { const t = f.onTime + f.late + f.overdue + f.uns; if (!t) return '<div class="tp-bar empty"></div>'; return `<div class="tp-bar" title="On time ${f.onTime} · Late ${f.late} · Overdue ${f.overdue} · No date ${f.uns}">${[[f.onTime, "g"], [f.late, "a"], [f.overdue, "r"], [f.uns, "n"]].map(([x, c]) => (x ? `<i class="${c}" style="width:${(x / t) * 100}%"></i>` : "")).join("")}</div>`; };
+  const legend = '<span class="tp-leg"><i class="g"></i>On time<i class="a"></i>Late<i class="r"></i>Overdue<i class="n"></i>No date</span>';
   const periodChips = (cur, attr) => `<div class="seg tp-seg">${T.PERIODS.map(([k, l]) => `<button data-${attr}="${k}" class="${cur === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
 
   // ------------------------------------------------------------------ Overview
@@ -104,7 +104,7 @@
     const onP = tot ? Math.round((cur.onTime / tot) * 100) : 0, onPp = ptot ? Math.round((prev.onTime / ptot) * 100) : 0;
     const kpi = (lbl, n, cls, sub) => `<div class="tp-kpi ${cls}"><i>${lbl}</i><b>${n}</b><i>${sub}</i></div>`;
     const teamTr = Array.from({ length: c.weeks }, (_, i) => T.avg(all.map((r) => (T.trend(r.uid, now, c.weeks)[i]))));
-    const cards = `<div class="card tp-cwrap tp-split"><div class="tp-cards two">${kpi("Overdue now", cur.overdue, "r", "past first due date " + ch(cur.overdue, prev.overdue, false))}${kpi("Done on time", cur.onTime, "g", onP + "% of all counted " + ch(onP, onPp, true, true))}${kpi("Done late", cur.late, "a", "after first due date " + ch(cur.late, prev.late, false))}${kpi("Not scheduled", cur.uns, "n", "no date, over " + c.grace + " days")}</div>
+    const cards = `<div class="card tp-cwrap tp-split"><div class="tp-cards two">${kpi("Overdue now", cur.overdue, "r", "past first due date " + ch(cur.overdue, prev.overdue, false))}${kpi("Done on time", cur.onTime, "g", onP + "% of all counted " + ch(onP, onPp, true, true))}${kpi("Done late", cur.late, "a", "after first due date " + ch(cur.late, prev.late, false))}${kpi("No date", cur.uns, "n", "no date, over " + c.grace + " days")}</div>
       <div class="tp-kpi chart"><i>Team score · last ${c.weeks} weeks</i>${line(460, 128, teamTr, wkLabels(c.weeks, now), "#1F3A93", { axis: 1, fill: 1 })}</div></div>`;
     // the table
     const [k, dir] = S.tpSort;
@@ -160,7 +160,7 @@
       ${mm.length ? `<div class="tp-hint">Most missed: ${mm.map(([t, v]) => `<b>${esc(t)}</b> ${v.m} of ${v.n} days`).join(" · ")} · red = day under ${c.weakDay}%</div>` : ""}</div>`);
     const lower = [];
     if (c.show.byType[1]) lower.push(`<div class="tp-box"><div class="tp-ct">By task type</div>${[["own", "My tasks"], ["fu", "Follow-ups"], ["given", "Assigned to him"], ["plot", "Plot files"]].map(([k, l]) => { const f = r.f.kinds[k] || { onTime: 0, late: 0, overdue: 0, uns: 0 }; const n = f.onTime + f.late + f.overdue + f.uns; return `<div class="tp-type"><span>${l}</span>${stackBar(f)}<span class="tp-hint">${n}</span></div>`; }).join("")}</div>`);
-    const tabs = [["over", "Overdue", true], ["uns", "Not sched.", c.show.oldUns[1]], ["moved", "Moved " + c.movedN + "+", c.show.moved[1]]].filter((t) => t[2]);
+    const tabs = [["over", "Overdue", true], ["uns", "No date", c.show.oldUns[1]], ["moved", "Moved " + c.movedN + "+", c.show.moved[1]]].filter((t) => t[2]);
     if (c.show.oldOver[1] || tabs.length > 1) {
       if (!tabs.some((t) => t[0] === S.tpRepTab)) S.tpRepTab = tabs[0][0];
       const pick = { over: (x) => !x.done && x.promise && x.promise < now, uns: (x) => !x.done && !x.promise && x.created && x.created < now - c.grace * DAY, moved: (x) => x.moves >= c.movedN && !x.done };
@@ -173,7 +173,7 @@
     }
     return `<div class="tp-rep${anim ? " in" : ""}"><div class="card tp-plist">${list}</div>
       <div class="card tp-panel"><div class="tp-ph">${av(m, true)}<b>${esc(first(m.name))}</b>${rk(r.rank)}<span class="tp-hint">${r.rank && c.ranks ? "of " + all.filter((x) => x.rank).length + " · " : ""}${esc(pName(p).toLowerCase())}</span><div class="sp"></div><button class="btnp" data-tpopen="${esc(r.uid)}">Open tasks ›</button><button class="btnt" data-tpclose="1" title="Esc also closes">✕ Close</button></div>
-      <div class="tp-cards four">${kpi("Score", pc(r.score), "b", "on time " + pc(r.f.on) + " · dossier " + pc(r.dos))}${kpi("Overdue now", r.f.overdue, "r", "team avg " + avgOver)}${kpi("Not scheduled", r.f.uns, "n", "older than " + c.grace + " days")}${kpi("Moved " + c.movedN + "+", r.f.moved, "a", "tasks")}</div>
+      <div class="tp-cards four">${kpi("Score", pc(r.score), "b", "on time " + pc(r.f.on) + " · dossier " + pc(r.dos))}${kpi("Overdue now", r.f.overdue, "r", "team avg " + avgOver)}${kpi("No date", r.f.uns, "n", "older than " + c.grace + " days")}${kpi("Moved " + c.movedN + "+", r.f.moved, "a", "tasks")}</div>
       ${parts.join("")}${lower.length ? `<div class="tp-two">${lower.join("")}</div>` : ""}</div></div>`;
   }
 
@@ -213,7 +213,7 @@
    * S5.1/S5.5 The pending list for WhatsApp, the same format as the phone's (TaskListText.kt): bold heading, groups
    * Late / No time yet / Today / Later with counts, numbering runs on, "Due 25 Nov, 5:00 pm · from Ali", a blank line after each task.
    */
-  const GROUPS = [["late", "🔴 Late"], ["none", "⏳ No time yet"], ["today", "📅 Today"], ["later", "🗓 Later"]];
+  const GROUPS = [["late", "🔴 Late"], ["none", "⏳ No date"], ["today", "📅 Today"], ["later", "🗓 Later"]];
   const groupOf = (x, now) => (!x.due ? "none" : x.due < now ? "late" : T.sod(x.due) === T.sod(now) ? "today" : "later");
   const dueTxt = (t) => dshort(t) + ", " + clock(t).toLowerCase().replace(/\s/g, " ");
   const tailOf = (x) => (x.kind === "given" ? "from " + first(x.from || "") : x.kind === "own" ? "my task" : x.kind === "fu" ? "follow-up" : "plot file");
@@ -273,7 +273,7 @@
     const done = mine.filter((x) => x.done && x.doneAt >= da && x.doneAt < db).sort((a, b) => b.doneAt - a.doneAt);
     const isLate = (x) => x.promise && x.doneAt - x.promise > T.GRACE;
     const onT = done.filter((x) => !isLate(x)), late = done.filter(isLate);
-    const chips = [["all", "All", over.length + up.length + uns.length], ["over", "Overdue", over.length], ["up", "Upcoming", up.length], ["uns", "Not scheduled", uns.length], ["done", "Done", done.length]];
+    const chips = [["all", "All", over.length + up.length + uns.length], ["over", "Overdue", over.length], ["up", "Upcoming", up.length], ["uns", "No date", uns.length], ["done", "Done", done.length]];
     let html = `<div class="tp-chips">${chips.map(([k, l, n]) => `<button class="tp-chip ${S.tpChip === k ? "on" : ""}" data-tpchip="${k}">${l} <b>${n}</b>${k === "done" ? " ▾" : ""}</button>`).join("")}
       ${S.tpChip === "done" ? `<span class="tp-sep"></span><select class="tp-sel" id="tpdoneper" aria-label="Done in">${T.PERIODS.map(([k, l]) => `<option value="${k}" ${S.tpDonePer === k ? "selected" : ""}>${l}</option>`).join("")}</select><button class="tp-chip ok ${S.tpDoneSub === "on" ? "on" : ""}" data-tpdsub="on">✓ On time <b>${onT.length}</b></button><button class="tp-chip late ${S.tpDoneSub === "late" ? "on" : ""}" data-tpdsub="late">Late <b>${late.length}</b></button>` : ""}${cardLegend}</div>`;
     const gh = (t, cls, n) => `<div class="tp-gh ${cls}">${t}<span class="tp-hint"> · ${n}</span></div>`;
@@ -291,7 +291,7 @@
       html += Object.keys(byDay).map(Number).sort((a, b) => a - b).map((k) => gh("UPCOMING · " + (k === t0 ? "TODAY" : k === T.addDays(t0, 1) ? "TOMORROW · " + dday(k).toUpperCase() : dday(k).toUpperCase()), k === t0 ? "navy" : "", byDay[k].length) + byDay[k].map((x) => taskRow(x, clock(x.due), "", now)).join("")).join("");
       if (!up.length && S.tpChip === "up") html += '<div class="tp-empty">Nothing coming up.</div>';
     }
-    if (S.tpChip === "all" || S.tpChip === "uns") html += uns.length ? gh("NOT SCHEDULED", "", uns.length + " · oldest first") + uns.map((x) => taskRow(x, x.created ? "added " + daysAgo(x.created, now) + " days ago" : "no date", x.created && x.created < now - c.grace * DAY ? "low" : "", now)).join("") : S.tpChip === "uns" ? '<div class="tp-empty">Every task has a date. 👍</div>' : "";
+    if (S.tpChip === "all" || S.tpChip === "uns") html += uns.length ? gh("NO DATE", "", uns.length + " · oldest first") + uns.map((x) => taskRow(x, x.created ? "added " + daysAgo(x.created, now) + " days ago" : "no date", x.created && x.created < now - c.grace * DAY ? "low" : "", now)).join("") : S.tpChip === "uns" ? '<div class="tp-empty">Every task has a date. 👍</div>' : "";
     if (S.tpChip === "all" && !over.length && !up.length && !uns.length) html += '<div class="tp-empty">No open tasks.</div>';
     return html;
   }

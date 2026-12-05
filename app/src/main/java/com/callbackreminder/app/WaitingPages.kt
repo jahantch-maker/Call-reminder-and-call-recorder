@@ -201,14 +201,14 @@ fun ToScheduleScreen(onBack: () -> Unit, only: Int? = null) {
         ) {
             item(key = "header") {
                 WaitingHeader(
-                    "To schedule", when (only) { 0 -> fus.size; 1 -> mine.size; else -> fus.size + mine.size },
-                    "No time set yet. Give each one a time, or open it to add what is missing.",
+                    "No date", when (only) { 0 -> fus.size; 1 -> mine.size; else -> fus.size + mine.size },
+                    "No date set yet. Give each one a time, or open it to add what is missing.",
                     fus.size, mine.size, tab, onBack, showTabs = only == null
                 ) { tab = it }
             }
             if (tab == 0) {
                 if (fus.isEmpty()) item(key = "empty-fu") {
-                    EmptyPicture(Icons.Rounded.DoneAll, "Nothing waiting", "A follow-up saved with No time shows here until it gets a time.")
+                    EmptyPicture(Icons.Rounded.DoneAll, "Nothing waiting", "A follow-up saved with no date shows here until it gets a time.")
                 }
                 itemsIndexed(fus, key = { _, t -> "fu-${t.id}" }) { i, t ->
                     Box(Modifier.animateItem()) { sched.Card(t, rowPos(i, fus.size), highlighted = outlined == t.id) }

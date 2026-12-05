@@ -562,7 +562,7 @@ private fun FollowUpsAll(
                     }
                 }
                 if (noTimeHere.isNotEmpty()) {
-                    item(key = "group-notime") { Box(Modifier.animateItem()) { DayHeader("No time yet", "${noTimeHere.size}", Tones.amber.fg) } }
+                    item(key = "group-notime") { Box(Modifier.animateItem()) { DayHeader("No date", "${noTimeHere.size}", Tones.amber.fg) } }
                     itemsIndexed(noTimeHere, key = { _, t -> "fu-${t.id}" }) { i, t ->
                         Box(Modifier.animateItem()) { sched.Card(t, rowPos(i, noTimeHere.size)) }
                     }

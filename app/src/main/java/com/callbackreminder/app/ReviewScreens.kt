@@ -197,7 +197,7 @@ object ReviewUi {
 }
 
 private fun whenLabel(at: Long, now: Long): String {
-    if (at <= 0L) return "No time"
+    if (at <= 0L) return "No date"
     val zone = ZoneId.systemDefault()
     val d = Instant.ofEpochMilli(at).atZone(zone)
     val today = LocalDate.now(zone)
@@ -290,7 +290,7 @@ fun ReviewPage(resumeKey: Int, onBack: () -> Unit, onOpenSettings: () -> Unit, o
         Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding())) {
             Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
-                Text("📋 Review", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                Text("📋 Review", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
                 IconButton(onClick = onOpenSettings) { Icon(Icons.Rounded.Settings, contentDescription = "Review settings") }
             }
             if (session.active) Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
@@ -306,8 +306,8 @@ fun ReviewPage(resumeKey: Int, onBack: () -> Unit, onOpenSettings: () -> Unit, o
             Button(
                 onClick = { start(if (tab == 0) ReviewSession.MODE_ALL else "tab:$tab") },
                 enabled = n > 0,
-                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 6.dp).height(40.dp),
-                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 8.dp).height(40.dp),
+                shape = RoundedCornerShape(22.dp),
                 contentPadding = PaddingValues(horizontal = 12.dp),
             ) {
                 Text(
@@ -319,9 +319,9 @@ fun ReviewPage(resumeKey: Int, onBack: () -> Unit, onOpenSettings: () -> Unit, o
                     fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
-            ChipHeading("REVIEW ORDER", modifier = Modifier.padding(start = 16.dp, bottom = 4.dp))
+            ChipHeading("REVIEW ORDER", modifier = Modifier.padding(start = 16.dp, top = 2.dp, bottom = 4.dp))
             BoxTabs(listOf("Parts", "👤 By person"), if (byPerson) 1 else 0, { byPerson = it == 1; ReviewSession.setByPerson(ctx, it == 1) },
-                Modifier.padding(horizontal = 12.dp))
+                Modifier.padding(horizontal = 12.dp), small = true)
             val kindColors = mapOf('m' to typeColor('m'), 'f' to typeColor('f'), 'a' to typeColor('a'))
             val lateRed = LateRed
             SwipePager(pager, Modifier.fillMaxWidth().weight(1f).padding(top = 6.dp)) { page ->
@@ -336,7 +336,7 @@ fun ReviewPage(resumeKey: Int, onBack: () -> Unit, onOpenSettings: () -> Unit, o
                         item(key = "empty-$page") {
                             Text(
                                 if (page == 1) "✓ Nothing needs you right now" else "Nothing here",
-                                color = if (page == 1) Tones.done.fg else cs.onSurfaceVariant, fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                                color = if (page == 1) Tones.done.fg else cs.onSurfaceVariant, fontWeight = FontWeight.Bold, fontSize = 13.sp,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                 modifier = Modifier.fillMaxWidth().padding(top = 30.dp),
                             )
@@ -360,15 +360,15 @@ fun ReviewPage(resumeKey: Int, onBack: () -> Unit, onOpenSettings: () -> Unit, o
                         }
                     }
                     fun head(key: String, label: String, color: Color, mode: String, dot: Color? = null) = item(key = key) {
-                        Row(Modifier.fillMaxWidth().padding(top = 6.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().padding(top = 4.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (dot != null) {
                                 Box(Modifier.size(8.dp).clip(RoundedCornerShape(2.dp)).background(dot))
                                 Spacer(Modifier.width(6.dp))
                             }
-                            Text(label, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.5.sp, color = color,
+                            Text(label, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.6.sp, color = color,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                             Text(
-                                "▶ Start", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = Tones.done.fg, maxLines = 1,
+                                "▶ Start", fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, color = Tones.done.fg, maxLines = 1,
                                 modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Tones.done.bg).clickable { start(mode) }
                                     .padding(horizontal = 11.dp, vertical = 4.dp),
                             )
@@ -724,7 +724,7 @@ fun ReviewSessionScreen(resumeKey: Int, onBack: () -> Unit) {
 
     /** ⊘ Remove time: to To schedule (a follow-up's call and texts stop), with Undo, and on to the next task. */
     fun removeTime(item: ReviewItem) {
-        handled(item, "Time removed · in To schedule · ${item.title}") {
+        handled(item, "Time removed · now No date · ${item.title}") {
             val extra: (() -> Unit)? = when (item.kind) {
                 ReviewItem.Kind.MY_TASK -> {
                     MyTaskStore.get(item.id)?.let { t -> MyTaskStore.edit(t.id, t.title, t.note, 0L, t.name, t.number, remindBefore = emptyList()) }
@@ -1297,8 +1297,8 @@ private fun CardTop(
         Text(
             when (item.kind) {
                 ReviewItem.Kind.CALL, ReviewItem.Kind.TEXT -> "LATE FOLLOW-UP"
-                ReviewItem.Kind.SCHED_FU -> "TO SCHEDULE · FOLLOW-UP"
-                ReviewItem.Kind.SCHED_MY -> "TO SCHEDULE · MY TASK"
+                ReviewItem.Kind.SCHED_FU -> "NO DATE · FOLLOW-UP"
+                ReviewItem.Kind.SCHED_MY -> "NO DATE · MY TASK"
                 ReviewItem.Kind.MY_TASK -> "LATE MY TASK"
                 else -> "REPLIED · CHECK IT"
             },
@@ -1548,11 +1548,11 @@ private fun SessionSummary(
             }
 
             if (open.isNotEmpty()) {
-                BoxTabs(listOf("All · ${open.size}", "Timed · ${timed.size}", "No time · ${untimed.size}"), tab, { tab = it })
+                BoxTabs(listOf("All · ${open.size}", "Timed · ${timed.size}", "No date · ${untimed.size}"), tab, { tab = it })
                 Text(
                     when (tab) {
                         1 -> "Had a time. Move them to tomorrow, same time, or leave them for now."
-                        2 -> "No time yet. Give them one time together, or leave them for now."
+                        2 -> "No date yet. Give them one time together, or leave them for now."
                         else -> "Everything still open. Untick any you want to keep out."
                     },
                     style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant
@@ -1573,7 +1573,7 @@ private fun SessionSummary(
                                     it0,
                                     listOf(
                                         it0.person.ifBlank { if (it0.isMine) "My task" else "" },
-                                        if (it0.at > 0L) Fmt.timeOnly(it0.at) else "no time",
+                                        if (it0.at > 0L) Fmt.timeOnly(it0.at) else "no date",
                                         Held.label(Held.count(ctx, it0)),
                                     ),
                                     Modifier.weight(1f)

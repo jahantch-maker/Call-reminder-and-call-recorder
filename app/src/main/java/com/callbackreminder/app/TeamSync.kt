@@ -783,7 +783,7 @@ object TeamSync {
     internal fun waitForHim(c: Context, call: Reminder, who: String, lead: String = "") {
         if (call.done) ReminderStore.reopen(call.id)
         val open = ReminderStore.get(call.id)?.takeIf { !it.done } ?: return
-        FollowUps.removeTime(c, open, FollowUps.text(open.linkId), why = "${lead}Waiting for $who's deadline · To schedule")
+        FollowUps.removeTime(c, open, FollowUps.text(open.linkId), why = "${lead}Waiting for $who's deadline · No date")
     }
 
     /** Remove member › give his tasks to someone else: your follow-up now names the new person. */

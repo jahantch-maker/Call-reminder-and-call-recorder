@@ -7,7 +7,7 @@
     <string name="widget_my_tasks_label">My tasks</string>
     <string name="widget_my_tasks_desc">One of your task lists with Done</string>
     <string name="widget_review_label">Review</string>
-    <string name="widget_review_desc">To review, To schedule and Overdue counts with Start review</string>
+    <string name="widget_review_desc">To review, No date and Overdue counts with Start review</string>
     <string name="widget_daily_label">Daily ticks</string>
     <string name="widget_daily_desc">Today\'s Dossier items to tick and your score</string>
     <string name="widget_quick_add_label">Quick add</string>

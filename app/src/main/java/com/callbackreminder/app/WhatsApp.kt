@@ -48,7 +48,7 @@ object WhatsApp {
     private val dueFmt = DateTimeFormatter.ofPattern("d MMM, h:mm a", Locale.getDefault())
 
     fun dueLabel(at: Long): String =
-        if (at <= 0L) "No time" else Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).format(dueFmt)
+        if (at <= 0L) "No date" else Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).format(dueFmt)
 
     /** The reminder with your wording. A missing task number drops its "Task {number}:" part. */
     fun message(c: Context, code: String, task: String, due: Long, name: String): String {

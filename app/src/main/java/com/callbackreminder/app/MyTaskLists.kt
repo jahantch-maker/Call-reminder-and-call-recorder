@@ -861,7 +861,7 @@ internal fun allGroups(all: List<MyTask>, now: Long): List<Pair<String, List<MyT
         .groupBy { Instant.ofEpochMilli(it.dueAt).atZone(zone).toLocalDate() }
         .toSortedMap()
         .map { (day, list) -> (if (day == today) "Today" else RowFmt.dayTitle(day)) to list }
-    return (listOf(PINNED to pinned, "Overdue" to overdue) + days + listOf("No time yet" to tasks.filter { !it.timed }.sortedBy { it.createdAt }))
+    return (listOf(PINNED to pinned, "Overdue" to overdue) + days + listOf("No date" to tasks.filter { !it.timed }.sortedBy { it.createdAt }))
         .filter { it.second.isNotEmpty() }
 }
 

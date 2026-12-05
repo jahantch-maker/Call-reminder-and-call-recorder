@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -63,6 +64,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -78,7 +80,7 @@ import kotlinx.coroutines.flow.StateFlow
 enum class TimeIcons { NONE, CALL, TEXT, BOTH }
 
 /**
- * One task. [time] null shows the orange "⏱ No time yet". [pos] set draws the card's own block (rounded at the
+ * One task. [time] null shows the orange "⏱ No date". [pos] set draws the card's own block (rounded at the
  * ends of its group, thin lines between); left null it sits in a [TaskGroup]. [expandedContent] slides open under
  * the text when [expanded].
  */
@@ -113,7 +115,7 @@ fun TaskCard(
     banner: CardBanner? = null,
     /** 🔴 Urgent: the whole card in a deep red tint (light pink in day mode) until it is done. */
     urgent: Boolean = false,
-    /** False hides "⏱ No time yet" (a task given to you shows its promise chip instead). */
+    /** False hides "⏱ No date" (a task given to you shows its promise chip instead). */
     noTimeChip: Boolean = true,
     /** Plot files: the sand card tint (a plot step). */
     tint: Color? = null,
@@ -255,7 +257,7 @@ fun TimeBox(time: String?, late: Boolean, icons: TimeIcons = TimeIcons.NONE) {
             if (icons == TimeIcons.TEXT || icons == TimeIcons.BOTH) Icon(Icons.Rounded.Sms, null, Modifier.size(13.dp))
         }
     })
-    if (time == null) TaskChip("⏱ No time yet", CHIP_ORANGE, icon = iconRow)
+    if (time == null) TaskChip("⏱ No date", CHIP_ORANGE, icon = iconRow)
     else TaskChip(time, if (late) CHIP_RED else CHIP_PLAIN, icon = iconRow)
 }
 
@@ -452,26 +454,30 @@ fun BoxTabs(
     labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier.fillMaxWidth(),
     /** Many tabs (Needs you): smaller text on two lines ("Overdue\n6"), so none is cut at any display size. */
     compact: Boolean = false,
+    /** Slim switch (Review order): 34 dp, 12.5 sp, grows if the phone's text is large. */
+    small: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(shape = RoundedCornerShape(14.dp), color = cs.surfaceVariant, modifier = modifier) {
-        Row(Modifier.padding(4.dp)) {
+    Surface(shape = RoundedCornerShape(if (small) 12.dp else 14.dp), color = cs.surfaceVariant, modifier = modifier) {
+        Row(Modifier.padding(if (small) 3.dp else 4.dp)) {
             labels.forEachIndexed { i, label ->
                 val on = i == selected
                 val fill by animateColorAsState(if (on) cs.surface else Color.Transparent, tween(200), label = "boxTab")
                 val ink by animateColorAsState(if (on) cs.primary else cs.onSurfaceVariant, tween(200), label = "boxTabInk")
                 Surface(
                     onClick = { onSelect(i) },
-                    shape = RoundedCornerShape(11.dp),
+                    shape = RoundedCornerShape(if (small) 10.dp else 11.dp),
                     color = fill,
                     shadowElevation = if (on) 1.dp else 0.dp,
-                    modifier = Modifier.weight(1f).height(if (compact) 44.dp else 40.dp)
+                    modifier = Modifier.weight(1f).then(if (small) Modifier.heightIn(min = 30.dp) else Modifier.height(if (compact) 44.dp else 40.dp))
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         if (compact) Text(label, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = ink, maxLines = 2,
                             fontSize = 12.sp, lineHeight = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp))
-                        else Text(label, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = ink, maxLines = 1)
+                        else Text(label, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = ink, maxLines = 1,
+                            fontSize = if (small) 12.5.sp else TextUnit.Unspecified, overflow = TextOverflow.Ellipsis,
+                            modifier = if (small) Modifier.padding(vertical = 6.dp) else Modifier)
                     }
                 }
             }
@@ -490,7 +496,7 @@ fun WaitingLink(count: Int, onClick: () -> Unit) {
         Icon(Icons.Rounded.Schedule, contentDescription = null, tint = NoTimeFg, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(6.dp))
         Text(
-            "$count waiting for a time",
+            "$count with no date",
             color = NoTimeFg,
             fontWeight = FontWeight.Bold,
             fontSize = 14.sp,

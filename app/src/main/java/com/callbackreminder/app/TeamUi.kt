@@ -946,7 +946,7 @@ fun TeamNotDoneSheet(t: TeamTask, onSent: () -> Unit = {}, onDismiss: () -> Unit
                     onPick = { due = it },
                 )
             }
-            if (!iPick) Text("${t.toFirst}'s task goes back to his To schedule; he picks a new deadline.", fontSize = 12.sp, color = cs.onSurfaceVariant)
+            if (!iPick) Text("${t.toFirst}'s task goes back to his No date list; he picks a new deadline.", fontSize = 12.sp, color = cs.onSurfaceVariant)
             Button(
                 onClick = {
                     val reason = listOfNotNull(why, more.trim().takeIf { it.isNotEmpty() }).joinToString(" · ")
