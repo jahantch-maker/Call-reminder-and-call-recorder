@@ -29,6 +29,14 @@ object ChangeLog {
 
     val entries = listOf(
         Entry(
+            "0.67.2", "5 Dec",
+            new = listOf(),
+            fixed = listOf(
+                "🎤 Voice in the New follow-up window: one tap now records hands free, like in New My task",
+                "While a voice note records, its bar sits where Cancel and Save are, so the window no longer grows and shrinks",
+            ),
+        ),
+        Entry(
             "0.67.1", "5 Dec",
             new = listOf(
                 "Tasks with no time are called No date everywhere: Review session, task chips, Settings, the widget and WhatsApp lists",
