@@ -134,13 +134,12 @@ internal fun TaskSheet(
                     CompositionLocalProvider(LocalSheetVoice provides voice) { content() }
                     Spacer(Modifier.height(12.dp))
                 }
-                // 🎤 Voice recording: its bar sits right above Cancel / Save (and the keyboard), like the Timeline's.
-                voice.value?.takeIf { it.active }?.let { rec ->
-                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
-                    VoiceRecBar(rec)
-                }
                 HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
-                Row(
+                // 🎤 Voice recording (5 Dec): its one-line bar takes the place of Cancel / Save at the same height, so the
+                // window never grows or jumps; Cancel / Save come back once the note is sent or deleted.
+                val rec = voice.value?.takeIf { it.active }
+                if (rec != null) VoiceRecBar(rec, Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 10.dp + navBarMissing()), oneLine = true)
+                else Row(
                     Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 10.dp + navBarMissing()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
