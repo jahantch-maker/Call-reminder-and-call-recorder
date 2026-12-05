@@ -29,6 +29,22 @@ object ChangeLog {
 
     val entries = listOf(
         Entry(
+            "0.67.3", "5 Dec",
+            new = listOf(
+                "Timeline: one chat look everywhere (team tasks, My tasks, follow-ups, Helping): slimmer bubbles, the time at the end of the text, a small tail on the first message",
+                "Timeline: each action line starts with its time in bold, the words right after it in grey",
+                "Message bar: 📷 next to the 🎙 button; inside the box only 🎤 voice typing and @",
+                "Follow-ups with no date now have a Timeline link too",
+                "Home › Needs you: 💬 Mentioned you, when someone @mentions you on a Timeline",
+                "Hold to call: 0.5, 1 or 1.5 seconds",
+                "Home: taller Needs you, Overdue and No date rows, thicker bars",
+            ),
+            fixed = listOf(
+                "The \"Done late, why?\" window no longer comes back for a task that was opened again or deleted",
+                "Voice notes kept online look the same as all other voice notes",
+            ),
+        ),
+        Entry(
             "0.67.2", "5 Dec",
             new = listOf(),
             fixed = listOf(

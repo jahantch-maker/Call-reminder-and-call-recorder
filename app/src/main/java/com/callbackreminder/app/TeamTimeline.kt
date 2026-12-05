@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -70,6 +71,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -202,6 +205,7 @@ fun TeamTimelineScreen(onBack: () -> Unit) {
             withDayChips((lines + msgs.orEmpty().map { TimelineItem.Msg(it) }).sortedBy { it.at }) { it.at }
         }
         val items = rows
+        val firsts = remember(items) { runFirsts(items) { (it as? TimelineItem.Msg)?.m?.fromUid } }
         val photos = remember(msgs) { msgs.orEmpty().filter { it.kind == Team.PHOTO && it.data != null } }
         var viewing by remember { mutableStateOf<Int?>(null) }
         val list = rememberLazyListState()
@@ -210,20 +214,21 @@ fun TeamTimelineScreen(onBack: () -> Unit) {
         LazyColumn(
             state = list,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            // 5 Dec WhatsApp spacing: 2 dp inside a run of one person's bubbles, 6 dp before a new run (see chatGap).
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
         ) {
-            items(items, key = {
+            itemsIndexed(items, key = { _, it ->
                 when (it) {
                     is DayChip -> "d${TimelineDates.day(it.at)}"
                     is TimelineItem.Msg -> "m" + it.m.id
                     else -> "l${(it as TimelineItem.Line).at}${it.text.hashCode()}"
                 }
-            }) { item ->
+            }) { i, item ->
                 when (item) {
                     is DayChip -> DayChipView(item.label)
                     is TimelineItem.Line -> TimelineLogRow(item.at, item.text)
-                    is TimelineItem.Msg -> TeamBubble(t, item.m, mine = item.m.fromUid == me,
+                    is TimelineItem.Msg -> TeamBubble(t, item.m, mine = item.m.fromUid == me, first = firsts[i],
+                        modifier = Modifier.padding(top = chatGap(true, firsts[i])),
                         selected = item.m.id in selected, selecting = selected.isNotEmpty(),
                         onToggle = { selected = if (item.m.id in selected) selected - item.m.id else selected + item.m.id },
                         onPhoto = { viewing = photos.indexOfFirst { p -> p.id == item.m.id }.coerceAtLeast(0) })
@@ -301,90 +306,84 @@ private fun playedByAll(t: TeamTask, m: TeamMsg): Boolean = recipients(t, m).all
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun TeamBubble(
-    t: TeamTask, m: TeamMsg, mine: Boolean, selected: Boolean, selecting: Boolean, onToggle: () -> Unit, onPhoto: () -> Unit,
+    t: TeamTask, m: TeamMsg, mine: Boolean, first: Boolean, modifier: Modifier = Modifier,
+    selected: Boolean, selecting: Boolean, onToggle: () -> Unit, onPhoto: () -> Unit,
 ) {
-    val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
+    // 5 Dec Only two people talk here, so no names: just a label for Stuck, photo proof and the first notes with the task.
     val (bg, label) = when (m.tag) {
         Team.STUCK -> StuckBg to "⚠ ${m.fromFirst} is stuck"
-        Team.PROOF -> ProofBg to "📷 ${m.fromFirst} · photo proof"
-        Team.BRIEF -> (if (mine) cs.primaryContainer else cs.surface) to "${m.fromFirst} · with the task"
-        else -> (if (mine) cs.primaryContainer else cs.surface) to (if (mine) null else m.fromFirst)
+        Team.PROOF -> ProofBg to "📷 Photo proof"
+        Team.BRIEF -> (if (mine) cs.primaryContainer else cs.surface) to (if (first) "With the task" else null)
+        else -> (if (mine) cs.primaryContainer else cs.surface) to null
     }
     val fg = when (m.tag) { Team.STUCK -> StuckFg; Team.PROOF -> ProofFg; else -> if (mine) cs.onPrimaryContainer else cs.onSurface }
+    val metaColor = fg.copy(alpha = 0.7f)
     val (ticks, blue) = if (mine) tickState(t, m) else 0 to false
+    val tickMarks: @Composable RowScope.() -> Unit = {
+        if (mine) { if (ticks == 0) Text("🕓", fontSize = 10.sp) else TickMarks(ticks == 2, if (blue) Ticks.BLUE else Ticks.GREY) }
+    }
+    val meta: @Composable () -> Unit = { BubbleMeta(m.at, metaColor, ticks = tickMarks) }
     // The whole row answers a long press (and, once something is selected, a tap): not only the bubble.
-    Box(
-        Modifier.fillMaxWidth()
-            .background(if (selected) cs.primary.copy(alpha = 0.18f) else Color.Transparent)
+    ChatBubbleRow(
+        mine, tail = first, bg = bg,
+        modifier = modifier.background(if (selected) cs.primary.copy(alpha = 0.18f) else Color.Transparent)
             .combinedClickable(onClick = { if (selecting) onToggle() }, onLongClick = onToggle),
-        contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart,
+        // Once something is selected every tap on the row picks or drops it, whatever is under the finger.
+        overlay = { if (selecting) Box(Modifier.matchParentSize().clickable(onClick = onToggle)) },
     ) {
-        Surface(
-            shape = RoundedCornerShape(16.dp), color = bg,
-            modifier = Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(16.dp)),
-        ) {
-            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                label?.let {
-                    Text(it, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = when (m.tag) {
-                        Team.STUCK, Team.PROOF -> fg; else -> cs.primary
-                    })
-                }
-                if (m.isDeleted) {
-                    Text("🚫 This message was deleted", fontSize = 14.sp, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, color = fg.copy(alpha = 0.7f))
-                    Text(Fmt.timeOnly(m.at), fontSize = 11.sp, color = fg.copy(alpha = 0.7f), modifier = Modifier.align(Alignment.End))
-                    return@Column
-                }
-                // N4 Shared from WhatsApp.
-                if (m.via == "whatsapp") Text("↪ from WhatsApp", fontSize = 11.sp, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, color = fg.copy(alpha = 0.7f))
-                when {
-                    m.fname.isNotEmpty() && m.data == null && !m.text.endsWith("(removed after 90 days)") ->
-                        if (m.kind == Team.VOICE) StoredVoice(t, m, fg) else StoredFile(m, fg, if (selecting) onToggle else null)
-                    m.kind == Team.VOICE && m.data != null -> VoicePlayer(
-                        m.id, m.data, m.durMs, m.wave, fg, modifier = Modifier.widthIn(min = 230.dp),
-                        onPlay = { TeamRepo.markPlayed(t.id, m) },
-                    ) {
-                        // The bubble's time and ticks share the voice note's time line.
-                        Text(Fmt.timeOnly(m.at), fontSize = 11.sp, color = fg.copy(alpha = 0.7f))
-                        if (mine) {
-                            Icon(Icons.Rounded.Mic, contentDescription = if (playedByAll(t, m)) "Played" else "Not played yet",
-                                tint = if (playedByAll(t, m)) Ticks.BLUE else Ticks.GREY, modifier = Modifier.padding(start = 3.dp).size(14.dp))
-                            Spacer(Modifier.width(3.dp))
-                            if (ticks == 0) Text("🕓", fontSize = 10.sp) else TickMarks(ticks == 2, if (blue) Ticks.BLUE else Ticks.GREY)
-                        }
-                    }
-                    m.kind == Team.PHOTO && m.data != null -> {
-                        val bmp = remember(m.id) { TeamMedia.bitmap(m.data)?.asImageBitmap() }
-                        if (bmp != null) Image(
-                            bmp, contentDescription = "Photo", contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(220.dp, 160.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = if (selecting) onToggle else onPhoto)
-                        )
-                    }
-                    m.kind != Team.TEXT -> Text("(removed after ${Team.MEDIA_DAYS} days)", fontSize = 12.sp, color = fg.copy(alpha = 0.7f))
-                }
-                if (m.text.isNotBlank()) {
-                    // "↩ Name: quoted text" on the first line is a reply: shown as a small quote above the message.
-                    val quoted = m.text.startsWith("↩ ") && m.text.contains('\n')
-                    if (quoted) {
-                        Text(
-                            m.text.substringBefore('\n').removePrefix("↩ "), fontSize = 12.sp, color = fg.copy(alpha = 0.75f), maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(fg.copy(alpha = 0.10f)).padding(6.dp),
-                        )
-                    }
-                    Text(mentionStyled(if (quoted) m.text.substringAfter('\n') else m.text, rememberMentionTags(), mentionBlue()), color = fg, fontSize = 15.sp)
-                }
-                if (!(m.kind == Team.VOICE && m.data != null)) Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(Fmt.timeOnly(m.at), fontSize = 11.sp, color = fg.copy(alpha = 0.7f))
-                    if (mine) {
-                        if (ticks == 0) Text("🕓", fontSize = 10.sp)
-                        else TickMarks(ticks == 2, if (blue) Ticks.BLUE else Ticks.GREY)
-                    }
-                }
+        label?.let {
+            Text(it, fontSize = 11.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.ExtraBold, color = when (m.tag) {
+                Team.STUCK, Team.PROOF -> fg; else -> cs.primary
+            }, modifier = Modifier.padding(bottom = 2.dp))
+        }
+        if (m.isDeleted) {
+            BubbleText(AnnotatedString("🚫 This message was deleted"), fg.copy(alpha = 0.7f)) { BubbleMeta(m.at, metaColor) }
+            return@ChatBubbleRow
+        }
+        // N4 Shared from WhatsApp.
+        if (m.via == "whatsapp") Text("↪ from WhatsApp", fontSize = 11.sp, lineHeight = 14.sp, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, color = metaColor)
+        val voiceEnd: @Composable RowScope.() -> Unit = {
+            // The bubble's time and ticks share the voice note's time line; your 🎙 goes blue once played.
+            Text(Fmt.timeOnly(m.at), fontSize = 11.sp, lineHeight = 13.sp, color = metaColor)
+            if (mine) {
+                Icon(Icons.Rounded.Mic, contentDescription = if (playedByAll(t, m)) "Played" else "Not played yet",
+                    tint = if (playedByAll(t, m)) Ticks.BLUE else Ticks.GREY, modifier = Modifier.padding(start = 3.dp).size(13.dp))
+                Spacer(Modifier.width(3.dp))
+                tickMarks()
             }
         }
-        // Once something is selected every tap on the row picks or drops it, whatever is under the finger.
-        if (selecting) Box(Modifier.matchParentSize().clickable(onClick = onToggle))
+        val stored = m.fname.isNotEmpty() && m.data == null && !m.text.endsWith("(removed after 90 days)")
+        val voice = m.kind == Team.VOICE && (m.data != null || stored)
+        when {
+            stored -> if (m.kind == Team.VOICE) StoredVoice(t, m, fg, voiceEnd) else StoredFile(m, fg, if (selecting) onToggle else null)
+            m.kind == Team.VOICE && m.data != null -> VoicePlayer(
+                m.id, m.data, m.durMs, m.wave, fg, modifier = Modifier.bubbleVoice(),
+                onPlay = { TeamRepo.markPlayed(t.id, m) }, end = voiceEnd,
+            )
+            m.kind == Team.PHOTO && m.data != null -> {
+                val bmp = remember(m.id) { TeamMedia.bitmap(m.data)?.asImageBitmap() }
+                if (bmp != null) Image(
+                    bmp, contentDescription = "Photo", contentScale = ContentScale.Crop,
+                    modifier = Modifier.bubblePhoto().clickable(onClick = if (selecting) onToggle else onPhoto)
+                )
+            }
+            m.kind != Team.TEXT -> Text("(removed after ${Team.MEDIA_DAYS} days)", fontSize = 12.sp, lineHeight = 16.sp, color = metaColor)
+        }
+        if (m.text.isNotBlank()) {
+            // "↩ Name: quoted text" on the first line is a reply: shown as a small quote above the message.
+            val quoted = m.text.startsWith("↩ ") && m.text.contains('\n')
+            if (quoted) {
+                Text(
+                    m.text.substringBefore('\n').removePrefix("↩ "), fontSize = 12.sp, lineHeight = 16.sp, color = fg.copy(alpha = 0.75f), maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(vertical = 2.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(fg.copy(alpha = 0.10f)).padding(6.dp),
+                )
+            }
+            val body = mentionStyled(if (quoted) m.text.substringAfter('\n') else m.text, rememberMentionTags(), mentionBlue())
+            // A voice note's time is already on its own line; a text's time sits at the end of its last line.
+            if (voice) Text(body, color = fg, fontSize = 15.sp, lineHeight = 19.5.sp) else BubbleText(body, fg, meta)
+        } else if (!voice) BubbleMeta(m.at, metaColor, Modifier.align(Alignment.End).padding(top = 3.dp), ticks = tickMarks)
     }
 }
 
@@ -409,25 +408,28 @@ private fun StoredFile(m: TeamMsg, fg: Color, onTap: (() -> Unit)?) {
     }
 }
 
-/** N4 A voice note from WhatsApp or the phone, kept in Storage: loads on ▶, then plays like any voice note. */
+/**
+ * N4 A voice note from WhatsApp or the phone, kept in Storage. 5 Dec: it looks like every other voice note (▶, wave,
+ * speed, time); ▶ loads it, then it plays.
+ */
 @Composable
-private fun StoredVoice(t: TeamTask, m: TeamMsg, fg: Color) {
+private fun StoredVoice(t: TeamTask, m: TeamMsg, fg: Color, end: @Composable RowScope.() -> Unit) {
+    val ctx = LocalContext.current
     var bytes by remember(m.id) { mutableStateOf<ByteArray?>(null) }
     var loading by remember(m.id) { mutableStateOf(false) }
-    val b = bytes
-    if (b != null) VoicePlayer(m.id, b, m.durMs, m.wave, fg, modifier = Modifier.widthIn(min = 230.dp), onPlay = { TeamRepo.markPlayed(t.id, m) }) {}
-    else Row(
-        Modifier.widthIn(min = 200.dp).clip(RoundedCornerShape(10.dp)).background(fg.copy(alpha = 0.08f))
-            .clickable(enabled = m.url.isNotBlank() && !loading) { loading = true; TeamFiles.bytes(m.url) { bytes = it; loading = false } }.padding(10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text("▶", fontSize = 22.sp, color = fg)
-        Text(
-            "🎤 Voice note" + (m.durMs.takeIf { it > 0L }?.let { " · " + TeamMedia.duration(it) } ?: "") +
-                when { m.url.isBlank() -> " · uploading…"; loading -> " · loading…"; else -> "" },
-            color = fg, fontSize = 14.sp,
-        )
-    }
+    VoicePlayer(
+        m.id, bytes, m.durMs, m.wave, fg, modifier = Modifier.bubbleVoice(), onPlay = { TeamRepo.markPlayed(t.id, m) },
+        onLoad = if (m.url.isBlank() || loading) null else ({
+            loading = true
+            TeamFiles.bytes(m.url) { b ->
+                bytes = b
+                loading = false
+                if (b != null) { TeamMedia.play(ctx, m.id, b); TeamRepo.markPlayed(t.id, m) }
+            }
+        }),
+        status = when { m.url.isBlank() -> "uploading…"; loading -> "loading…"; else -> null },
+        end = end,
+    )
 }
 
 /** WhatsApp's Message info: when it was sent and, per person, delivered / seen / played. */

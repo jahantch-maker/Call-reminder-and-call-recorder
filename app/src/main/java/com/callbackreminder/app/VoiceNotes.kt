@@ -94,8 +94,11 @@ fun VoicePlayer(
     wave: String,
     fg: Color,
     modifier: Modifier = Modifier,
-    button: Dp = 36.dp,
+    button: Dp = 34.dp,
     onPlay: () -> Unit = {},
+    /** 5 Dec A note kept online (not on the phone yet): ▶ asks for it; [status] ("loading…") shows in place of its length. */
+    onLoad: (() -> Unit)? = null,
+    status: String? = null,
     end: @Composable RowScope.() -> Unit = {},
 ) {
     val ctx = LocalContext.current
@@ -121,16 +124,16 @@ fun VoicePlayer(
     Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(
-                onClick = { if (bytes != null) { TeamMedia.play(ctx, id, bytes); if (!running) onPlay() } },
-                enabled = bytes != null,
+                onClick = { if (bytes != null) { TeamMedia.play(ctx, id, bytes); if (!running) onPlay() } else onLoad?.invoke() },
+                enabled = bytes != null || onLoad != null,
                 modifier = Modifier.size(button).clip(CircleShape).background(cs.primary),
             ) {
                 Icon(if (running) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = if (running) "Pause" else "Play", tint = cs.onPrimary)
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(6.dp))
             Box(
-                Modifier.weight(1f).height(30.dp)
+                Modifier.weight(1f).height(26.dp)
                     .pointerInput(id, bytes) {
                         detectTapGestures { o ->
                             if (bytes != null) {
@@ -155,7 +158,7 @@ fun VoicePlayer(
                         }
                     },
             ) {
-                WaveBars(bars, shown, fg, dot = true, big = drag != null, modifier = Modifier.fillMaxWidth().height(30.dp))
+                WaveBars(bars, shown, fg, dot = true, big = drag != null, modifier = Modifier.fillMaxWidth().height(26.dp))
             }
             Spacer(Modifier.width(6.dp))
             Text(
@@ -165,10 +168,11 @@ fun VoicePlayer(
                     .clickable { TeamMedia.cycleSpeed(ctx) }.padding(horizontal = 8.dp, vertical = 3.dp),
             )
         }
-        Row(Modifier.fillMaxWidth().padding(start = button + 8.dp, top = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = button + 6.dp), verticalAlignment = Alignment.CenterVertically) {
             val at = drag ?: if (loaded) pos else -1f
             Text(
-                if (at >= 0f) TeamMedia.duration((durMs * at).toLong()) else TeamMedia.duration(durMs),
+                status ?: if (at >= 0f) TeamMedia.duration((durMs * at).toLong()) else TeamMedia.duration(durMs),
+                lineHeight = 14.sp,
                 fontSize = if (drag != null) 12.5.sp else 11.5.sp,
                 fontWeight = if (drag != null) FontWeight.Bold else FontWeight.Normal,
                 color = if (drag != null) VoiceGreen else fg.copy(alpha = 0.75f),
