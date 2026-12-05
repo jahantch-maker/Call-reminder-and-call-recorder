@@ -326,10 +326,10 @@ fun SearchScreen(
                 onOpenCalls()
             }
         },
-        "To schedule" to waiting.filter { t -> task(t.note) || task(t.message) || name(t.name) || name(t.title) || num(t.number) }
+        "No date" to waiting.filter { t -> task(t.note) || task(t.message) || name(t.name) || name(t.title) || num(t.number) }
             .sortedByDescending { it.createdAt }
             .map { t ->
-                Hit(t.headline, listOfNotNull(t.title.takeIf { t.number.isNotBlank() || t.name.isNotBlank() }, "no time yet").joinToString(" · "), false, Icons.Rounded.Schedule, rk = "sched:${t.id}") {
+                Hit(t.headline, listOfNotNull(t.title.takeIf { t.number.isNotBlank() || t.name.isNotBlank() }, "no date").joinToString(" · "), false, Icons.Rounded.Schedule, rk = "sched:${t.id}") {
                     ToScheduleUi.show.value = t.id
                     onOpenToSchedule()
                 }
@@ -344,7 +344,7 @@ fun SearchScreen(
         "My tasks" to myTasks.filter { m -> task(m.title) || note(m.note) || name(m.name) || name(m.personTitle) || num(m.number) }.map { m ->
             Hit(
                 m.title,
-                listOfNotNull(MyTaskStore.realListName(m.listId), if (m.timed) Fmt.dueLabel(m.dueAt) else "no time yet", m.personTitle.takeIf { m.hasPerson },
+                listOfNotNull(MyTaskStore.realListName(m.listId), if (m.timed) Fmt.dueLabel(m.dueAt) else "no date", m.personTitle.takeIf { m.hasPerson },
                     OnTime.doneText(ctx, m))
                     .joinToString(" · "),
                 m.done,

@@ -29,7 +29,7 @@ class TaskListTextTest {
             1. Send the map
                Due 25 Nov, 5:00 pm · T-12
 
-            *⏳ No time yet (1)*
+            *⏳ No date (1)*
             2. Visit plot 4
                T-14
 

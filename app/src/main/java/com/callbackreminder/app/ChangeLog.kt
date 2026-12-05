@@ -29,6 +29,17 @@ object ChangeLog {
 
     val entries = listOf(
         Entry(
+            "0.67.1", "5 Dec",
+            new = listOf(
+                "Tasks with no time are called No date everywhere: Review session, task chips, Settings, the widget and WhatsApp lists",
+            ),
+            fixed = listOf(
+                "Tighter spacing on every screen: text takes only the room it needs, so Home, Review and lists sit closer, like the design",
+                "Count pills on Home are wide again, and the Overdue and No date rows are their full height",
+                "Review session cards no longer show both “No time yet” and “No time”",
+            ),
+        ),
+        Entry(
             "0.67.0", "5 Dec",
             new = listOf(
                 "A new Home: today's date, one notice at a time, a Today ring for every kind of task, the Review card and This week",

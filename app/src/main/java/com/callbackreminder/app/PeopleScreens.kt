@@ -485,7 +485,7 @@ fun PersonScreen(resumeKey: Int, onBack: () -> Unit, onOpenItem: (WorkItem) -> U
                             Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf(
                                     Triple(0, "All", pendingTotal), Triple(1, "Late", late.size),
-                                    Triple(2, "No time", noTimeCount), Triple(3, "Scheduled", scheduled.size),
+                                    Triple(2, "No date", noTimeCount), Triple(3, "Scheduled", scheduled.size),
                                 ).forEach { (v, label, n) ->
                                     if (v == 0 || n > 0 || pendFilter == v) SmallChip(
                                         RowChip("$label $n", if (pendFilter == v) ChipTone.BLUE else ChipTone.MUTED, onClick = { pendFilter = v })
@@ -498,7 +498,7 @@ fun PersonScreen(resumeKey: Int, onBack: () -> Unit, onOpenItem: (WorkItem) -> U
                             item(key = "p-late") { WorkBlock(late, now, showPerson = false, onOpen = onOpenItem, snack = personSnack) }
                         }
                         if ((pendFilter == 0 || pendFilter == 2) && noTimeCount > 0) {
-                            item(key = "p-none-h") { DayHeader("No time yet", "$noTimeCount", Tones.amber.fg) }
+                            item(key = "p-none-h") { DayHeader("No date", "$noTimeCount", Tones.amber.fg) }
                             itemsIndexed(waiting, key = { _, t -> "fu-${t.id}" }) { i, t ->
                                 schedActions.Card(t, rowPos(i, waiting.size))
                             }

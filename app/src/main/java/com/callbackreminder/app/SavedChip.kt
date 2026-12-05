@@ -62,7 +62,7 @@ object SavedChip {
         val title: String,
         val outside: Boolean,
         val stamp: Long = System.currentTimeMillis(),
-        /** "Saved", "Saved to To schedule", "Sent to Hasnain"… */
+        /** "Saved", "Saved · No date", "Sent to Hasnain"… */
         val label: String = "Saved",
     )
 
@@ -85,7 +85,7 @@ object SavedChip {
         SmsStore.items.value.filter { it.id > m.text }.minByOrNull { it.id }
             ?.let { return Saved(Kind.TEXT, it.id, it.message, outside, label = label) }
         ToScheduleStore.items.value.filter { it.id > m.sched }.maxByOrNull { it.id }
-            ?.let { return Saved(Kind.SCHED, it.id, it.headline, outside, label = if (label == "Saved") "Saved to To schedule" else label) }
+            ?.let { return Saved(Kind.SCHED, it.id, it.headline, outside, label = if (label == "Saved") "Saved · No date" else label) }
         MyTaskStore.items.value.filter { it.id > m.mine }.maxByOrNull { it.id }
             ?.let { return Saved(Kind.MINE, it.id, it.title, outside, label = label) }
         return null

@@ -361,7 +361,7 @@ fun MyTaskTimeline(t: MyTask, onDismiss: () -> Unit) {
     // Tasks from before v0.31 have no lines yet: at least when they were made.
     val lines = t.events.ifEmpty { listOf(TaskEvent(t.createdAt, "Created")) }.map { TimelineLine(it.at, it.text) }
     val chips = listOfNotNull(
-        RowChip(if (t.done) "Done " + Fmt.dueLabel(t.doneAt) else if (t.timed) "☑ " + Fmt.dueLabel(t.dueAt) else "⏱ No time yet", ChipTone.MUTED),
+        RowChip(if (t.done) "Done " + Fmt.dueLabel(t.doneAt) else if (t.timed) "☑ " + Fmt.dueLabel(t.dueAt) else "⏱ No date", ChipTone.MUTED),
         t.personTitle.takeIf { t.hasPerson }?.let { RowChip("👤 " + (Names.first(it) ?: it), ChipTone.BLUE) },
     )
     val hidden = TeamRepo.activeNow && TeamLinks.isPrivate(ctx, t.id)
@@ -378,11 +378,11 @@ fun ScheduledTimeline(s: ToScheduleItem, onDismiss: () -> Unit) {
         LaunchedEffect(team.id) { TeamUi.openTimeline(team.id); onDismiss() }
         return
     }
-    val lines = (listOf(TimelineLine(s.createdAt, "Saved, no time yet")) +
+    val lines = (listOf(TimelineLine(s.createdAt, "Saved, no date")) +
         s.callEvents.map { TimelineLine(it.at, it.label, it.note) } +
         s.textLog.map { TimelineLine(it.at, "💬 " + it.status.label, it.detail) })
     val chips = listOfNotNull(
-        RowChip("⏱ No time yet", ChipTone.MUTED),
+        RowChip("⏱ No date", ChipTone.MUTED),
         s.title.takeIf { s.number.isNotBlank() || s.name.isNotBlank() }?.let { RowChip("👤 " + (Names.first(it) ?: it), ChipTone.BLUE) },
     )
     val sKey = if (s.linkId != 0L) "l:${s.linkId}" else "s:${s.id}"

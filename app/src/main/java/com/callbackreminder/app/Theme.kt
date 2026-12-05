@@ -8,6 +8,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
+import androidx.compose.ui.unit.em
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -110,23 +111,25 @@ val Manrope = FontFamily(
     Font(R.font.manrope_extrabold, FontWeight.Black),
 )
 
+// Line height follows each text's own size (em), never a fixed 24 sp, so small text has no empty band
+// above and below it (5 Dec: Home gaps and tall count pills). 1.4 keeps room for Urdu letters.
 private val AppTypography: Typography = Typography().let { t ->
     Typography(
-        displayLarge = t.displayLarge.copy(fontFamily = Manrope),
-        displayMedium = t.displayMedium.copy(fontFamily = Manrope),
-        displaySmall = t.displaySmall.copy(fontFamily = Manrope),
-        headlineLarge = t.headlineLarge.copy(fontFamily = Manrope, fontWeight = FontWeight.ExtraBold),
-        headlineMedium = t.headlineMedium.copy(fontFamily = Manrope, fontWeight = FontWeight.ExtraBold),
-        headlineSmall = t.headlineSmall.copy(fontFamily = Manrope, fontWeight = FontWeight.Bold),
-        titleLarge = t.titleLarge.copy(fontFamily = Manrope, fontWeight = FontWeight.Bold),
-        titleMedium = t.titleMedium.copy(fontFamily = Manrope, fontWeight = FontWeight.Bold),
-        titleSmall = t.titleSmall.copy(fontFamily = Manrope, fontWeight = FontWeight.Bold),
-        bodyLarge = t.bodyLarge.copy(fontFamily = Manrope),
-        bodyMedium = t.bodyMedium.copy(fontFamily = Manrope),
-        bodySmall = t.bodySmall.copy(fontFamily = Manrope),
-        labelLarge = t.labelLarge.copy(fontFamily = Manrope, fontWeight = FontWeight.Bold),
-        labelMedium = t.labelMedium.copy(fontFamily = Manrope, fontWeight = FontWeight.SemiBold),
-        labelSmall = t.labelSmall.copy(fontFamily = Manrope, fontWeight = FontWeight.SemiBold),
+        displayLarge = t.displayLarge.copy(fontFamily = Manrope, lineHeight = 1.25.em),
+        displayMedium = t.displayMedium.copy(fontFamily = Manrope, lineHeight = 1.25.em),
+        displaySmall = t.displaySmall.copy(fontFamily = Manrope, lineHeight = 1.25.em),
+        headlineLarge = t.headlineLarge.copy(fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, lineHeight = 1.25.em),
+        headlineMedium = t.headlineMedium.copy(fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, lineHeight = 1.25.em),
+        headlineSmall = t.headlineSmall.copy(fontFamily = Manrope, fontWeight = FontWeight.Bold, lineHeight = 1.25.em),
+        titleLarge = t.titleLarge.copy(fontFamily = Manrope, fontWeight = FontWeight.Bold, lineHeight = 1.3.em),
+        titleMedium = t.titleMedium.copy(fontFamily = Manrope, fontWeight = FontWeight.Bold, lineHeight = 1.3.em),
+        titleSmall = t.titleSmall.copy(fontFamily = Manrope, fontWeight = FontWeight.Bold, lineHeight = 1.3.em),
+        bodyLarge = t.bodyLarge.copy(fontFamily = Manrope, lineHeight = 1.4.em),
+        bodyMedium = t.bodyMedium.copy(fontFamily = Manrope, lineHeight = 1.4.em),
+        bodySmall = t.bodySmall.copy(fontFamily = Manrope, lineHeight = 1.4.em),
+        labelLarge = t.labelLarge.copy(fontFamily = Manrope, fontWeight = FontWeight.Bold, lineHeight = 1.4.em),
+        labelMedium = t.labelMedium.copy(fontFamily = Manrope, fontWeight = FontWeight.SemiBold, lineHeight = 1.4.em),
+        labelSmall = t.labelSmall.copy(fontFamily = Manrope, fontWeight = FontWeight.SemiBold, lineHeight = 1.4.em),
     )
 }
 

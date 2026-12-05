@@ -35,7 +35,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.TextStyle
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
@@ -49,6 +51,16 @@ import java.util.Locale
  * and This week. Today and This week open "Your days" (Today · Tomorrow · Upcoming).
  */
 
+/**
+ * 5 Dec (spacing like the mockup) Text on the new screens takes 1.2 × its size as line height, like the mockup's
+ * browser. Without it a small text kept the theme's 24 sp line, which added the extra gaps and made the count pills
+ * stand up.
+ */
+private val Tight = TextStyle(lineHeight = 1.2.em)
+
+@Composable
+internal fun TightText(content: @Composable () -> Unit) = ProvideTextStyle(LocalTextStyle.current.merge(Tight), content)
+
 /** The three kinds of task on Home: m My tasks, f Follow-ups, a Assigned to me (a My task a manager gave you). */
 internal object HomeKinds {
     fun of(ctx: Context, w: WorkItem, tasks: List<TeamTask>): Char = when (w.kind) {
@@ -61,7 +73,7 @@ internal object HomeKinds {
 /** The RB mark (web/logo.svg) in its own blue and the whole day ("Saturday 5 Dec"; "Sat 5 Dec" when that doesn't fit). */
 @Composable
 internal fun HomeHeader(today: LocalDate) {
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp, start = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+    TightText { Row(Modifier.fillMaxWidth().padding(top = 8.dp, start = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Image(
             painterResource(R.drawable.ic_rb_logo), contentDescription = "RB",
             colorFilter = ColorFilter.tint(Color(0xFF005E9A)), modifier = Modifier.size(40.dp).padding(end = 2.dp),
@@ -75,7 +87,7 @@ internal fun HomeHeader(today: LocalDate) {
             modifier = Modifier.weight(1f),
         )
         TopActions()
-    }
+    } }
 }
 
 /** One notice on Home ([NoticeSlot]). [hide] null: it can't be put off (data problem, Finish setup). */
@@ -116,7 +128,7 @@ internal fun NoticeSlot(notices: List<HomeNotice>) {
     }
     val cs = MaterialTheme.colorScheme
     val blue = cs.primary
-    Column(
+    TightText { Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(bg).border(1.dp, line, RoundedCornerShape(12.dp))
             .padding(start = 10.dp, end = 10.dp, top = 6.dp).animateContentSize(tween(200)),
     ) {
@@ -141,7 +153,7 @@ internal fun NoticeSlot(notices: List<HomeNotice>) {
             if (n.hide) Text("Later", fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold, color = cs.onSurfaceVariant, maxLines = 1,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { NoticeLater.later(ctx, n.key); tick++ }.padding(horizontal = 4.dp, vertical = 6.dp))
         }
-    }
+    } }
 }
 
 /** A white Home card. */
@@ -150,7 +162,7 @@ private fun HomeCard(onClick: (() -> Unit)? = null, content: @Composable ColumnS
     Surface(
         shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, shadowElevation = 1.dp,
         modifier = Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick) else Modifier),
-    ) { Column(Modifier.padding(12.dp), content = content) }
+    ) { TightText { Column(Modifier.padding(12.dp), content = content) } }
 }
 
 @Composable
@@ -275,17 +287,19 @@ internal fun ReviewCard(
             val fg = if (dark) lerp(bar, Color.White, 0.45f) else lerp(bar, Color.Black, 0.45f)
             val label = "${sec.emoji} ${sec.title}" + if (sec == ReviewSection.STUCK) list.first().chips.firstOrNull()?.let { " · $it needs help" }.orEmpty() else ""
             Row(
-                Modifier.padding(bottom = 4.dp).fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(bg)
+                Modifier.padding(bottom = 4.dp).fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(9.dp)).background(bg)
                     .clickable { onOpen(1, sec.key) }.padding(end = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.width(4.dp).height(30.dp).background(bar))
+                Box(Modifier.width(4.dp).fillMaxHeight().background(bar))
                 Spacer(Modifier.width(8.dp))
                 Text(label, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(vertical = 5.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("${list.size}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1,
-                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(bar).padding(horizontal = 7.dp))
+                // A wide pill (like the mockup), never taller than it is wide.
+                Text("${list.size}", fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(bar).widthIn(min = 22.dp).padding(horizontal = 7.dp))
                 Text("  ›", fontSize = 15.sp, color = fg.copy(alpha = 0.6f))
             }
         }
@@ -328,11 +342,11 @@ private fun SubHead(text: String) = Text(
 private fun SplitRow(label: String, color: Color, kinds: List<Char>, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Row(
-        Modifier.padding(bottom = 6.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(cs.surfaceVariant.copy(alpha = 0.5f))
+        Modifier.padding(bottom = 6.dp).fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(12.dp)).background(cs.surfaceVariant.copy(alpha = 0.5f))
             .clickable(onClick = onClick).padding(end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(4.dp).height(36.dp).background(color))
+        Box(Modifier.width(4.dp).fillMaxHeight().background(color))
         Spacer(Modifier.width(10.dp))
         Text(label, fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, modifier = Modifier.widthIn(min = 84.dp))
         Spacer(Modifier.width(8.dp))
@@ -343,7 +357,7 @@ private fun SplitRow(label: String, color: Color, kinds: List<Char>, onClick: ()
             }
         }
         Text("${kinds.size}", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = color, textAlign = TextAlign.End, maxLines = 1,
-            modifier = Modifier.widthIn(min = 30.dp))
+            modifier = Modifier.widthIn(min = 30.dp).padding(vertical = 8.dp))
         Text("  ›", color = cs.outline)
     }
 }
@@ -431,7 +445,7 @@ fun DaysScreen(resumeKey: Int, onBack: () -> Unit, onOpenItem: (WorkItem) -> Uni
         Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding())) {
             Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
-                Text("Your days", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+                Text("Your days", fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.ExtraBold)
             }
             UnderlineTabs(
                 listOf(UTab("t", "Today", todayList.size), UTab("m", "Tomorrow", tomorrowList.size), UTab("u", "Upcoming", later.values.sumOf { it.size })),
@@ -465,7 +479,7 @@ fun DaysScreen(resumeKey: Int, onBack: () -> Unit, onOpenItem: (WorkItem) -> Uni
                                     val hl = hlDay == d
                                     Text(
                                         d.format(DateTimeFormatter.ofPattern("EEEE d MMM", Locale.getDefault())) + " · ${l.size}",
-                                        fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
+                                        fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
                                         color = if (hl) cs.primary else cs.onSurface,
                                         modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(8.dp))
                                             .background(if (hl) cs.primary.copy(alpha = 0.12f) else Color.Transparent)

@@ -261,7 +261,7 @@ fun PageTitleRow(title: String, status: String, red: Boolean, noTime: Int = 0, o
                 modifier = Modifier.align(Alignment.Bottom).padding(bottom = 3.dp)
             )
             if (noTime > 0 && onNoTime != null) Text(
-                " · ⏱ $noTime no time ›", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = NeedOrange, maxLines = 1,
+                " · ⏱ $noTime no date ›", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = NeedOrange, maxLines = 1,
                 modifier = Modifier.align(Alignment.Bottom).padding(bottom = 3.dp).clickable(onClick = onNoTime)
             )
         }

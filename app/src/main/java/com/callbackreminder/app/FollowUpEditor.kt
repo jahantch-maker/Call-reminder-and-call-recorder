@@ -799,7 +799,7 @@ fun FollowUpDialog(
         val chip = !editing && SavedChip.showSince(mark, savedOutside, if (fromMyTask != null) "Moved to Follow-ups" else "Saved")
         if (!timed) {
             val needs = !hasPerson
-            if (needs || !chip) Toast.makeText(ctx, if (needs) "Saved to To schedule · add a person" else "Saved to To schedule", Toast.LENGTH_SHORT).show()
+            if (needs || !chip) Toast.makeText(ctx, if (needs) "Saved · No date · add a person" else "Saved · No date", Toast.LENGTH_SHORT).show()
         } else if (fromMyTask != null && !chip) {
             Toast.makeText(ctx, "Moved to Follow-ups", Toast.LENGTH_SHORT).show()
         }
@@ -935,7 +935,7 @@ fun FollowUpDialog(
                 }
             }
         }
-        if (!whenDone && hasPerson && teamMember == null) Text("🕘 No time yet: saved to To schedule", fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+        if (!whenDone && hasPerson && teamMember == null) Text("🕘 No date: it waits in the No date list", fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
 
         // Text him (green): only when the office allows texts, and never for a team member (the app delivers it).
@@ -1036,16 +1036,16 @@ fun SameTaskDialog(same: FollowUps.Same, onCancel: () -> Unit, onSaveNew: () -> 
     val who = Names.first(same.name) ?: same.name.ifBlank { "This person" }
     AlertDialog(
         onDismissRequest = onCancel,
-        title = { Text(if (waiting) "Already in To schedule" else "Already in Follow-ups") },
+        title = { Text(if (waiting) "Already in No date" else "Already in Follow-ups") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(if (waiting) "$who already has this task waiting for a time:" else "$who already has this task with a time:")
+                Text(if (waiting) "$who already has this task with no date:" else "$who already has this task with a time:")
                 Surface(shape = RoundedCornerShape(14.dp), color = cs.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(same.task, fontWeight = FontWeight.Bold, color = cs.onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             // The same chips as the cards.
-                            TaskChip(if (waiting) "📞 No time yet" else "📞 ${Fmt.dueLabel(same.due)}", if (waiting) CHIP_ORANGE else CHIP_PLAIN)
+                            TaskChip(if (waiting) "📞 No date" else "📞 ${Fmt.dueLabel(same.due)}", if (waiting) CHIP_ORANGE else CHIP_PLAIN)
                             TaskChip("👤 $who", CHIP_PLAIN)
                         }
                         if (same.savedAt > 0L) Text("Saved ${Fmt.dueLabel(same.savedAt)}", fontSize = 12.sp, color = cs.onSurfaceVariant)
@@ -1152,7 +1152,7 @@ internal fun FollowUpSummary(callOn: Boolean, due: Long?, textOn: Boolean, plan:
     Surface(shape = RoundedCornerShape(14.dp), color = if (compact) Color.Transparent else cs.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = if (compact) 0.dp else 12.dp, vertical = if (compact) 0.dp else 8.dp)) {
             if (lines.isEmpty()) {
-                Text("🕘 No time yet: saved to To schedule", style = textStyle)
+                Text("🕘 No date: it waits in the No date list", style = textStyle)
             }
             lines.forEach { (emoji, rest) ->
                 Text(
