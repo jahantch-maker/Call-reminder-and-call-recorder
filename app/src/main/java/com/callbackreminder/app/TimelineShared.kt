@@ -31,6 +31,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
@@ -77,6 +80,10 @@ object TimelineDates {
             .replace("Tomorrow, ", name(written.plusDays(1)))
             .replace("Yesterday, ", name(written.minusDays(1)))
     }
+
+    /** 5 Dec: "Sun 6 Dec, 9:00 am → Sun 6 Dec, 5:30 pm" says the date once: "Sun 6 Dec, 9:00 am → 5:30 pm". */
+    private val sameDay = Regex("""(?<=^|[·→(] )([^·→(),]+), (\d{1,2}:\d{2}\s?[AaPp]\.?[Mm]\.?) → \1, """)
+    fun oneDate(text: String): String = sameDay.replace(text) { m -> "${m.groupValues[1]}, ${m.groupValues[2]} → " }
 }
 
 /** [items] in time order with a [DayChip] before the first one of each day. */
@@ -89,6 +96,26 @@ fun <T : Any> withDayChips(items: List<T>, at: (T) -> Long): List<Any> {
         out += it
     }
     return out
+}
+
+/**
+ * 5 Dec: one action line of a Timeline, left-aligned like a log: the time it was done first, in black, then what
+ * happened in grey ("5:44 pm  Time moved · Sun 6 Dec, 9:00 am → 5:30 pm"). Day chips stay centred as dividers;
+ * notes, photos and voice notes stay as bubbles. Used by every Timeline (task, team task, Helping).
+ */
+@Composable
+fun TimelineLogRow(at: Long, text: String, bad: Boolean = false, note: String = "") {
+    val cs = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+        // A fixed column, so every line's words start at the same place; it grows with large text, never cuts.
+        Text(Fmt.timeOnly(at), fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = cs.onSurface, maxLines = 1, softWrap = false,
+            modifier = Modifier.widthIn(min = 60.dp))
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(TimelineDates.oneDate(text), fontSize = 12.5.sp, color = if (bad) cs.error else cs.onSurfaceVariant)
+            if (note.isNotBlank()) Text("“$note”", fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, fontSize = 13.sp, color = cs.onSurfaceVariant)
+        }
+    }
 }
 
 @Composable

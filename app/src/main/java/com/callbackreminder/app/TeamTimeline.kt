@@ -47,7 +47,8 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PhotoCamera
-import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.AlertDialog
@@ -221,10 +222,7 @@ fun TeamTimelineScreen(onBack: () -> Unit) {
             }) { item ->
                 when (item) {
                     is DayChip -> DayChipView(item.label)
-                    is TimelineItem.Line -> Text(
-                        item.text + " · " + Fmt.timeOnly(item.at), fontSize = 12.5.sp, color = cs.onSurfaceVariant,
-                        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
-                    )
+                    is TimelineItem.Line -> TimelineLogRow(item.at, item.text)
                     is TimelineItem.Msg -> TeamBubble(t, item.m, mine = item.m.fromUid == me,
                         selected = item.m.id in selected, selecting = selected.isNotEmpty(),
                         onToggle = { selected = if (item.m.id in selected) selected - item.m.id else selected + item.m.id },
@@ -575,9 +573,11 @@ private fun TeamComposer(
         // The same message bar as the task Timeline and the Help chat (WhatsApp style, one slim row).
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             ChatPill(text, { text = it }, "Message $other…", Modifier.weight(1f)) {
+                voiceMic(text.text, small = true) { text = TextFieldValue(it, TextRange(it.length)) }?.invoke()
                 HelpAtButton(help) { text = insertAtSign(text) }
-                ChatIconButton(pickPhoto) { Icon(Icons.Rounded.AttachFile, contentDescription = "Attach", tint = cs.onSurfaceVariant) }
             }
+            Spacer(Modifier.width(6.dp))
+            ChatAttachButton(Icons.Rounded.PhotoCamera, "Add a photo", pickPhoto)
             Spacer(Modifier.width(6.dp))
             if (text.text.isNotBlank()) {
                 ChatSendButton(onClick = { sendText() })

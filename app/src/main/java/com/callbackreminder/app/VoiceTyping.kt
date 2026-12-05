@@ -66,15 +66,16 @@ object VoiceTyping {
  * to the end of [current].
  */
 @Composable
-fun voiceMic(current: String, onText: (String) -> Unit): (@Composable () -> Unit)? {
+fun voiceMic(current: String, small: Boolean = false, onText: (String) -> Unit): (@Composable () -> Unit)? {
     val ctx = LocalContext.current
     val on by VoiceTyping.state(ctx)
     if (!on) return null
-    return { VoiceMicButton(current, onText) }
+    return { VoiceMicButton(current, small, onText) }
 }
 
+/** [small]: 40 dp, the same size as the other buttons inside a message box (@), so the gaps are equal. */
 @Composable
-private fun VoiceMicButton(current: String, onText: (String) -> Unit) {
+private fun VoiceMicButton(current: String, small: Boolean, onText: (String) -> Unit) {
     val ctx = LocalContext.current
     val now by rememberUpdatedState(current)
     val done by rememberUpdatedState(onText)
@@ -89,7 +90,7 @@ private fun VoiceMicButton(current: String, onText: (String) -> Unit) {
         } catch (e: ActivityNotFoundException) {
             Toast.makeText(ctx, "Voice typing isn't available on this phone", Toast.LENGTH_SHORT).show()
         }
-    }) {
+    }, modifier = if (small) Modifier.size(40.dp) else Modifier) {
         Icon(Icons.Rounded.Mic, contentDescription = "Voice typing", tint = MaterialTheme.colorScheme.primary)
     }
 }

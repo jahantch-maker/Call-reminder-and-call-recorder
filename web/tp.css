@@ -141,6 +141,8 @@ button.tp-li{cursor:pointer}button.tp-li:hover{background:#F0F3FA}
 @keyframes tpDown{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
 .tp-tltop{display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--onv);font-weight:600;padding-bottom:6px}.tp-tltop b{color:var(--on)}.tp-tltop .sp{flex:1}
 .tp-day{text-align:center;margin:8px 0 2px}.tp-day span{background:#F0F0EE;border-radius:10px;padding:3px 12px;font-size:12.5px;font-weight:600;color:var(--onv)}
+/* 5 Dec: the time an action was done leads each Timeline line, in black (phone and web match). */
+.tp-evt,.pltime{color:var(--on)!important;font-weight:700}
 .tp-ev{display:grid;grid-template-columns:76px minmax(0,1fr);gap:10px;padding:7px 2px;border-top:1px solid #F0F0EE;font-size:13.5px;line-height:1.45;font-weight:500}.tp-ev>div{min-width:0;overflow-wrap:anywhere}
 
 /* Dossier tab */

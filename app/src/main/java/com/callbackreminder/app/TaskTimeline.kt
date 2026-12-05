@@ -236,11 +236,7 @@ fun TaskTimelineWindow(
                         }) { x ->
                             when (x) {
                                 is DayChip -> DayChipView(x.label)
-                                is TimelineLine -> Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(TimelineDates.unfreeze(TeamRepo.withoutWrongOutside(x.text), x.at) + " · " + Fmt.timeOnly(x.at), fontSize = 12.5.sp,
-                                        color = if (x.bad) cs.error else cs.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                                    if (x.note.isNotBlank()) Text("“${x.note}”", fontStyle = FontStyle.Italic, fontSize = 13.sp, color = cs.onSurfaceVariant)
-                                }
+                                is TimelineLine -> TimelineLogRow(x.at, TimelineDates.unfreeze(TeamRepo.withoutWrongOutside(x.text), x.at), x.bad, x.note)
                                 is TaskNote -> NoteRow(x, x.at in selected, selected.isNotEmpty(),
                                     onToggle = { selected = if (x.at in selected) selected - x.at else selected + x.at },
                                     onPhoto = { viewing = TaskNotes.bytes(ctx, x) })
@@ -255,11 +251,12 @@ fun TaskTimelineWindow(
                     MentionPanel(launcher, draft) { draft = it }
                     if (recording) Text("🔴 Recording…", fontSize = 12.sp, color = cs.error, modifier = Modifier.padding(start = 16.dp, top = 4.dp))
                     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        ChatPill(draft, { draft = it }, if (onWeb) "🌐 Note · also shown on the website" else "🔒 Note · only on this phone", Modifier.weight(1f)) {
-                            voiceMic(draft.text) { draft = androidx.compose.ui.text.input.TextFieldValue(it, androidx.compose.ui.text.TextRange(it.length)) }?.invoke()
+                        ChatPill(draft, { draft = it }, if (onWeb) "🌐 Write a note…" else "🔒 Write a note…", Modifier.weight(1f)) {
+                            voiceMic(draft.text, small = true) { draft = androidx.compose.ui.text.input.TextFieldValue(it, androidx.compose.ui.text.TextRange(it.length)) }?.invoke()
                             HelpAtButton(launcher) { draft = insertAtSign(draft) }
-                            ChatIconButton(pickPhoto) { Icon(Icons.Rounded.PhotoCamera, contentDescription = "Add a photo", tint = cs.onSurfaceVariant) }
                         }
+                        Spacer(Modifier.width(6.dp))
+                        ChatAttachButton(Icons.Rounded.PhotoCamera, "Add a photo", pickPhoto)
                         Spacer(Modifier.width(6.dp))
                         if (draft.text.isNotBlank()) ChatSendButton(onClick = {
                             // Tagged people are asked to help and get the message; it stays in this Timeline too.

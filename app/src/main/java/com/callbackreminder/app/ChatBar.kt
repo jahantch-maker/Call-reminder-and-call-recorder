@@ -165,6 +165,17 @@ fun ChatIconButton(onClick: () -> Unit, content: @Composable () -> Unit) {
     IconButton(onClick = onClick, modifier = Modifier.size(40.dp)) { content() }
 }
 
+/**
+ * 5 Dec: an attachment button (📷 photo, 📎 attach) outside the message box, next to 🎙 / ➤ and the same 44 dp
+ * round size, so photo and voice note read as a pair. Inside the box stay only 🎤 voice typing and @.
+ */
+@Composable
+fun ChatAttachButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)) {
+        Icon(icon, contentDescription = label, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
 /** The round ➤ button next to the box. */
 @Composable
 fun ChatSendButton(onClick: () -> Unit, enabled: Boolean = true) {

@@ -303,6 +303,7 @@ class SchedActions(private val scope: kotlinx.coroutines.CoroutineScope, private
     var ticking by mutableStateOf(setOf<Long>())
     var setFor by mutableStateOf<ToScheduleItem?>(null)
     var editFor by mutableStateOf<ToScheduleItem?>(null)
+    var timelineFor by mutableStateOf<ToScheduleItem?>(null)
 
     @Composable
     fun Card(t: ToScheduleItem, pos: RowPos, highlighted: Boolean = false) {
@@ -364,7 +365,8 @@ class SchedActions(private val scope: kotlinx.coroutines.CoroutineScope, private
                 onNewTime = { if (t.needsDetails) editFor = t else setFor = t },
                 buttonLabel = if (t.needsDetails) "Add details" else "Set time",
                 links = listOfNotNull(
-                    tt?.let { x -> RowLink(TeamUi.timelineLabel(x)) { TeamUi.openTimeline(x.id) } },
+                    // 5 Dec: every follow-up with no date has its Timeline (before, only one given to a team member did).
+                    tt?.let { x -> RowLink(TeamUi.timelineLabel(x)) { TeamUi.openTimeline(x.id) } } ?: RowLink("Timeline") { timelineFor = t },
                     RowLink("Edit") { editFor = t },
                     if (tt != null) null else RowLink("Move to My tasks") {
                         openKey = null
@@ -387,6 +389,7 @@ class SchedActions(private val scope: kotlinx.coroutines.CoroutineScope, private
     @Composable
     fun Sheets() {
         val ctx = LocalContext.current
+        timelineFor?.let { t -> ScheduledTimeline(t) { timelineFor = null } }
         setFor?.let { t ->
             SetTimeSheet(
                 heading = "Set time",

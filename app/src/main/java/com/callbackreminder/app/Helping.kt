@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -457,8 +458,9 @@ fun HelpStrip(l: HelpLauncher?) {
 @Composable
 fun HelpAtButton(l: HelpLauncher?, onAt: () -> Unit) {
     if (l == null) return
+    // 5 Dec: an icon, not a typed "@", so it sits exactly in the middle like the other buttons.
     IconButton(onClick = onAt, modifier = Modifier.size(40.dp)) {
-        Text("@", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(Icons.Rounded.AlternateEmail, contentDescription = "Ask a team member to help", tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -649,12 +651,8 @@ fun HelpThreadWindow(id: String, onDismiss: () -> Unit) {
                         items(rows, key = { if (it is DayChip) "d${TimelineDates.day(it.at)}" else (it as HelpRowItem).key }) { x ->
                             when (x) {
                                 is DayChip -> DayChipView(x.label)
-                                is HelpRowItem -> if (x.kind != 2) {
-                                    Text(
-                                        x.text + " · " + Fmt.timeOnly(x.at), fontSize = 12.5.sp, color = cs.onSurfaceVariant,
-                                        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
-                                    )
-                                } else HelpBubble(x, mine = x.fromUid == me)
+                                is HelpRowItem -> if (x.kind != 2) TimelineLogRow(x.at, x.text)
+                                else HelpBubble(x, mine = x.fromUid == me)
                             }
                         }
                     }
@@ -664,6 +662,7 @@ fun HelpThreadWindow(id: String, onDismiss: () -> Unit) {
                     if (isOwner) MentionPanel(launcher, draft) { draft = it }
                     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         ChatPill(draft, { draft = it }, if (isOwner) "Message…" else "Reply…", Modifier.weight(1f)) {
+                            voiceMic(draft.text, small = true) { draft = TextFieldValue(it, androidx.compose.ui.text.TextRange(it.length)) }?.invoke()
                             if (isOwner) HelpAtButton(launcher) { draft = insertAtSign(draft) }
                         }
                         Spacer(Modifier.width(6.dp))
