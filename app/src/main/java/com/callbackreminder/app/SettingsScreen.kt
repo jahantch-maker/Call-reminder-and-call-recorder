@@ -623,10 +623,10 @@ fun PopupSettingsScreen(onBack: () -> Unit) {
         // 27 Nov (S15b) Hold to call: Call again dials only after a press-and-hold (stops calls by mistake).
         var hold by remember { mutableIntStateOf(SimPopup.holdToCall(ctx)) }
         SectionCard(title = "Hold to call", subtitle = "\"Call again\" on the popups calls only when you hold it. The full-screen reminder's Call back stays one tap.", lock = "hold") {
-            SwitchRow("Hold to call", hold > 0) { hold = if (it) 1 else 0; SimPopup.setHoldToCall(ctx, hold) }
+            SwitchRow("Hold to call", hold > 0) { hold = if (it) 1000 else 0; SimPopup.setHoldToCall(ctx, hold) }
             if (hold > 0) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(1, 2).forEach { sec ->
-                    FilterChip(selected = hold == sec, onClick = { hold = sec; SimPopup.setHoldToCall(ctx, sec) }, label = { Text("${sec}s") })
+                SimPopup.HOLD_MS.forEach { ms ->
+                    FilterChip(selected = hold == ms, onClick = { hold = ms; SimPopup.setHoldToCall(ctx, ms) }, label = { Text(SimPopup.holdLabel(ms)) })
                 }
             }
         }

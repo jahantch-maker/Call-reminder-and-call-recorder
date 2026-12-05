@@ -102,7 +102,7 @@
     ["After-call popup", [
       ["Only in duty hours", "On by default: outside the notification window calls don't show the popup, unless the number has an open task with you. The office can lock this switch.", "A family call at 11 PM: no popup.", "0.61.0"],
       ["Close by itself", "Off by default. When on (5 to 60 s, 15 s when turned on), a live countdown closes it like Skip. Any touch keeps it open.", "15 s: “⏱ Closes in 12s · touch to keep it open”.", "0.61.0"],
-      ["Hold to call", "Off by default. When on, “Call again” calls only after holding it 1 or 2 seconds. A quick tap shows a hint.", "", "0.61.0"],
+      ["Hold to call", "Off by default. When on, “Call again” calls only after holding it 0.5, 1 or 1.5 seconds (a fill shows the time). A quick tap shows a hint. An old 2-second setting now means 1.5 seconds.", "", "0.67.3"],
       ["Per SIM", "A SIM can be switched off; its calls stay quiet unless the number has an open task.", "", "0.44"],
     ]],
     ["Texts and WhatsApp lists", [

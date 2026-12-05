@@ -589,6 +589,7 @@
   /** The control for one locked value. Values travel as JSON so numbers stay numbers. */
   function phCtl(r, g, val, e, dis) {
     const k = g + "." + r.id, J = (x) => esc(JSON.stringify(x));
+    if (r.n) val = r.n(val); // an old value read in today's units (Hold to call: seconds → ms)
     if (r.c === "sw") return `<div class="sw ${val ? "on" : ""}" data-psw="${k}" role="switch" aria-checked="${!!val}" style="${dis}"></div>`;
     if (r.c === "seg") return `<div class="lvl" style="${dis}">${r.o.map(([x, l]) => `<button data-pv="${k}" data-v="${J(x)}" class="${val === x ? "on" : ""}">${esc(l)}</button>`).join("")}</div>`;
     if (r.c === "sel") return `<select data-psel="${k}" style="${dis}">${r.o.map(([x, l]) => `<option value="${J(x)}" ${JSON.stringify(val) === JSON.stringify(x) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;

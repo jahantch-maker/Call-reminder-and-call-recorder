@@ -420,7 +420,7 @@ internal fun CallAgainButton(onClick: () -> Unit) {
             holding = true
             val run = scope.launch {
                 fill.snapTo(0f)
-                fill.animateTo(1f, tween(hold * 1_000, easing = androidx.compose.animation.core.LinearEasing))
+                fill.animateTo(1f, tween(hold, easing = androidx.compose.animation.core.LinearEasing))
                 holding = false
                 fill.snapTo(0f)
                 onClick()
@@ -449,7 +449,7 @@ internal fun CallAgainButton(onClick: () -> Unit) {
                     Spacer(Modifier.width(10.dp))
                     Text(if (holding) "Keep holding…" else "Call again", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
-                if (hold > 0) Text(if (hint) "Hold the button ${hold}s to call" else "Hold ${hold}s to call",
+                if (hold > 0) Text(if (hint) "Hold the button ${SimPopup.holdLabel(hold)} to call" else "Hold ${SimPopup.holdLabel(hold)} to call",
                     style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.85f))
             }
         }
