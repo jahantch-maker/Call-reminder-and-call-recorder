@@ -132,15 +132,18 @@ fun FollowUpsScreen(resumeKey: Int, onOpenTextSettings: () -> Unit, onOpenToSche
     val ctx = LocalContext.current
     var done by rememberSaveable { mutableStateOf(false) }
     var personKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var sort by rememberSaveable { mutableIntStateOf(FollowUpsUi.SORT_DUE) }
+    var starredOnly by rememberSaveable { mutableStateOf(false) }
     // N17 Leaving the tab (Home or any tab) and coming back lands on All; a Timeline opened and closed keeps it.
+    // 6 Dec (ND3) Everything resets, so nothing hides behind a filter: All people, ☆ off, open ones (not Done).
     val left by FollowUpsUi.leftTab.collectAsState()
     LaunchedEffect(left) {
         if (!left) return@LaunchedEffect
         FollowUpsUi.leftTab.value = false
         personKey = null
+        starredOnly = false
+        done = false
     }
-    var sort by rememberSaveable { mutableIntStateOf(FollowUpsUi.SORT_DUE) }
-    var starredOnly by rememberSaveable { mutableStateOf(false) }
     var reveal by remember { mutableStateOf<String?>(null) }
     var editLink by remember { mutableStateOf<Long?>(null) }
     val asked by FollowUpsUi.view.collectAsState()

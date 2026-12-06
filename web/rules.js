@@ -166,6 +166,9 @@
       ["Late reasons tab", "Team Performance › Late reasons: why tasks were late in the period, red = their own reasons, grey = outside. Tap a reason to see its tasks. Seen by everyone who sees Team Performance.", "", "0.64.0"],
     ]],
     ["Phone Home and Review", [
+      ["Done on a task with no date", "A task or follow-up with no date can be marked Done from every place: Home › No date, My tasks and Follow-ups, with the usual Undo. It no longer needs a time first.", "“Buy tarpal ropes” (no date): tick it in Home › No date and it is done.", "0.68.1"],
+      ["Coming back to My tasks or Follow-ups", "When you leave My tasks or Follow-ups (Home or another tab) and come back, everything resets: All list, ☆ Starred off, Tasks (not Dossier) in My tasks; all people and open ones in Follow-ups. A Timeline opened and closed keeps where you were.", "☆ was on, you went Home and back: My tasks shows every task again.", "0.68.1"],
+      ["No date group in My tasks", "In My tasks (All and By date lists), tasks with no date show right under 🔴 Urgent · ⭐ Pinned, before Overdue and the days, like Follow-ups.", "", "0.68.1"],
       ["Home order", "RB mark and the day, search, one notice, Today, the Review card, This week.", "", "0.67.0"],
       ["One notice at a time", "Order: data problem, Finish setup (with a bar), Update ready, then new features. “1 of 2 ›” shows the next one. Later hides it until tomorrow. A data problem and Finish setup can't be put off.", "", "0.67.0"],
       ["Today ring", "Done today out of due today for My tasks, Follow-ups, Assigned to me (0/0 when none) and Dossier. Late ones still count as due today. Tap it to open Your days.", "", "0.67.0"],
