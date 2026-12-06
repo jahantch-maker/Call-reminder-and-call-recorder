@@ -1,8 +1,6 @@
 package com.callbackreminder.app
 
 import android.content.Context
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -111,15 +109,9 @@ internal object NoticeLater {
     fun later(c: Context, key: String) = p(c).edit().putString(key, LocalDate.now().toString()).apply()
 }
 
-/** The notice slot: one slim notice at a time in priority order, "1 of 2 ›" steps to the next. */
+/** One notice as a slide of the Home top card ([HomeTopCard]): title, what it is about, its action and Later. */
 @Composable
-internal fun NoticeSlot(notices: List<HomeNotice>) {
-    val ctx = LocalContext.current
-    var tick by remember { mutableIntStateOf(0) }
-    val shown = remember(notices, tick) { notices.filter { !it.hide || !NoticeLater.hidden(ctx, it.key) } }
-    if (shown.isEmpty()) return
-    var i by remember { mutableIntStateOf(0) }
-    val n = shown[i.coerceIn(0, shown.size - 1)]
+internal fun NoticeBody(n: HomeNotice, modifier: Modifier, onLater: () -> Unit) {
     val dark = LocalDarkTheme.current
     val (bg, line) = when (n.tone) {
         HomeNotice.RED -> if (dark) Color(0xFF3A1E22) to Color(0xFF5A2A30) else Color(0xFFFFF1F1) to Color(0xFFF7D4D5)
@@ -129,29 +121,24 @@ internal fun NoticeSlot(notices: List<HomeNotice>) {
     val cs = MaterialTheme.colorScheme
     val blue = cs.primary
     TightText { Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(bg).border(1.dp, line, RoundedCornerShape(12.dp))
-            .padding(start = 10.dp, end = 10.dp, top = 6.dp).animateContentSize(tween(200)),
+        modifier.clip(RoundedCornerShape(16.dp)).background(bg).border(1.dp, line, RoundedCornerShape(16.dp))
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(n.title, fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false))
-            if (n.sub.isNotBlank()) Text(n.sub, fontSize = 12.sp, color = cs.onSurfaceVariant, maxLines = 1)
-            Spacer(Modifier.weight(1f))
-            if (shown.size > 1) Text(
-                "${i.coerceIn(0, shown.size - 1) + 1} of ${shown.size} ›", fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold, color = blue, maxLines = 1,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { i = (i + 1) % shown.size }.padding(horizontal = 4.dp, vertical = 2.dp),
-            )
-        }
-        n.progress?.let { p ->
-            Box(Modifier.padding(top = 5.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(cs.onSurface.copy(alpha = 0.06f))) {
-                Box(Modifier.fillMaxWidth(p.coerceIn(0f, 1f)).fillMaxHeight().background(Color(0xFFE5484D)))
+        Column {
+            Text(n.title, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+            if (n.sub.isNotBlank()) Text(n.sub, fontSize = 12.5.sp, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+            n.progress?.let { p ->
+                Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(cs.onSurface.copy(alpha = 0.06f))) {
+                    Box(Modifier.fillMaxWidth(p.coerceIn(0f, 1f)).fillMaxHeight().background(Color(0xFFE5484D)))
+                }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("${n.action} ›", fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold, color = blue, maxLines = 1,
+            Text("${n.action} ›", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = blue, maxLines = 1,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = n.onAction).padding(horizontal = 4.dp, vertical = 6.dp))
-            if (n.hide) Text("Later", fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold, color = cs.onSurfaceVariant, maxLines = 1,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { NoticeLater.later(ctx, n.key); tick++ }.padding(horizontal = 4.dp, vertical = 6.dp))
+            if (n.hide) Text("Later", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = cs.onSurfaceVariant, maxLines = 1,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onLater).padding(horizontal = 4.dp, vertical = 6.dp))
         }
     } }
 }

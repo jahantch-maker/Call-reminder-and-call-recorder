@@ -29,6 +29,17 @@ object ChangeLog {
 
     val entries = listOf(
         Entry(
+            "0.68.0", "6 Dec",
+            new = listOf(
+                "Home: one swiping top card with 📢 announcements, 🏆 last week's top 3 and the notices. It turns by itself and you can swipe it with your finger",
+                "📢 Announcements from the office: tap Read › to see all of it and zoom the photo. Urdu shows in Nastaliq",
+                "🏆 Top performers: last week's top 3 with their photo and medal, for the whole week",
+                "Follow-up tasks given to many people on the website make your follow-ups on your phone, one per person",
+                "Settings › Home top card: what the office set (which cards, their order, seconds)",
+            ),
+            fixed = emptyList(),
+        ),
+        Entry(
             "0.67.3", "5 Dec",
             new = listOf(
                 "Timeline: one chat look everywhere (team tasks, My tasks, follow-ups, Helping): slimmer bubbles, the time at the end of the text, a small tail on the first message",

@@ -32,6 +32,8 @@
       ["New plot file", [{ id: "openPlot", g: "app", t: "New plot file button on his phone", c: "sw", k: "web", d: "On: his phone shows the “New plot file” button in Settings, so he can open a file for a new plot owner. Off: it is hidden (until set, the owner and whoever does the first step have it). Seeing the Plot files page on this website is a different switch: Settings › Permissions › In the portal › “Plot files page on the website”." }]] ] },
     { id: "meetpoint", title: "New point for next meeting", grp: "MEETINGS", ic: "handshake", tone: "#6B4FC8", desc: "Note something to discuss in the next meeting.", cards: [
       ["New point for next meeting", [{ id: "meetPoint", g: "app", t: "New point for next meeting button on his phone", c: "sw", k: "web", d: "On: his phone shows “New point for next meeting” in Settings (under New plot file). He types a point and it waits in the next meeting's Today's points with his name. Off: it is hidden. Until set, everyone has it." }]] ] },
+    // 6 Dec Home top card: whole office (config/home, edited in web/announce.js), read only on the phone.
+    { id: "home", title: "Home top card", grp: "GENERAL", ic: "view_carousel", tone: "#4F46E5", office: true, desc: "The card at the top of Home: announcements, weekly top 3 and notices. It swipes by itself and by finger.", cards: [] },
     { id: "appearance", title: "Appearance", grp: "GENERAL", ic: "palette", tone: "#8E7CFF", desc: "Theme, accent colour and size of his phone app.", cards: [
       ["Theme", [{ id: "theme", t: "Theme", c: "seg", o: [[0, "System"], [1, "Light"], [2, "Dark"]] }]],
       ["Accent colour", [{ id: "accent", t: "Accent colour", c: "seg", o: ["Indigo", "Ocean", "Teal", "Violet", "Rose", "Amber"].map((n, i) => [i, n]) }]],

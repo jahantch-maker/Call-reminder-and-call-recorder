@@ -197,7 +197,7 @@
     const pw = mine.filter((t) => t.plot).flatMap((t) => t.waits || []), pwMs = pw.reduce((n, x) => n + (x.dutyMs || 0), 0);
     const facts = [stuckN ? `⚠ Stuck ${stuckN}×${pausedMs ? " · paused " + pausedLbl(pausedMs) : ""}` : "", pw.length ? `⏸ Plot owner waits ${pw.length}×${pwMs ? " · paused " + pausedLbl(pwMs) : ""}` : "", skips ? `📋 Dossier reminder skipped ${skips}× this week` : ""].filter(Boolean).map((t) => `<span class="tp-fact">${t}</span>`).join("");
     const sent = (D.waSent || {})[uid];
-    const head = `<div class="tp-ph">${av(r.m, true)}<b>${esc(first(r.m.name))}</b>${rk(r.rank)}<span class="tp-hint">Score this week ${pc(r.score)} · view only</span>${facts}<span class="sp" style="flex:1"></span>
+    const head = `<div class="tp-ph">${av(r.m, true)}<b>${esc(first(r.m.name))}</b>${rk(r.rank)}<span class="tp-hint">Score this week ${pc(r.score)} · view only</span>${facts}<span class="sp" style="flex:1"></span>${RB.isOwner() || RB.canEdit("meetings") || RB.canEdit("team") ? '<button class="btnt mfbtn" data-multifu="From Team Performance">+ Follow-up task</button>' : ""}
       <div class="tp-wa"><div class="tp-warow"><button class="tp-wabtn" data-tpwa="${esc(uid)}">${WA_LOGO} Send pending list on WhatsApp</button><span class="tp-hov tp-wai" tabindex="0" aria-label="About this button">i<span class="tp-tip left">Sends ${esc(first(r.m.name))} all open tasks from everyone (not dossier). You choose which groups, then press Send in WhatsApp.</span></span></div>
       ${sent ? `<div class="tp-wasent">Last sent: ${esc(dshort(sent.at))}, ${esc(clock(sent.at))} by ${esc(first(sent.by || ""))}</div>` : ""}</div></div>${tabs}`;
     let body;
