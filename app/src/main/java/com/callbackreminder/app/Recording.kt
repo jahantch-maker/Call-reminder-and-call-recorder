@@ -271,6 +271,77 @@ object RecordingStore {
 
     fun get(id: Long): Recording? = _items.value.firstOrNull { it.id == id }
 
+    /**
+     * 6 Dec "Find old recordings": audio files in Recordings (or Music) / Call Recorder that are not in the list, e.g.
+     * made by an older install of the app (a reinstall starts with an empty list; the files stay). Each is added once,
+     * with its time from the file name and the caller from the call log when one call matches. Needs the audio
+     * permission (READ_MEDIA_AUDIO / READ_EXTERNAL_STORAGE). Returns how many were added.
+     */
+    fun importOld(ctx: Context): Int {
+        if (Build.VERSION.SDK_INT < 29) return 0 // Before Android 10 the files sat in the app's own folder, gone with it.
+        val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val found = mutableListOf<Recording>()
+        val stampFmt = java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", java.util.Locale.US)
+        try {
+            ctx.contentResolver.query(
+                collection,
+                arrayOf(
+                    MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.DATE_ADDED,
+                    MediaStore.MediaColumns.DURATION, MediaStore.MediaColumns.SIZE,
+                ),
+                "${MediaStore.MediaColumns.RELATIVE_PATH} IN (?, ?)",
+                arrayOf("Recordings/Call Recorder/", "Music/Call Recorder/"),
+                null,
+            )?.use { c ->
+                while (c.moveToNext()) {
+                    val name = c.getString(1).orEmpty()
+                    if (name.startsWith("Test_")) continue
+                    val stamp = Regex("""\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}""").find(name)?.value
+                    val at = stamp?.let { runCatching { stampFmt.parse(it)?.time }.getOrNull() } ?: c.getLong(2) * 1000L
+                    found += Recording(
+                        id = 0L, uri = android.content.ContentUris.withAppendedId(collection, c.getLong(0)).toString(),
+                        startedAt = at, durationSec = c.getLong(3) / 1000L, sizeBytes = c.getLong(4), finished = true, source = "old",
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            return 0
+        }
+        return addOld(ctx, found)
+    }
+
+    @Synchronized
+    private fun addOld(ctx: Context, found: List<Recording>): Int {
+        val known = _items.value.map { it.uri }.toSet()
+        val fresh = found.filter { it.uri !in known }
+        if (fresh.isEmpty()) return 0
+        val calls = oldCalls(ctx, fresh.minOf { it.startedAt } - 5 * 60_000L, fresh.maxOf { it.startedAt } + 60_000L)
+        var next = prefs().getLong("nextId", 1L)
+        val added = fresh.map { r ->
+            // The call that started up to 3 minutes before the recording (ringing, dialling), the nearest one.
+            val call = calls.filter { it.date in (r.startedAt - 3 * 60_000L)..(r.startedAt + 60_000L) }.minByOrNull { kotlin.math.abs(r.startedAt - it.date) }
+            r.copy(id = next++, name = call?.name.orEmpty(), number = call?.number.orEmpty(), type = call?.type ?: 0)
+        }
+        prefs().edit().putLong("nextId", next).apply()
+        save(_items.value + added)
+        return added.size
+    }
+
+    private data class OldCall(val date: Long, val name: String, val number: String, val type: Int)
+
+    /** Phone calls between [from] and [to] (empty without the call-log permission). */
+    private fun oldCalls(ctx: Context, from: Long, to: Long): List<OldCall> = try {
+        ctx.contentResolver.query(
+            CallLog.Calls.CONTENT_URI,
+            arrayOf(CallLog.Calls.DATE, CallLog.Calls.CACHED_NAME, CallLog.Calls.NUMBER, CallLog.Calls.TYPE),
+            "${CallLog.Calls.DATE} BETWEEN ? AND ?", arrayOf(from.toString(), to.toString()), null,
+        )?.use { c ->
+            buildList { while (c.moveToNext()) add(OldCall(c.getLong(0), c.getString(1).orEmpty(), c.getString(2).orEmpty(), c.getInt(3))) }
+        }.orEmpty()
+    } catch (e: Exception) {
+        emptyList()
+    }
+
     /** Deletes several recordings, skipping starred ones. Returns how many starred were kept. */
     fun deleteUnstarred(ctx: Context, ids: Set<Long>): Int {
         val chosen = _items.value.filter { it.id in ids }

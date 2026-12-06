@@ -29,6 +29,13 @@ object ChangeLog {
 
     val entries = listOf(
         Entry(
+            "0.68.2", "6 Dec",
+            new = listOf(
+                "Recordings: Find old recordings adds calls recorded by an older install of the app (still in your Recordings / Call Recorder folder) to the list, with the caller from your call log",
+            ),
+            fixed = emptyList(),
+        ),
+        Entry(
             "0.68.1", "6 Dec",
             new = listOf(
                 "My tasks: tasks with no date now show near the top, right under Urgent and Pinned",
