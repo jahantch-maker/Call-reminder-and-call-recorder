@@ -65,6 +65,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -110,6 +111,20 @@ fun RecordingsScreen(
     var selected by remember { mutableStateOf(emptySet<Long>()) }
     var confirmBulkDelete by remember { mutableStateOf(false) }
     val selecting = selected.isNotEmpty()
+    // 6 Dec "Find old recordings": files left by an older install go into this list (needs the audio permission).
+    val findScope = androidx.compose.runtime.rememberCoroutineScope()
+    fun findOld() = findScope.launch {
+        val n = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { RecordingStore.importOld(ctx) }
+        Toast.makeText(ctx, if (n == 0) "No old recordings found" else "Added $n old recording${if (n == 1) "" else "s"}", Toast.LENGTH_SHORT).show()
+    }
+    val audioPerm = if (android.os.Build.VERSION.SDK_INT >= 33) android.Manifest.permission.READ_MEDIA_AUDIO else android.Manifest.permission.READ_EXTERNAL_STORAGE
+    val audioAsk = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) findOld() else Toast.makeText(ctx, "Allow Music and audio to find old recordings", Toast.LENGTH_LONG).show()
+    }
+    fun askFindOld() {
+        if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, audioPerm) == android.content.pm.PackageManager.PERMISSION_GRANTED) findOld()
+        else audioAsk.launch(audioPerm)
+    }
 
     // Move the playback bar while a recording plays; stop playing when leaving the screen.
     LaunchedEffect(Unit) {
@@ -202,6 +217,13 @@ fun RecordingsScreen(
                             else "${items.size} saved · also in your Files app under Recordings / Call Recorder",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            "Find old recordings",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(top = 2.dp).clickable { askFindOld() }.padding(vertical = 4.dp),
                         )
                     }
                 }
