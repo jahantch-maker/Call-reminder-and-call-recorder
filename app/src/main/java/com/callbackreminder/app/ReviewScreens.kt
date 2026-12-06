@@ -530,7 +530,7 @@ private fun ReviewRow(
         title = item.title,
         done = false,
         onTick = { if (his != null && his.photoProof) donePhoto = true else onDone() },
-        tickEnabled = !sched,
+        // 6 Dec (ND1) A task with no date can be marked Done here too (before, it had to get a time first).
         time = if (item.at > 0L) Fmt.dueLabel(item.at) else null,
         late = late,
         person = item.person.takeIf { it.isNotBlank() }?.let { Names.first(it) ?: it },

@@ -850,7 +850,7 @@ internal fun MyTaskDialog(
 /** Overdue, Today, This week, Later and No time yet, for the All tab. */
 internal fun allGroups(all: List<MyTask>, now: Long): List<Pair<String, List<MyTask>>> {
     // 3 Dec (P2-Q2) 🔴 Urgent, then ⭐ pinned ones on top; then day blocks like Follow-ups: Overdue, Today, Tomorrow,
-    // then each date; tasks with no time last.
+    // then each date. 6 Dec (ND2) Tasks with no date come right after Urgent / Pinned, like Follow-ups, so none is missed.
     val pinned = pinFirst(all.filter { !it.done && (it.urgent || it.starred) })
     val tasks = all - pinned.toSet()
     val zone = ZoneId.systemDefault()
@@ -861,7 +861,7 @@ internal fun allGroups(all: List<MyTask>, now: Long): List<Pair<String, List<MyT
         .groupBy { Instant.ofEpochMilli(it.dueAt).atZone(zone).toLocalDate() }
         .toSortedMap()
         .map { (day, list) -> (if (day == today) "Today" else RowFmt.dayTitle(day)) to list }
-    return (listOf(PINNED to pinned, "Overdue" to overdue) + days + listOf("No date" to tasks.filter { !it.timed }.sortedBy { it.createdAt }))
+    return (listOf(PINNED to pinned, "No date" to tasks.filter { !it.timed }.sortedBy { it.createdAt }, "Overdue" to overdue) + days)
         .filter { it.second.isNotEmpty() }
 }
 

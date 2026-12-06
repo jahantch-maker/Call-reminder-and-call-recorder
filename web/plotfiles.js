@@ -5,6 +5,8 @@
  *   plotfiles/{id}: plotNo, size (marla, number), name (plot owner), cnic (13 digits), wa (11 digits), sim2 (11 digits or ""),
  *                   address, attorney, test (true = owner's test file), status ("open" | "closed"), openedAt, openedByName,
  *                   edits: [{ at, uid, name, field, from, to }]
+ *                   6 Dec (OF1-OF4) an old file (possession already given on paper): old: true, oldAt, skipped (the step ids it
+ *                   was entered past), paper { stepId: { at, uid, name } } = "Done on paper". It has no step tasks until Stage 7.
  *   tasks/{id} (one per step, a normal team task): plot: true, plotId, plotNo, step ("1.8"), plus the usual toUid, toName, due,
  *                   seenAt (received), doneAt, events [{ at, text }], viewers; ticks { lineNo: { at, name, value } };
  *                   waitAt (when "Waiting for plot owner" started; 0 = not waiting). Its Timeline talk is tasks/{id}/msgs.
@@ -68,12 +70,21 @@
     }
     return why.length ? Array.from(new Set(why)) : ["an earlier choice"];
   }
-  const finished = (f, sid) => { const k = taskOf(f.id, sid); return (k && k.doneAt) || !!notNeeded(f, sid); };
+  /** OF3 A step of an old file ticked "Done on paper" (who and when), or null. */
+  const paperOf = (f, sid) => (f.old && f.paper && f.paper[sid]) || null;
+  /** OF3 The steps of an old file still pending on paper (entered past, not yet ticked, no task of its own). */
+  const pendingOf = (f) => (f.old ? (f.skipped || []).filter((sid) => !paperOf(f, sid) && !(taskOf(f.id, sid) || {}).doneAt) : []);
+  /** A step counts as done when its task is Done or (old file) it was ticked Done on paper. */
+  const doneIn = (f, sid) => { const k = taskOf(f.id, sid); return !!((k && k.doneAt) || paperOf(f, sid)); };
+  const finished = (f, sid) => doneIn(f, sid) || !!notNeeded(f, sid);
+  /** OF2 Owners, and people with Plot files on and "Add old plot files" on. */
+  const canOld = () => RB.canEdit("plot") && (RB.isOwner() || RB.level("oldPlot") === "edit");
+  const oldTags = (f) => (f.old ? ' <span class="tag plold">Old file</span>' + (pendingOf(f).length ? ` <span class="tag org">${pl(pendingOf(f).length, "step")} pending</span>` : "") : "");
   /** open | late | today | wait | ontime | build (construction started) | closed */
   function stateOf(f, now) {
     if (f.status === "closed") return "closed";
     const t = current(f);
-    if (!t) { const x = X(); return x && x.steps.length && x.steps.every((s) => finished(f, s.id)) ? "build" : "ontime"; }
+    if (!t) { const x = X(); return f.old || (x && x.steps.length && x.steps.every((s) => finished(f, s.id))) ? "build" : "ontime"; }
     if (t.waitAt) return "wait";
     if (isLate(t, now)) return "late";
     if (t.due && sod(t.due) === sod(now)) return "today";
@@ -104,6 +115,9 @@
   // WEB19: row 1 = where the file is (tabs), row 2 = its status (filters, counted inside the chosen tab).
   const TABS = [["active", "All active"], ["open", "Open"], ["build", "Construction started"], ["closed", "Closed"]];
   const STATUS = [["today", "Due today", "peach"], ["late", "Late", "red"], ["wait", "Waiting for plot owner", "yel"]];
+  /** OF4 Two more "Show only" filters, shown once there is an old file: Papers pending and Old file. */
+  const OLDF = [["pend", "Papers pending"], ["old", "Old file"]];
+  const fits = (k, r) => (k === "pend" ? pendingOf(r.f).length > 0 : k === "old" ? !!r.f.old : r.st === k);
   const inTab = (k, st) => (k === "active" ? st !== "closed" : k === "open" ? st !== "build" && st !== "closed" : k === st);
   const COLS = [["plot", "Plot"], ["size", "Size"], ["name", "Plot owner"], ["step", "Stage and step"], ["with", "Now with"], ["due", "Due"], ["status", "Status"]];
   const ORDER = { late: 0, wait: 1, today: 2, ontime: 3, build: 4, closed: 5 };
@@ -116,9 +130,11 @@
     const num = (rs) => { const n = rs.filter((r) => !r.f.test).length, t = rs.length - n; return `<b>${n}</b>${t ? `<small class="pltest">+${t} test</small>` : ""}`; };
     const inTabRows = files.filter((r) => inTab(S.pfChip, r.st));
     const tabs = TABS.map(([k, l]) => `<button role="tab" class="${S.pfChip === k ? "on" : ""}" data-pfchip="${k}" aria-selected="${S.pfChip === k}">${l} ${num(files.filter((r) => inTab(k, r.st)))}</button>`).join("");
-    const sts = S.pfChip === "closed" ? "" : `<div class="plsts"><span class="sub">Show only</span>${STATUS.map(([k, l, c]) => `<button class="plst ${c} ${S.pfSt === k ? "on" : ""}" data-pfst="${k}" aria-pressed="${S.pfSt === k}">${num(inTabRows.filter((r) => r.st === k))}${l}</button>`).join("")}</div>`;
+    const anyOld = files.some((r) => r.f.old);
+    if (!anyOld && OLDF.some(([k]) => k === S.pfSt)) S.pfSt = "";
+    const sts = S.pfChip === "closed" ? "" : `<div class="plsts"><span class="sub">Show only</span>${STATUS.concat(anyOld ? OLDF.map(([k, l]) => [k, l, "old"]) : []).map(([k, l, c]) => `<button class="plst ${c} ${S.pfSt === k ? "on" : ""}" data-pfst="${k}" aria-pressed="${S.pfSt === k}">${num(inTabRows.filter((r) => fits(k, r)))}${l}</button>`).join("")}</div>`;
     const q = (S.pfq + " " + S.q).trim().toLowerCase(), qd = digits(q);
-    let rows = inTabRows.filter((r) => (!S.pfSt || r.st === S.pfSt) && (!q || [r.f.plotNo, r.f.name].some((v) => String(v || "").toLowerCase().includes(q)) || (qd.length >= 3 && [r.f.cnic, r.f.wa, r.f.sim2].some((v) => digits(v).includes(qd)))));
+    let rows = inTabRows.filter((r) => (!S.pfSt || fits(S.pfSt, r)) && (!q || [r.f.plotNo, r.f.name].some((v) => String(v || "").toLowerCase().includes(q)) || (qd.length >= 3 && [r.f.cnic, r.f.wa, r.f.sim2].some((v) => digits(v).includes(qd)))));
     const [col, dir] = S.pfSort, key = {
       plot: (r) => [Number(digits(r.f.plotNo)) || 0, String(r.f.plotNo)], size: (r) => Number(r.f.size) || 0, name: (r) => String(r.f.name || "").toLowerCase(),
       step: (r) => (r.s ? [Number(r.s.stage), r.s.id.split(".").map(Number)[1]] : [99, 0]), with: (r) => (r.s ? r.s.role : "~"),
@@ -129,11 +145,11 @@
     const head = COLS.map(([k, l]) => `<button class="plth ${col === k ? "on" : ""}" data-pfsort="${k}" aria-label="Sort by ${l}">${l} <span aria-hidden="true">${col === k ? (dir === 1 ? "▲" : "▼") : "⬍"}</span></button>`).join("");
     const body = rows.map(({ f, t, s, st }) => `<div class="plrow" data-pffile="${esc(f.id)}" role="button" tabindex="0">
       <div class="plc plot" data-l="Plot"><b>${esc(f.plotNo)}</b></div><div class="plc" data-l="Size">${f.size ? esc(f.size) + " marla" : "—"}</div>
-      <div class="plc name"><b>${esc(f.name || "—")}</b>${f.test ? ' <span class="tag yel">TEST</span>' : ""}</div>
-      <div class="plc">${s ? `${esc("Stage " + s.stage + " · " + stageOf(s.stage).name)}<span>${esc(s.id + " " + s.title)}</span>` : st === "build" ? "All steps done" : '<span>No step open</span>'}</div>
-      <div class="plc">${s ? `${esc(s.role)}<span>${withName(t)}</span>` : ""}</div><div class="plc due">${dueText(t, now)}</div><div class="plc">${badge(st)}</div></div>`).join("");
+      <div class="plc name"><b>${esc(f.name || "—")}</b>${f.test ? ' <span class="tag yel">TEST</span>' : ""}${f.old ? ' <span class="tag plold">Old file</span>' : ""}</div>
+      <div class="plc">${s ? `${esc("Stage " + s.stage + " · " + stageOf(s.stage).name)}<span>${esc(s.id + " " + s.title)}</span>` : f.old ? `Construction<span>Possession given · construction (steps coming soon)</span>` : st === "build" ? "All steps done" : '<span>No step open</span>'}</div>
+      <div class="plc">${s ? `${esc(s.role)}<span>${withName(t)}</span>` : ""}</div><div class="plc due">${dueText(t, now)}</div><div class="plc">${badge(st)}${pendingOf(f).length ? ` <span class="tag org">${pl(pendingOf(f).length, "step")} pending</span>` : ""}</div></div>`).join("");
     const empty = !x ? "Plot files opens once the Plot files SOP is published (Docs › SOPs)." : !files.length ? "No plot files yet. New files are opened on the Front Desk phone." : "No file matches.";
-    return `<div class="card pllist"><div class="subhead"><h3>Plot files</h3><div class="sp"></div><span class="sub">New files are opened on the Front Desk phone</span></div>
+    return `<div class="card pllist"><div class="subhead"><h3>Plot files</h3><div class="sp"></div><span class="sub">New files are opened on the Front Desk phone</span>${x && canOld() ? '<button class="btnp plnewold" data-pfold="1">＋ Old file (possession given)</button>' : ""}</div>
       <div class="plseg" role="tablist" aria-label="Plot files">${tabs}</div>${sts}
       <label class="plsearch"><span aria-hidden="true">⌕</span><input id="pfq" placeholder="Search plot number, plot owner, CNIC or phone" value="${esc(S.pfq)}" autocomplete="off" aria-label="Search plot files"></label>
       <div class="pltable"><div class="plhead">${head}</div>${body || `<div class="muted" style="padding:16px 8px">${empty}</div>`}</div>
@@ -145,7 +161,7 @@
     const now = Date.now(), t = current(f), s = t && step(t.step), st = stateOf(f, now), x = X();
     const curStage = s ? String(s.stage) : null;
     const inStage = (g) => x.steps.filter((y) => String(y.stage) === String(g.no) && !notNeeded(f, y.id));
-    const nDone = (g) => inStage(g).filter((y) => { const k = taskOf(f.id, y.id); return k && k.doneAt; }).length;
+    const nDone = (g) => inStage(g).filter((y) => doneIn(f, y.id)).length;
     const opened = f.openedAt ? "File opened " + RB.fmtDay(f.openedAt) + " · " + pl(days(f.openedAt, now), "day") + " ago" : "";
     const facts = [phone(f.wa) !== "—" ? "WhatsApp " + phone(f.wa) : "", f.sim2 ? "Second SIM " + phone(f.sim2) : "", f.cnic ? "CNIC " + cnic(f.cnic) : "", esc(f.address || ""), f.attorney ? "Attorney " + esc(f.attorney) : "", opened].filter(Boolean);
     const ib = (attr, icon, label) => `<button class="plib" ${attr}><i aria-hidden="true">${icon}</i>${label}</button>`;
@@ -157,7 +173,7 @@
     }).join("");
     return `<button class="link plback" data-pfback="1">← All files</button>
       <div class="card plhd"><div class="plcc"><div class="plav" aria-hidden="true">${esc((f.name || "?").trim().charAt(0).toUpperCase())}</div>
-        <div class="w"><div class="plttl"><h2>Plot ${esc(f.plotNo)}</h2>${f.size ? `<span class="tag">${esc(f.size)} marla</span>` : ""}${badge(st)}${f.test ? '<span class="tag yel">TEST</span>' : ""}<b class="plnm">${esc(f.name || "—")}</b></div>
+        <div class="w"><div class="plttl"><h2>Plot ${esc(f.plotNo)}</h2>${f.size ? `<span class="tag">${esc(f.size)} marla</span>` : ""}${badge(st)}${f.test ? '<span class="tag yel">TEST</span>' : ""}${oldTags(f)}<b class="plnm">${esc(f.name || "—")}</b></div>
           <div class="plfacts">Plot owner · ${facts.join(" · ")}</div></div>
         <div class="plibs">${ib('data-pfcall="1"', "📞", "Call")}<a class="plib" target="_blank" rel="noopener noreferrer" href="https://wa.me/${intl(f.wa)}"><i aria-hidden="true">💬</i>WhatsApp</a>${RB.canEdit("plot") ? ib('data-pfedit="1"', "✏️", "Edit") : ""}${RB.isOwner() ? ib('data-pfdel="1"', "🗑", f.test ? "Delete test" : "Delete file") : ""}</div></div>
         ${t ? `<div class="plnow">Now with <b>${esc(s ? s.role : "")} · ${withName(t)}</b><span>Due <b>${t.due ? RB.fmtDay(t.due) : "—"}</b></span> ${dueText(t, now)}</div>` : ""}</div>
@@ -168,12 +184,12 @@
   function slimLine(f, tabs) {
     const now = Date.now(), t = current(f), s = t && step(t.step), x = X(), cur = s ? String(s.stage) : null;
     const inStage = (g) => x.steps.filter((y) => String(y.stage) === String(g.no) && !notNeeded(f, y.id));
-    const done = (g) => inStage(g).filter((y) => { const k = taskOf(f.id, y.id); return k && k.doneAt; }).length;
+    const done = (g) => inStage(g).filter((y) => doneIn(f, y.id)).length;
     const g = (x.stages || []).find((y) => String(y.no) === cur);
     const dots = (x.stages || []).map((y) => { const n = inStage(y).length; return `<i class="${String(y.no) === cur ? "c" : n && done(y) === n ? "d" : ""}"></i>`; }).join("");
     return `<div class="plslimw"><div class="plslim"><button class="link" data-pfback="1">← All files</button><span class="dv"></span>
       <span class="plav sm">${esc((f.name || "?").trim().charAt(0).toUpperCase())}</span><b class="pn">Plot ${esc(f.plotNo)}</b>${f.test ? '<span class="tag yel">TEST</span>' : ""}<span class="nm">${esc(f.name || "—")}</span>
-      ${t ? `<span class="dv"></span><span class="mut">Now with</span><b>${esc(s ? s.role : "")} · ${withName(t)}</b>` : ""}${badge(stateOf(f, now))}
+      ${t ? `<span class="dv"></span><span class="mut">Now with</span><b>${esc(s ? s.role : "")} · ${withName(t)}</b>` : ""}${badge(stateOf(f, now))}${oldTags(f)}
       ${g ? `<span class="dv"></span><span class="stg"><span class="dots">${dots}</span><span class="mut">Stage ${esc(g.no)} ·</span><b>${esc(g.name)}</b><span class="mut">${done(g)} of ${inStage(g).length} done</span></span>` : ""}
       <span class="sp"></span>${tabs}</div></div>`;
   }
@@ -221,7 +237,11 @@
 
   /** One step row (and its checklist + Timeline when opened in place). */
   function stepRow(f, s, nextIds) {
-    const now = Date.now(), t = taskOf(f.id, s.id), done = t && t.doneAt, open = S.pfOpen === s.id;
+    const now = Date.now(), t = taskOf(f.id, s.id), pp = !(t && t.doneAt) && paperOf(f, s.id), done = (t && t.doneAt) || pp, open = S.pfOpen === s.id;
+    // OF3 An old file's step entered past: ticked "Done on paper", or still pending until someone ticks it.
+    const pend = !t && !pp && pendingOf(f).includes(s.id);
+    if (pp || pend) return `<div class="plstep ${pp ? "done" : "plpend"}"><div class="plsr"><span class="plic">${pp ? "✓" : ""}</span><div class="w"><div class="plst"><b>${esc(s.id)}</b> ${esc(s.title)}</div><div class="plmeta"><span class="plwho">👤 ${esc(s.role)}</span>${pp ? `<b>Done on paper · ticked by ${esc(first(pp.name || ""))} ${esc(RB.fmtDay(pp.at))}</b>` : '<b class="plpendt">Pending on paper</b>'}</div></div>
+        <div class="plright">${pp ? '<span class="plgrey">On paper</span>' : canOld() ? `<button class="btnp plpaper" data-pfpaper="${esc(s.id)}">✓ Done on paper</button>` : '<span class="tag org">Pending</span>'}</div></div></div>`;
     const skip = !t && notNeeded(f, s.id);
     const back = ret(t), state = done ? "done" : t && !back ? "cur" : skip ? "later plskip" : "later";
     const who = `<span class="plwho">👤 ${esc(s.role)}${t ? " · " + withName(t) : ""}</span>`;
@@ -305,7 +325,7 @@
     if (S.pfTab === "timeline") return top() + `<div class="card"><div class="hint">This is the whole file, all steps, newest first. To write a note, open the step in the <b>Steps</b> tab.</div>${timeline(tasksOf(f.id), true, f)}</div>`;
     const groups = Array.from(new Set(x.steps.map((s) => String(s.stage))));
     const body = groups.map((g) => {
-      const ss = x.steps.filter((s) => String(s.stage) === g && !notNeeded(f, s.id)), started = ss.some((s) => taskOf(f.id, s.id)), nd = ss.filter((s) => { const k = taskOf(f.id, s.id); return k && k.doneAt; }).length;
+      const ss = x.steps.filter((s) => String(s.stage) === g && !notNeeded(f, s.id)), started = ss.some((s) => taskOf(f.id, s.id) || paperOf(f, s.id)), nd = ss.filter((s) => doneIn(f, s.id)).length;
       const openG = S.pfStages[g] !== undefined ? S.pfStages[g] : started;
       if (!openG) return `<div class="plgrp" data-pfstage="${esc(g)}" role="button" tabindex="0" aria-expanded="false"><span class="pfn">${esc(g)}</span><b>${esc(stageOf(g).name)}</b><span class="sub">${pl(ss.length, "step")} · ${nd === ss.length ? "done" : nd ? nd + " done" : "not started"}</span></div>`;
       return `<div class="plgh" data-pfstage="${esc(g)}" role="button" tabindex="0" aria-expanded="true">STAGE ${esc(g)} · ${esc(String(stageOf(g).name).toUpperCase())} · ${nd} OF ${ss.length} DONE</div>${x.steps.filter((s) => String(s.stage) === g).map((s) => stepRow(f, s, nextIds)).join("")}`;
@@ -344,6 +364,68 @@
       if (!log.length) return;
       await RB.Store.put("plotfiles", f.id, Object.assign(v, { edits: (f.edits || []).concat(log), updatedAt: at }), true);
     }, "Every change is written on the file's Timeline (old → new, who, when).");
+  }
+
+  /** OF1-OF4 An old file: a house given possession on paper before the app. Same plot owner details and checks as the
+   *  phone's New plot file; every Stage 1-6 step is ticked "Done on paper" or left pending. No phone task is sent. */
+  function oldFile() {
+    const x = X(); if (!x || !canOld()) return;
+    const m = document.getElementById("modal");
+    const F = [["plotNo", "Plot number", "text"], ["size", "Plot size (marla)", "number"], ["name", "Plot owner name", "text"], ["cnic", "CNIC number (13 digits)", "cnic"], ["wa", "WhatsApp number (11 digits)", "phone"], ["sim2", "Second SIM (11 digits, optional)", "phone"], ["address", "Address", "text"], ["attorney", "Attorney name (optional)", "text"]];
+    const inp = ([k, , type]) => type === "cnic" || type === "phone" ? `<input data-k="${k}" data-dig="${type}" type="text" inputmode="numeric" autocomplete="off" placeholder="${type === "cnic" ? "35202-1234567-1" : "0300 1234567"}">` : `<input data-k="${k}" type="${type}" autocomplete="off">`;
+    const groups = Array.from(new Set(x.steps.map((s) => String(s.stage))));
+    const stepsHtml = groups.map((g) => `<div class="olgh"><b>STAGE ${esc(g)} · ${esc(String(stageOf(g).name).toUpperCase())}</b><button class="sc" data-olall="${esc(g)}">✓ Tick all in Stage ${esc(g)}</button></div>` +
+      x.steps.filter((s) => String(s.stage) === g).map((s) => `<label class="olst"><input type="checkbox" data-olstep="${esc(s.id)}" data-olg="${esc(g)}"><b>${esc(s.id)}</b><span class="w">${esc(s.title)}<small>👤 ${esc(s.role)}</small></span><span class="olstate"></span></label>`).join("")).join("");
+    m.innerHTML = `<div class="back"><div class="dlg oldlg" role="dialog" aria-label="Old file, possession already given"><b style="font-size:19px">Old file · possession already given</b>
+      <div class="foot">For houses given possession on paper before the app. The file starts at <b>Construction</b>. No phone tasks are sent.</div>
+      <div class="olgrid">${F.map((f) => `<label><span class="lbl">${esc(f[1])}</span>${inp(f)}</label>`).join("")}</div>
+      <div class="olhd"><b>Earlier steps</b><div class="sub">Tick each step that was done on paper. Leave a step unticked if it is still pending: the file shows "N steps pending" until someone ticks it.</div>
+      <div class="olbar"><button class="sc" data-olall="*">✓ Tick all steps</button><span class="tag org" id="olpend"></span></div></div>${stepsHtml}
+      <div class="err" id="ferr"></div><div style="display:flex;justify-content:flex-end;gap:16px;margin-top:14px"><button class="link" id="fc">Cancel</button><button class="btnp" id="fy">Save old file</button></div></div></div>`;
+    const boxes = () => Array.from(m.querySelectorAll("[data-olstep]"));
+    const sync = () => {
+      boxes().forEach((b) => { const l = b.closest(".olst"); l.classList.toggle("on", b.checked); l.querySelector(".olstate").textContent = b.checked ? "Done on paper" : "Pending"; });
+      const n = boxes().filter((b) => !b.checked).length, p = m.querySelector("#olpend");
+      p.textContent = n ? pl(n, "step") + " pending" : "All steps done on paper"; p.className = "tag " + (n ? "org" : "grn");
+    };
+    m.querySelectorAll("[data-olall]").forEach((b) => (b.onclick = (ev) => { ev.preventDefault(); const g = b.dataset.olall, bs = boxes().filter((x2) => g === "*" || x2.dataset.olg === g), on = !bs.every((x2) => x2.checked); bs.forEach((x2) => (x2.checked = on)); sync(); }));
+    boxes().forEach((b) => (b.onchange = sync));
+    sync();
+    document.getElementById("fc").onclick = () => (m.innerHTML = "");
+    document.getElementById("fy").onclick = async () => {
+      const v = {}; m.querySelectorAll("[data-k]").forEach((e) => (v[e.dataset.k] = String(e.value).trim()));
+      ["cnic", "wa", "sim2"].forEach((k) => (v[k] = digits(v[k])));
+      const bad = !v.plotNo ? "Plot number is needed." : !(Number(v.size) > 0) ? "Plot size must be a number of marla." : !v.name ? "Plot owner name is needed."
+        : v.cnic.length !== 13 ? "CNIC must be exactly 13 digits." : !/^03\d{9}$/.test(v.wa) ? "WhatsApp number must be a mobile number: 11 digits starting 03."
+        : v.sim2 && !/^03\d{9}$/.test(v.sim2) ? "Second SIM must be a mobile number (11 digits starting 03), or empty." : !v.address ? "Address is needed." : "";
+      const same = !bad && (D.plot || []).find((o) => !o.test && String(o.plotNo).trim().toLowerCase() === v.plotNo.toLowerCase());
+      const err = bad || (same ? "Plot " + v.plotNo + " already has a file" + (same.name ? " (" + same.name + ")" : "") + ". A plot number can be opened only once." : "");
+      if (err) { document.getElementById("ferr").textContent = err; return; }
+      const at = Date.now(), me = { at, uid: RB.uidOf() || "", name: (D.me && D.me.name) || "Owner" }, paper = {};
+      boxes().filter((b) => b.checked).forEach((b) => (paper[b.dataset.olstep] = me));
+      const n = boxes().length - Object.keys(paper).length;
+      try {
+        await RB.Store.add("plotfiles", Object.assign(v, { size: Number(v.size), test: false, status: "open", openedAt: at, openedBy: me.uid, openedByName: me.name,
+          old: true, oldAt: at, skipped: boxes().map((b) => b.dataset.olstep), paper,
+          edits: [{ at, uid: me.uid, name: me.name, field: "File", from: "", to: "Old file entered (possession given on paper)" + (n ? ", " + pl(n, "step") + " pending" : "") }] }));
+        await RB.log("Plot files: old file " + v.plotNo + " entered" + (n ? " (" + pl(n, "step") + " pending)" : ""));
+      } catch (e) { document.getElementById("ferr").textContent = "Could not save: " + (e && e.message ? e.message : e); return; }
+      m.innerHTML = ""; RB.toast("Old file saved"); RB.render();
+    };
+    const first0 = m.querySelector("[data-k]"); if (first0) first0.focus();
+  }
+
+  /** OF3 A pending step of an old file is ticked "Done on paper" (who and when go on the step and the Timeline). */
+  function tickPaper(f, sid) {
+    if (!canOld()) return;
+    const s = step(sid);
+    RB.confirm(`Tick <b>${esc(sid)} ${esc(s ? s.title : "")}</b> as done on paper for Plot ${esc(f.plotNo)}? Your name and today's date go on the step.`, "Done on paper", async () => {
+      const at = Date.now(), me = { at, uid: RB.uidOf() || "", name: (D.me && D.me.name) || "Owner" };
+      try {
+        await RB.Store.put("plotfiles", f.id, { paper: Object.assign({}, f.paper || {}, { [sid]: me }), edits: (f.edits || []).concat({ at, uid: me.uid, name: me.name, field: "Step " + sid, from: "Pending", to: "Done on paper" }), updatedAt: at }, true);
+        RB.toast("Step " + sid + " done on paper"); RB.render();
+      } catch (e) { RB.toast("Could not save: " + (e && e.message ? e.message : e)); }
+    });
   }
 
   function callPick(f) {
@@ -469,12 +551,14 @@
       on("[data-pfstep]", (e) => { S.pfOpen = S.pfOpen === e.dataset.pfstep ? null : e.dataset.pfstep; S.pfDraft = ""; S.pfPicked = []; RB.render(); });
       root.querySelectorAll("[data-pfhow]").forEach((b) => (b.onclick = () => howTo(b.dataset.pfhow, "en")));
       root.querySelectorAll("[data-pfimg]").forEach((b) => (b.onclick = () => viewer(b.querySelector("img").src)));
+      const ob = root.querySelector("[data-pfold]"); if (ob) ob.onclick = () => oldFile();
       const q = root.querySelector("#pfq");
       if (q) q.oninput = () => { S.pfq = q.value; RB.render(); const n = document.getElementById("pfq"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
       const f = fileNow(); if (!f || !X()) return;
       const c = root.querySelector("[data-pfcall]"); if (c) c.onclick = () => callPick(f);
       const ed = root.querySelector("[data-pfedit]"); if (ed) ed.onclick = () => editDetails(f);
       const dl = root.querySelector("[data-pfdel]"); if (dl) dl.onclick = () => delFile(f);
+      root.querySelectorAll("[data-pfpaper]").forEach((b) => (b.onclick = () => tickPaper(f, b.dataset.pfpaper)));
       bindNote(root, f); bindVoice(root);
       const need = S.pfTab === "timeline" ? tasksOf(f.id) : S.pfOpen && taskOf(f.id, S.pfOpen) ? [taskOf(f.id, S.pfOpen)] : [];
       loadMsgs(need);

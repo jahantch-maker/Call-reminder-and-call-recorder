@@ -29,6 +29,16 @@ object ChangeLog {
 
     val entries = listOf(
         Entry(
+            "0.68.1", "6 Dec",
+            new = listOf(
+                "My tasks: tasks with no date now show near the top, right under Urgent and Pinned",
+            ),
+            fixed = listOf(
+                "Home › No date: you can now mark a task Done there, like everywhere else",
+                "Leaving My tasks or Follow-ups and coming back now clears every filter (☆, list, Dossier), so no task stays hidden",
+            ),
+        ),
+        Entry(
             "0.68.0", "6 Dec",
             new = listOf(
                 "Home: one swiping top card with 📢 announcements, 🏆 last week's top 3 and the notices. It turns by itself and you can swipe it with your finger",

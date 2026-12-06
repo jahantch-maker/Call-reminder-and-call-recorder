@@ -181,8 +181,11 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
     LaunchedEffect(left) {
         if (!left) return@LaunchedEffect
         MyTasksUi.leftTab.value = false
+        // 6 Dec (ND3) Everything resets, so a task can't hide behind a filter: All, ☆ off, Tasks (not Dossier).
+        sub = MyTasksUi.ONE_TIME
         listSel = ALL_LISTS
         fromSel = null
+        starredOnly = false
     }
     val needKind by MyTasksUi.needKind.collectAsState()
     var needFlash by remember { mutableStateOf(false) }
