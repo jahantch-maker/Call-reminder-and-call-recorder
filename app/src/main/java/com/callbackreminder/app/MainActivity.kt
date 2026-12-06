@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.Mic
@@ -487,8 +486,7 @@ private object Tab {
     const val FOLLOW_UPS = 2
     const val CALENDAR = 3
     const val PEOPLE = 4
-    const val PROJECTS = 5
-    const val COUNT = 6
+    const val COUNT = 5
 }
 
 /** The Follow-ups tab, showing everything (a call request then picks Open or Done and scrolls to it). */
@@ -787,6 +785,10 @@ private fun MainTabs(tab: Int, onTab: (Int) -> Unit, resumeKey: Int, open: (Int)
     val texts = SmsStore.shown(androidx.compose.ui.platform.LocalContext.current, SmsStore.items.collectAsState().value)
     val toSchedule by ToScheduleStore.items.collectAsState()
     val pager = rememberPagerState(initialPage = tab.coerceIn(0, Tab.COUNT - 1)) { Tab.COUNT }
+    // 6 Dec People tab hidden until the office turns it on (web Phone app settings › Appearance › Bottom bar), owners too.
+    val teamMe by TeamRepo.me.collectAsState()
+    val peopleOn = teamMe?.appPerms?.get("people") == true
+    LaunchedEffect(peopleOn, tab) { if ((!peopleOn && tab == Tab.PEOPLE) || tab >= Tab.COUNT) onTab(Tab.HOME) }
     val currentTab by rememberUpdatedState(tab)
     // The bar or a notification picked a tab: jump straight there, without sliding past the pages between.
     LaunchedEffect(tab) {
@@ -843,8 +845,7 @@ private fun MainTabs(tab: Int, onTab: (Int) -> Unit, resumeKey: Int, open: (Int)
                 TabSpec(Tab.FOLLOW_UPS, Icons.Rounded.PhoneCallback, "Follow-ups", callsBadge + textsBadge),
                 TabSpec(Tab.CALENDAR, Icons.Rounded.CalendarMonth, "Calendar", 0),
                 TabSpec(Tab.PEOPLE, Icons.Rounded.People, "People", 0),
-                TabSpec(Tab.PROJECTS, Icons.Rounded.Folder, "Projects", 0, tag = "Soon"),
-            )
+            ).filter { it.tab != Tab.PEOPLE || peopleOn }
             // The Calendar is full screen: there the bar shrinks to a tiny row of icons.
             AnimatedContent(
                 targetState = shown == Tab.CALENDAR,
@@ -888,7 +889,6 @@ private fun MainTabs(tab: Int, onTab: (Int) -> Unit, resumeKey: Int, open: (Int)
                             open(Screen.PERSON)
                         },
                     )
-                    Tab.PROJECTS -> ProjectsScreen()
                     Tab.CALENDAR -> CalendarScreen(
                         resumeKey = resumeKey,
                         onOpenSearch = {

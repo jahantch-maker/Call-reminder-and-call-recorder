@@ -1,6 +1,7 @@
 package com.callbackreminder.app
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -166,12 +167,25 @@ fun ChatIconButton(onClick: () -> Unit, content: @Composable () -> Unit) {
 }
 
 /**
+ * 6 Dec: a round icon button drawn exactly at [size]. Material's IconButton is always laid out 48 dp, so a smaller
+ * coloured circle grew to 48 dp and spilled out of its slot (voice ▶ cut off at the top of bubbles).
+ */
+@Composable
+fun RoundIconButton(size: androidx.compose.ui.unit.Dp, bg: Color, onClick: () -> Unit, enabled: Boolean = true, content: @Composable () -> Unit) {
+    Box(
+        Modifier.size(size).clip(CircleShape).background(bg)
+            .clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { content() }
+}
+
+/**
  * 5 Dec: an attachment button (📷 photo, 📎 attach) outside the message box, next to 🎙 / ➤ and the same 44 dp
  * round size, so photo and voice note read as a pair. Inside the box stay only 🎤 voice typing and @.
  */
 @Composable
 fun ChatAttachButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)) {
+    RoundIconButton(44.dp, MaterialTheme.colorScheme.surfaceVariant, onClick) {
         Icon(icon, contentDescription = label, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -179,8 +193,5 @@ fun ChatAttachButton(icon: androidx.compose.ui.graphics.vector.ImageVector, labe
 /** The round ➤ button next to the box. */
 @Composable
 fun ChatSendButton(onClick: () -> Unit, enabled: Boolean = true) {
-    IconButton(
-        onClick = onClick, enabled = enabled,
-        modifier = Modifier.size(44.dp).clip(CircleShape).background(if (enabled) Color(0xFF3DD6B5) else MaterialTheme.colorScheme.surfaceVariant),
-    ) { Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send", tint = Color(0xFF053D2E)) }
+    RoundIconButton(44.dp, if (enabled) Color(0xFF3DD6B5) else MaterialTheme.colorScheme.surfaceVariant, onClick, enabled) { Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send", tint = Color(0xFF053D2E)) }
 }

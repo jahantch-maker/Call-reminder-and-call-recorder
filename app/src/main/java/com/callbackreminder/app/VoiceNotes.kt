@@ -34,7 +34,6 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -123,13 +122,14 @@ fun VoicePlayer(
     val bars = remember(id, wave) { TeamMedia.bars(wave, id) }
     Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(
+            RoundIconButton(
+                button, cs.primary,
                 onClick = { if (bytes != null) { TeamMedia.play(ctx, id, bytes); if (!running) onPlay() } else onLoad?.invoke() },
                 enabled = bytes != null || onLoad != null,
-                modifier = Modifier.size(button).clip(CircleShape).background(cs.primary),
             ) {
                 Icon(if (running) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = if (running) "Pause" else "Play", tint = cs.onPrimary)
+                    contentDescription = if (running) "Pause" else "Play",
+                    tint = if (bytes != null || onLoad != null) cs.onPrimary else cs.onPrimary.copy(alpha = 0.38f))
             }
             Spacer(Modifier.width(6.dp))
             Box(
@@ -423,21 +423,21 @@ internal fun VoiceRecBar(rec: VoiceRec, modifier: Modifier = Modifier, oneLine: 
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp, start = 6.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { rec.end(false) }, modifier = Modifier.size(46.dp).clip(CircleShape).background(cs.surfaceVariant)) {
+            RoundIconButton(46.dp, cs.surfaceVariant, { rec.end(false) }) {
                 Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = cs.onSurfaceVariant)
             }
             Spacer(Modifier.weight(1f))
-            if (rec.paused) IconButton(onClick = {
+            if (rec.paused) RoundIconButton(46.dp, cs.surfaceVariant, onClick = {
                 TeamMedia.stopPlaying()
                 if (TeamMedia.resumeRecording(ctx)) rec.paused = false
                 else Toast.makeText(ctx, if (rec.ms >= TeamMedia.MAX_VOICE_MS - 1000) "2 minutes is the most" else "The microphone is busy", Toast.LENGTH_SHORT).show()
-            }, modifier = Modifier.size(46.dp).clip(CircleShape).background(cs.surfaceVariant)) {
+            }) {
                 Icon(Icons.Rounded.Mic, contentDescription = "Record more", tint = RecRed)
-            } else IconButton(onClick = { rec.pause() }, modifier = Modifier.size(46.dp).clip(CircleShape).background(cs.surfaceVariant)) {
+            } else RoundIconButton(46.dp, cs.surfaceVariant, { rec.pause() }) {
                 Icon(Icons.Rounded.Pause, contentDescription = "Pause", tint = cs.onSurface)
             }
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = { rec.end(true) }, modifier = Modifier.size(52.dp).clip(CircleShape).background(VoiceGreen)) {
+            RoundIconButton(52.dp, VoiceGreen, { rec.end(true) }) {
                 Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send", tint = Color(0xFF053D2E))
             }
         }
@@ -454,7 +454,7 @@ private fun VoiceRecLine(rec: VoiceRec, modifier: Modifier) {
     val cs = MaterialTheme.colorScheme
     val density = LocalDensity.current
     Row(modifier.fillMaxWidth().height(42.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (rec.locked) IconButton(onClick = { rec.end(false) }, modifier = Modifier.size(42.dp).clip(CircleShape).background(cs.surfaceVariant)) {
+        if (rec.locked) RoundIconButton(42.dp, cs.surfaceVariant, { rec.end(false) }) {
             Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = cs.onSurfaceVariant)
         }
         Surface(shape = RoundedCornerShape(21.dp), color = cs.surfaceVariant, modifier = Modifier.weight(1f).height(42.dp)) {
@@ -474,16 +474,16 @@ private fun VoiceRecLine(rec: VoiceRec, modifier: Modifier) {
             }
         }
         if (rec.locked) {
-            if (rec.paused) IconButton(onClick = {
+            if (rec.paused) RoundIconButton(42.dp, cs.surfaceVariant, onClick = {
                 TeamMedia.stopPlaying()
                 if (TeamMedia.resumeRecording(ctx)) rec.paused = false
                 else Toast.makeText(ctx, if (rec.ms >= TeamMedia.MAX_VOICE_MS - 1000) "2 minutes is the most" else "The microphone is busy", Toast.LENGTH_SHORT).show()
-            }, modifier = Modifier.size(42.dp).clip(CircleShape).background(cs.surfaceVariant)) {
+            }) {
                 Icon(Icons.Rounded.Mic, contentDescription = "Record more", tint = RecRed)
-            } else IconButton(onClick = { rec.pause() }, modifier = Modifier.size(42.dp).clip(CircleShape).background(cs.surfaceVariant)) {
+            } else RoundIconButton(42.dp, cs.surfaceVariant, { rec.pause() }) {
                 Icon(Icons.Rounded.Pause, contentDescription = "Pause", tint = cs.onSurface)
             }
-            IconButton(onClick = { rec.end(true) }, modifier = Modifier.size(42.dp).clip(CircleShape).background(VoiceGreen)) {
+            RoundIconButton(42.dp, VoiceGreen, { rec.end(true) }) {
                 Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send", tint = Color(0xFF053D2E))
             }
         }

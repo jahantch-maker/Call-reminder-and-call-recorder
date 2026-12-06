@@ -370,7 +370,7 @@ private fun FollowUpsAll(
     fun starred(e: FuEntry): Boolean = e.call?.starred ?: (e.key in stars)
     val every = entries(calls, texts)
     // N17 The name row: the people with follow-ups in THIS tab (Open counts on Open, Done on Done), most first,
-    // ties A-Z, "No person" last; the picked one stays picked when the order changes.
+    // ties A-Z, "No person" last; 6 Dec team members first (green counts), then a thin line, then everyone else; the picked one stays picked when the order changes.
     val keyOf = remember(every) { every.associate { it.key to FollowUpsUi.personKey(it.number, it.person) } }
     val inTab = every.filter { (!starredOnly || starred(it)) && if (showDone) !it.open else it.open && !it.hidden }
     val people = remember(inTab, personKey) {
@@ -378,9 +378,10 @@ private fun FollowUpsAll(
         if (personKey != null && personKey !in groups) groups[personKey] = emptyList()
         val named = groups.filterKeys { it != FollowUpsUi.NO_PERSON }.map { (k, l) ->
             val any = l.firstOrNull() ?: every.firstOrNull { keyOf[it.key] == k }
-            val label = any?.let { e -> TeamRepo.memberByNumber(e.number)?.first ?: Names.first(e.person) ?: e.person.ifBlank { e.number } } ?: "?"
-            UTab(k, label, l.size)
-        }.sortedWith(compareBy({ -it.badge }, { it.label.lowercase() }))
+            val member = any?.let { TeamRepo.memberByNumber(it.number) }
+            val label = member?.first ?: any?.let { e -> Names.first(e.person) ?: e.person.ifBlank { e.number } } ?: "?"
+            UTab(k, label, l.size, team = member != null)
+        }.sortedWith(compareBy({ !it.team }, { -it.badge }, { it.label.lowercase() }))
         listOf(UTab("all", "All", inTab.size)) + named + listOfNotNull(groups[FollowUpsUi.NO_PERSON]?.let { UTab(FollowUpsUi.NO_PERSON, "No person", it.size) })
     }
     val personIndex = people.indexOfFirst { it.key == (personKey ?: "all") }.coerceAtLeast(0)
@@ -923,39 +924,7 @@ private fun SheetLine(text: String) {
     Text(text, style = MaterialTheme.typography.bodyMedium)
 }
 
-// ---------------------------------------------------------------- Projects, and the one-time card
-
-/** The Projects tab: a placeholder until projects are designed. */
-@Composable
-fun ProjectsScreen() {
-    val cs = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxSize().background(cs.background).padding(horizontal = 16.dp)) {
-        PageTitleRow("Projects", "Coming soon", red = false)
-        Column(
-            Modifier.fillMaxWidth().weight(1f),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text("Projects", fontSize = 44.sp, fontWeight = FontWeight.ExtraBold)
-            Spacer(Modifier.height(10.dp))
-            Surface(shape = RoundedCornerShape(10.dp), color = Tones.amber.bg) {
-                Text(
-                    "Coming soon",
-                    color = Tones.amber.fg,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                )
-            }
-            Spacer(Modifier.height(12.dp))
-            Text(
-                "Manage projects running now or in plan.\nEach task will get a Project field.",
-                textAlign = TextAlign.Center,
-                color = cs.onSurfaceVariant
-            )
-        }
-    }
-}
+// ---------------------------------------------------------------- The one-time card
 
 /** Shown once after this update: what moved where. */
 @Composable
@@ -969,7 +938,6 @@ fun WhatMovedDialog(onDismiss: () -> Unit) {
                 Text("📞💬  One follow-up can remind you to call and send texts, at different times.")
                 Text("⚡  Autopilot (off by default): a “Done” reply cancels your call.")
                 Text("🕘  New time moves the texts too, and updates the due time in the message.")
-                Text("👥  People tab: everyone you follow up with. 📁 Projects is coming soon.")
                 Text("🎙 ⚙  Recordings and Settings stay at the top right.")
             }
         },

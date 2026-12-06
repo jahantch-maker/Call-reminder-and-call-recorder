@@ -74,6 +74,7 @@
     ["quietHours", "Can change quiet hours", "His “Quiet hours” switch", true],
     ["openPlot", "New plot file button on his phone", "Shows “New plot file” in his phone", false],
     ["meetPoint", "New point for next meeting on his phone", "Shows “New point for next meeting” in his phone", true],
+    ["people", "People tab on his phone", "Shows the People tab in his phone's bottom bar", false],
     ["seeHealth", "See phone health", "Team › People: each phone's permissions", false],
     ["seeRules", "See Rules", "Settings › Rules: how every rule works", false],
   ];
