@@ -29,6 +29,14 @@ object ChangeLog {
 
     val entries = listOf(
         Entry(
+            "0.69.0", "6 Dec",
+            new = listOf(
+                "Help with @ now opens the task's own Timeline: the person you ask sees the whole history, notes, photos and voice notes, and answers with text, photo or voice note",
+                "The helper has ✓ Solved at the top, and the task stays in their Needs you until they press it",
+            ),
+            fixed = emptyList(),
+        ),
+        Entry(
             "0.68.4", "6 Dec",
             new = listOf(
                 "Follow-ups: team members come first in the name row with a green count, then everyone else",
