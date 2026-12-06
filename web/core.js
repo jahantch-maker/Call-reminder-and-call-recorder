@@ -92,7 +92,7 @@
   RB.TEAM_TABS = [["people", "People"], ["chart", "Chart"], ["desig", "Departments & designations"], ["timetables", "Timetables"]];
   RB.SET_TABS = [["red", "Red lines"], ["steps", "Meetings"], ["ranking", "Ranking"], ["docs", "Reading deadline"], ["perf", "Team Performance"]];
   RB.SCOPES = [["own", "Own only"], ["team", "Own + team below"], ["all", "Whole RB"]];
-  const DEF_PORTAL = { app: "none", appScope: "own", meetings: "none", team: "none", teamTabs: RB.TEAM_TABS.map((t) => t[0]), docs: "view", settings: "none", plot: "none", dossier: "none", announce: "none", settingsTabs: [] };
+  const DEF_PORTAL = { app: "none", appScope: "own", meetings: "none", team: "none", teamTabs: RB.TEAM_TABS.map((t) => t[0]), docs: "view", settings: "none", plot: "none", oldPlot: "none", dossier: "none", announce: "none", settingsTabs: [] };
   /** Access checks made before this moment do not count: the new settings (how far, tab ticks) need one look from the owner. */
   RB.CHECK_AFTER = Date.parse("2026-11-01T19:00:00Z");
   RB.isChecked = (d) => !!d && (d.checkedAt || 0) > RB.CHECK_AFTER;

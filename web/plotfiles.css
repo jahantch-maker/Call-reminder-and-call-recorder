@@ -120,3 +120,20 @@ html[data-theme="dark"] .plst b{color:#A9BDF2}html[data-theme="dark"] .plstep.cu
 /* N10 photos on a 📷 checklist line */
 .plthumbs{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:4px}.plimg.plthumb{margin:0}.plimg.plthumb img{width:44px;height:44px;object-fit:cover;max-width:none;max-height:none}
 .plcl span.plneed{color:#B26A00}html[data-theme="dark"] .plcl span.plneed{color:#F2B866}.plthumbs span{margin:0!important}
+/* 6 Dec (OF1-OF4) Old files: possession already given on paper. */
+.tag.plold{background:#E6E8EE;color:#4A5468}.plst.old{border-color:#B9BFCC}.plst.old.on{background:#E6E8EE}
+.plnewold{margin-left:12px;white-space:nowrap}
+.plstep.plpend>.plsr{background:#FFF4EC;border-radius:12px}.plmeta b.plpendt,.plpendt{color:#8A3F0A}.plpaper{font-size:13px;padding:6px 12px;white-space:nowrap}
+#modal .dlg.oldlg{width:min(760px,100%)}
+.olgrid{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}.olgrid label{display:block;min-width:0}
+.olhd{margin-top:16px;padding-top:12px;border-top:1px solid #E3E6F0}.olbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
+.olgh{display:flex;align-items:center;gap:10px;margin-top:14px;font-size:12px;letter-spacing:.04em;color:#4A5468}.olgh b{flex:1;min-width:0}.olgh .sc{font-size:12px;flex:none}
+.olst{display:flex;align-items:center;gap:10px;padding:8px 10px;margin-top:6px;border-radius:10px;background:#FFF4EC;border-left:3px solid #E8833A;cursor:pointer}
+.olst.on{background:#EEF3FB;border-left-color:#1F3A93}.olst input{flex:none;width:18px;height:18px;margin:0}.olst>b{width:34px;flex:none}
+.olst .w{flex:1;min-width:0;overflow-wrap:anywhere}.olst small{display:block;font-size:12px;color:#6B7385}
+.olstate{flex:none;font-size:12px;font-weight:600;color:#8A3F0A}.olst.on .olstate{color:#1F6B3B}
+@media (max-width:900px){.plrow .plc:last-child .tag{display:block;width:max-content;margin:2px 0 0 auto}}
+@media (max-width:600px){.olgrid{grid-template-columns:1fr}.plnewold{margin:8px 0 0}.plpaper{font-size:12px;padding:5px 9px}}
+html[data-theme="dark"] .tag.plold,html[data-theme="dark"] .plst.old.on{background:#3A3E48;color:#C9CED9}
+html[data-theme="dark"] .plstep.plpend>.plsr,html[data-theme="dark"] .olst{background:#3A2A1E}html[data-theme="dark"] .olst.on{background:#1F2A3D;border-left-color:#7FA2E8}
+html[data-theme="dark"] .plmeta b.plpendt,html[data-theme="dark"] .plpendt,html[data-theme="dark"] .olstate{color:#F2B48C}html[data-theme="dark"] .olst.on .olstate{color:#8FD9A8}html[data-theme="dark"] .olgh{color:#C9CED9}html[data-theme="dark"] .olhd{border-top-color:#44474F}
