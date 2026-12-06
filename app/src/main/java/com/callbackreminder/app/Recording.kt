@@ -272,8 +272,9 @@ object RecordingStore {
     fun get(id: Long): Recording? = _items.value.firstOrNull { it.id == id }
 
     /**
-     * 6 Dec "Find old recordings": audio files in Recordings (or Music) / Call Recorder that are not in the list, e.g.
-     * made by an older install of the app (a reinstall starts with an empty list; the files stay). Each is added once,
+     * 6 Dec "Find old recordings": audio files in any folder named Call Recorder anywhere in internal storage (Recordings,
+     * Music, a copy in Download...) that are not in the list, e.g. made by an older install of the app (a reinstall
+     * starts with an empty list; the files stay). One file name is added once, even when copies sit in several folders,
      * with its time from the file name and the caller from the call log when one call matches. Needs the audio
      * permission (READ_MEDIA_AUDIO / READ_EXTERNAL_STORAGE). Returns how many were added.
      */
@@ -281,26 +282,36 @@ object RecordingStore {
         if (Build.VERSION.SDK_INT < 29) return 0 // Before Android 10 the files sat in the app's own folder, gone with it.
         val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         val found = mutableListOf<Recording>()
+        val known = _items.value.map { it.uri }.toSet()
+        // File names already in the list (or already picked): a copy of the same file in another folder is skipped.
+        val names = mutableSetOf<String>()
         val stampFmt = java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", java.util.Locale.US)
         try {
             ctx.contentResolver.query(
                 collection,
                 arrayOf(
                     MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.DATE_ADDED,
-                    MediaStore.MediaColumns.DURATION, MediaStore.MediaColumns.SIZE,
+                    MediaStore.MediaColumns.DURATION, MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.RELATIVE_PATH,
                 ),
-                "${MediaStore.MediaColumns.RELATIVE_PATH} IN (?, ?)",
-                arrayOf("Recordings/Call Recorder/", "Music/Call Recorder/"),
+                // Any folder called Call Recorder, at any depth ("Download/Call Recorder/", "Recordings/Call Recorder/"...).
+                "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?",
+                arrayOf("%Call Recorder/"),
                 null,
             )?.use { c ->
-                while (c.moveToNext()) {
-                    val name = c.getString(1).orEmpty()
-                    if (name.startsWith("Test_")) continue
+                val rows = buildList { while (c.moveToNext()) add(listOf(c.getLong(0), c.getString(1).orEmpty(), c.getLong(2), c.getLong(3), c.getLong(4), c.getString(5).orEmpty())) }
+                // Files the app already lists go first, so their names count before any copy elsewhere is looked at;
+                // then the app's own folders (Recordings, Music) before copies (Download...).
+                val uriOf = { id: Long -> android.content.ContentUris.withAppendedId(collection, id).toString() }
+                val ordered = rows.sortedWith(compareBy({ uriOf(it[0] as Long) !in known }, { !(it[5] as String).let { p -> p.startsWith("Recordings/") || p.startsWith("Music/") } }))
+                for (row in ordered) {
+                    val name = row[1] as String
+                    val uri = uriOf(row[0] as Long)
+                    if (!names.add(name.lowercase()) || uri in known || name.startsWith("Test_")) continue
                     val stamp = Regex("""\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}""").find(name)?.value
-                    val at = stamp?.let { runCatching { stampFmt.parse(it)?.time }.getOrNull() } ?: c.getLong(2) * 1000L
+                    val at = stamp?.let { runCatching { stampFmt.parse(it)?.time }.getOrNull() } ?: (row[2] as Long) * 1000L
                     found += Recording(
-                        id = 0L, uri = android.content.ContentUris.withAppendedId(collection, c.getLong(0)).toString(),
-                        startedAt = at, durationSec = c.getLong(3) / 1000L, sizeBytes = c.getLong(4), finished = true, source = "old",
+                        id = 0L, uri = uri, startedAt = at, durationSec = (row[3] as Long) / 1000L, sizeBytes = row[4] as Long,
+                        finished = true, source = "old",
                     )
                 }
             }

@@ -29,6 +29,13 @@ object ChangeLog {
 
     val entries = listOf(
         Entry(
+            "0.68.3", "6 Dec",
+            new = listOf(
+                "Find old recordings now looks in every Call Recorder folder in your phone's storage (also a copy in Download), and adds each recording only once",
+            ),
+            fixed = emptyList(),
+        ),
+        Entry(
             "0.68.2", "6 Dec",
             new = listOf(
                 "Recordings: Find old recordings adds calls recorded by an older install of the app (still in your Recordings / Call Recorder folder) to the list, with the caller from your call log",
