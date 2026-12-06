@@ -140,7 +140,15 @@ internal fun PersonRow(p: PersonSummary, now: Long, withWaiting: Boolean, onClic
         Avatar(text = p.title, size = 36.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(p.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(p.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false))
+                // 6 Dec team members carry the same green as their count in the Follow-ups name row.
+                if (TeamRepo.memberByNumber(p.number) != null) {
+                    Spacer(Modifier.width(6.dp))
+                    SmallChip(RowChip("👥 Team", ChipTone.GREEN))
+                }
+            }
             Text(
                 Work.line(p, now, withWaiting),
                 style = MaterialTheme.typography.bodySmall,

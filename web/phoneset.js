@@ -38,7 +38,8 @@
       ["Theme", [{ id: "theme", t: "Theme", c: "seg", o: [[0, "System"], [1, "Light"], [2, "Dark"]] }]],
       ["Accent colour", [{ id: "accent", t: "Accent colour", c: "seg", o: ["Indigo", "Ocean", "Teal", "Violet", "Rose", "Amber"].map((n, i) => [i, n]) }]],
       ["Dark mode", [{ id: "pureBlack", t: "Pure black", c: "sw" }]],
-      ["Display size", [{ id: "size", t: "Display size", c: "seg", o: [[0, "Extra small"], [1, "Small"], [2, "Default"], [3, "Large"]] }]] ] },
+      ["Display size", [{ id: "size", t: "Display size", c: "seg", o: [[0, "Extra small"], [1, "Small"], [2, "Default"], [3, "Large"]] }]],
+      ["Bottom bar", [{ id: "people", g: "app", t: "People tab on his phone", c: "sw", k: "web", d: "On: his phone shows the People tab in the bottom bar (everyone he has open work with, and each person's page). Off: it is hidden, owners too. Search still opens a person's page. Starts off (6 Dec), so new staff learn Home, My tasks, Follow-ups and Calendar first." }]] ] },
     { id: "calendar", title: "Calendar", grp: "GENERAL", ic: "calendar_month", tone: "#4F8DFF", desc: "Working hours, Google Calendar and done tasks on his phone.", cards: [
       ["Working hours (required)", [{ id: "tt_hours", t: "Hours", k: "tt" }]],
       ["Google Calendar", [{ id: "gcal", t: "Show Google Calendar", c: "sw" }]],

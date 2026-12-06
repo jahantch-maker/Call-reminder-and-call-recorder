@@ -142,7 +142,8 @@ const val PLOT_LIST = -4L
 internal val TAB_TEXT = 13.sp
 
 /** One underlined tab with an optional count [badge] (N18: the same dark badge on every tab row). */
-data class UTab(val key: String, val label: String, val badge: Int = 0)
+/** [team]: a team member (6 Dec: green count, and a thin line after the last one). */
+data class UTab(val key: String, val label: String, val badge: Int = 0, val team: Boolean = false)
 
 /**
  * 29 Nov (N16, N17, N18) The one underlined tab row (My tasks lists, Follow-ups people): small text like the chip rows,
@@ -158,7 +159,10 @@ internal fun UnderlineTabs(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val state = androidx.compose.foundation.lazy.rememberLazyListState()
-    LaunchedEffect(selected, tabs.size) { if (selected in tabs.indices) state.animateScrollToItem(maxOf(0, selected - 1)) }
+    // 6 Dec a thin line between the team and everyone else: it is a row item of its own, so tab i sits at row item at(i).
+    val split = tabs.indices.firstOrNull { it > 0 && tabs[it - 1].team && !tabs[it].team } ?: -1
+    fun at(i: Int) = if (split in 1..i) i + 1 else i
+    LaunchedEffect(selected, tabs.size) { if (selected in tabs.indices) state.animateScrollToItem(maxOf(0, at(selected) - 1)) }
     val line = MaterialTheme.colorScheme.primary
     // 5 Dec (like the mockup) the line sits close under the words, and a thin divider runs under the whole row.
     Column(Modifier.fillMaxWidth()) {
@@ -169,7 +173,14 @@ internal fun UnderlineTabs(
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.Bottom,
             ) {
-                items(tabs.size, key = { tabs[it].key }) { i -> ListTab(tabs[i], i == selected) { onSelect(i) } }
+                val cut = if (split > 0) split else tabs.size
+                items(cut, key = { tabs[it].key }) { i -> ListTab(tabs[i], i == selected) { onSelect(i) } }
+                if (split > 0) {
+                    item(key = "split") {
+                        Box(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 13.dp).size(1.dp, 16.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                    }
+                    items(tabs.size - cut, key = { tabs[cut + it].key }) { j -> val i = cut + j; ListTab(tabs[i], i == selected) { onSelect(i) } }
+                }
                 if (trailing != null) item(key = "trailing") { trailing() }
             }
             Box(
@@ -179,7 +190,7 @@ internal fun UnderlineTabs(
                     .offset {
                         val p = (pos?.invoke() ?: selected.toFloat()).coerceIn(0f, maxOf(0, tabs.size - 1).toFloat())
                         val seen = state.layoutInfo.visibleItemsInfo
-                        fun mid(i: Int) = seen.firstOrNull { it.index == i }?.let { it.offset + it.size / 2f }
+                        fun mid(i: Int) = seen.firstOrNull { it.index == at(i) }?.let { it.offset + it.size / 2f }
                         val lo = kotlin.math.floor(p).toInt()
                         val a = mid(lo)
                         val b = mid(lo + 1)
@@ -215,8 +226,9 @@ private fun ListTab(t: UTab, on: Boolean, onClick: () -> Unit) {
             )
             if (t.badge > 0) {
                 Spacer(Modifier.width(4.dp))
-                Surface(color = Tones.blue.fg, shape = RoundedCornerShape(50)) {
-                    Text("${t.badge}", color = Tones.blue.bg, fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(horizontal = 6.dp))
+                val tone = if (t.team) Tones.green else Tones.blue
+                Surface(color = tone.fg, shape = RoundedCornerShape(50)) {
+                    Text("${t.badge}", color = tone.bg, fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(horizontal = 6.dp))
                 }
             }
         }
