@@ -29,6 +29,16 @@ object ChangeLog {
 
     val entries = listOf(
         Entry(
+            "0.68.4", "6 Dec",
+            new = listOf(
+                "Follow-ups: team members come first in the name row with a green count, then everyone else",
+                "Bottom bar: Projects removed; the People tab shows only when the office turns it on",
+            ),
+            fixed = listOf(
+                "Voice note ▶ no longer spills out of its bubble or touches the text above it",
+            ),
+        ),
+        Entry(
             "0.68.3", "6 Dec",
             new = listOf(
                 "Find old recordings now looks in every Call Recorder folder in your phone's storage (also a copy in Download), and adds each recording only once",
