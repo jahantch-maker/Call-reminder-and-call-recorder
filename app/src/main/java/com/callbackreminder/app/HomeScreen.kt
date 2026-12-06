@@ -192,7 +192,8 @@ fun HomeScreen(
         ) {
             item(key = "header") { HomeHeader(today) }
             item(key = "search") { HomeSearchBar(onOpen = onOpenSearch) }
-            if (notices.isNotEmpty()) item(key = "notice") { NoticeSlot(notices) }
+            // 6 Dec The swiping top card: 📢 announcements, 🏆 last week's top 3 and the notices (website sets order and seconds).
+            item(key = "topcard") { HomeTopCard(notices) }
             item(key = "today") { TodayCard(todayCounts) { onOpenDays(0) } }
             item(key = "review") {
                 ReviewCard(

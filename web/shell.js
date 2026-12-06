@@ -109,7 +109,7 @@
     root.innerHTML = `<div class="app${anim ? "" : " still"}${live && sec === "meetings" ? " mrun" : ""}"><nav class="rail"><div class="rl"><img src="logo.svg" alt="Rafiq Builders"></div>${rail}<div class="grow"></div><button class="ri-w out" id="signout" title="Sign out"><span class="ri">⇥</span><span class="tip">Sign out</span></button></nav>
       <div class="pmain"><div class="pc">
         <div class="top"><div><h1>${page.title || hi}</h1><div class="s">${page.sub || (dt.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" }) + " · " + working + " people in the team")}</div></div><div class="sp"></div>
-          <label class="srch"><span>⌕</span><input id="gq" placeholder="Search" value="${esc(S.q)}" autocomplete="off"></label><button class="bell" id="bell" title="Notices">🔔${noticeCount() ? `<b class="bd">${noticeCount()}</b>` : ""}</button></div>
+          <label class="srch"><span>⌕</span><input id="gq" placeholder="Search" value="${esc(S.q)}" autocomplete="off"></label>${RB.ann && RB.ann.can() ? '<button class="bell annb" id="annb" title="Announcements" aria-label="Announcements">📢</button>' : ""}<button class="bell" id="bell" title="Notices">🔔${noticeCount() ? `<b class="bd">${noticeCount()}</b>` : ""}</button></div>
         ${running}
         ${grp ? `<div class="gwrap">${gnav(grp, tab)}` : `<div class="tabs">${tabs.map(([k, l]) => `<button data-tab="${k}" class="${k === tab ? "on" : ""}">${l}</button>`).join("")}${page.tabsExtra ? `<span class="tabx">${page.tabsExtra}</span>` : ""}</div>`}
         <div id="content" class="content${anim ? " fade" : ""} ${RB.level(sec) === "view" ? "ro" : ""}">${grp && !wait ? ghead(grp, tab) : ""}${page.html}</div>${grp ? "</div>" : ""}
@@ -127,12 +127,14 @@
     const gq = document.getElementById("gq");
     gq.oninput = () => { S.q = gq.value; RB.render(); };
     document.getElementById("bell").onclick = notices;
+    const ab = document.getElementById("annb"); if (ab) ab.onclick = () => RB.ann.open();
     const content = document.getElementById("content");
     slimTop(root.querySelector(".pc"), content);
     if (wait) return;
     if (sec === "meetings") RB.meet.bind(content);
     if (RB.sections[sec].bind) RB.sections[sec].bind(content, document.getElementById("side"));
-    if (RB.ownLockBind) RB.ownLockBind();   // 28 Nov (T2) the lock card sits on top of the phone menu
+    if (RB.ownLockBind) RB.ownLockBind();
+    if (RB.ann) RB.ann.homeBind(content);   // 28 Nov (T2) the lock card sits on top of the phone menu
     if (page.afterBind) page.afterBind();
     RB.stickHeads(content);
   };

@@ -142,6 +142,9 @@ data class TeamTask(
     val lastMsgText: String = "",
     /** 📷 Photo proof needed: his Done asks for a photo. [proofAt] is when he sent it. */
     val photoProof: Boolean = false,
+    /** 6 Dec Given on the website to many people: the giver's phone makes his follow-up once ([fuBefore] = Remind me before, minutes). */
+    val webFu: Boolean = false,
+    val fuBefore: List<Int> = emptyList(),
     val proofAt: Long = 0L,
     val mediaCleared: Boolean = false,
     /** His phone received it (WhatsApp's two grey ticks); 0 = not yet. */
@@ -585,7 +588,7 @@ object TeamRepo {
                 val blocks = (s.get("blocks") as? List<*>)?.mapNotNull { (it as? Map<*, *>)?.let(TeamBlock::of) } ?: emptyList()
                 scope.launch { CrashLog.guard(appCtx, "Team dossier") { TeamDossier.apply(appCtx, blocks) } }
             },
-        ) + Seats.listen(appCtx, team) {
+        ) + HomeTop.listen(appCtx, team, me) + Seats.listen(appCtx, team) {
             // The seat name is the only name (locked 23 Nov); your timetable is your working hours.
             _members.value = _members.value.map(::named).sortedBy { it.name.lowercase() }
             _me.value?.let { m -> _me.value = named(m); Seats.applyMine(appCtx, m.uid, m.seatId) }
@@ -1792,6 +1795,8 @@ object TeamRepo {
         lastMsgBy = s.getString("lastMsgBy").orEmpty(),
         lastMsgText = s.getString("lastMsgText").orEmpty(),
         photoProof = s.getBoolean("photoProof") ?: false,
+        webFu = s.getBoolean("webFu") ?: false,
+        fuBefore = (s.get("fuBefore") as? List<*>).orEmpty().mapNotNull { (it as? Number)?.toInt() },
         proofAt = s.getLong("proofAt") ?: 0L,
         mediaCleared = s.getBoolean("mediaCleared") ?: false,
         deliveredAt = s.getLong("deliveredAt") ?: 0L,

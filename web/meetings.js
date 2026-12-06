@@ -100,6 +100,7 @@
     return ghead("Start meeting", "Pick the meeting. It opens full screen, one step at a time.") + `<div class="center mt-home"><div class="muted">${fmtWhen(now)}</div>
       <button class="bigbtn btnp" data-start="daily">▶ Start daily meeting · ${tot("daily")} min</button>
       <button class="bigbtn btnp" data-start="weekly">▶ Start weekly meeting · ${tot("weekly")} min</button>
+      ${RB.canEdit("meetings") ? '<button class="bigbtn btnt" data-multifu="From Meetings">+ Follow-up task for many people</button>' : ""}
       <div class="muted" style="font-size:12.5px">${last ? "Last meeting: " + dayL(last.startedAt) + " · " + last.type + " · " : ""}${plural(open, "meeting task")} pending · ${plural(pts, "point")} noted for the next meeting</div>
       ${DEMO ? '<div class="note">Sample data: this is a preview, nothing is saved.</div>' : ""}</div>`;
   }
@@ -188,7 +189,7 @@
     const last = RUN.i === RUN.steps.length - 1, nT = mtgTasks(m).length, nN = (m.notes || []).length, nP = raisedToday(m).length;
     const left = last ? pointsToday(m).length : 0;
     return `<div class="mt-pinw">${left ? `<div class="mt-bar mt-left">⚠ ${plural(left, "point")} not handled · ${left === 1 ? "it moves" : "they move"} to the next meeting</div>` : ""}${todayPanel(m)}
-      <div class="pin"><button class="btnt" data-newtask="1">+ Task</button><button class="btnt" data-quick="notes">+ Note</button><button class="btnt" data-newpoint="1">+ Point</button>
+      <div class="pin"><button class="btnt" data-newtask="1">+ Task</button><button class="btnt" data-multifu="From the meeting">+ Task for many</button><button class="btnt" data-quick="notes">+ Note</button><button class="btnt" data-newpoint="1">+ Point</button>
       <div class="sp mt-mid2"><button class="mt-tbtn ${S.mToday ? "on" : ""}" data-today="1" aria-expanded="${S.mToday}">Today: ${plural(nT, "task")} · ${plural(nN, "note")} · ${plural(nP, "point")} <span>${S.mToday ? "▴" : "▾"}</span></button></div>
       ${RUN.i > 0 ? '<button class="pill" data-step="-1">‹ Back</button>' : ""}${!last ? '<button class="btnp" data-step="1">Next ›</button>' : ""}</div></div>`;
   }

@@ -81,7 +81,7 @@
         <div class="pcl"><span class="tys">${tag(s.designation)}${(s.also || []).map((a) => `<span class="ty" style="background:${RB.desigColor(a)}" title="Also does">+ ${esc(a)}</span>`).join("")}</span></div>
         <div class="pend">${miss}${btn}</div></div>`;
     };
-    const html = `<div class="cols"><div class="card pcard" style="flex:2"><div class="stickhead"><div class="subhead"><h3>People · ${D.seats.filter((s) => s.status === "filled").length} in seats</h3><div class="sp"></div>${ed() ? '<button class="btnp edit-only" id="addseat">+ Add seat</button>' : ""}</div>
+    const html = `<div class="cols"><div class="card pcard" style="flex:2"><div class="stickhead"><div class="subhead"><h3>People · ${D.seats.filter((s) => s.status === "filled").length} in seats</h3><div class="sp"></div>${ed() ? '<button class="btnp edit-only mfbtn" data-multifu="From Team › People">+ Follow-up task</button><button class="btnp edit-only" id="addseat">+ Add seat</button>' : ""}</div>
       <div class="hint">Each official Gmail is one seat. Only Gmails added here can join Rafiq Builders. When someone leaves, the seat stays and the history stays.${storageLine()}</div>${list.length ? head : ""}</div>
       ${list.map(row).join("") || (D.members.some((m) => m.status === "active") && ed() ? '<div class="hint warn edit-only">Your team is already using the app. Turn the people who are in it now into seats first; they keep all their tasks and their place in the chart.<br><button class="btnp" id="migrate" style="margin-top:8px">Make seats from the current team</button></div>' : '<div class="muted">No seats yet. Add the first one.</div>')}</div></div>`;
     return { html, side: seatPanel(sel) };
@@ -464,6 +464,7 @@
       ["portal", "plot", "Plot files page on the website", "On: sees every plot file and its steps, writes notes in a step and edits the plot owner details. Steps are done only on the phone.", "On: he can open the Plot files page on this website: sees every plot file, writes notes and edits plot owner details. Off: no Plot files page. Opening a NEW plot file is a different switch: Settings › Phone app settings › New plot file › “New plot file button on his phone”.", null, null, false, "FILES AND SETTINGS"],
       ["portal", "docs", "Documents", "View: own reading list, work documents, policies shared with them. Edit: adds SOPs, job descriptions, policies; sees everyone's reading progress.", "View: his reading list and shared documents. Edit: adds documents and sees everyone's reading."],
       ["portal", "settings", "Settings", "Off for everyone until you turn it on. View: reads the ticked tabs. Edit: changes them.", "None: no Settings page. View: reads the ticked tabs. Edit: changes them."],
+      ["portal", "announce", "Announcements", "📢 next to the bell: post news to the top card of their phone's Home, see who has seen it", "On: he gets the 📢 button at the top of every page: writes announcements (title, details, a photo), picks who gets them and till when, can ring their phones once with Notify now, and sees who has seen each one. Off: no 📢 button.", null, null, true],
       ["portal", "dossier", "Set dossiers", "Team › Dossier: adds, changes and deletes everyone's dossier tasks, owners too", "On: he gets Team › Dossier on the website and can add, change and delete the dossier tasks of every person, owners too, the same as the owner. Off: no Dossier tab; only the owner sets dossiers.", null, null, true],
       ["app", "seeHealth", "See phone health", "Team › People: each phone's permissions", "On: in Team › People he sees each person's Phone health card (app version, last online, permissions) and the red dot. Owners always see it."],
       ["app", "seeRules", "See Rules", "Settings › Rules: how every rule works", "On: he sees Settings › Rules (read only). Owners always see it."],
@@ -498,7 +499,7 @@
     const extra = (label, html) => `<div class="accx"><span class="mh2" style="margin:0 4px 0 0">${label}</span>${html}</div>`;
     const tabsOn = (key, all) => (Array.isArray(e.portal[key]) ? e.portal[key] : []).filter((t) => all.some((a) => a[0] === t));
     const portalCtl = (k) => k === "app" ? [lv("app", [["none", "Off"], ["view", "On"]]), e.portal.app !== "none" ? extra("HOW FAR", RB.SCOPES.map(([v, l]) => `<button class="sc ${e.portal.appScope === v ? "on" : ""}" style="${dis}" data-lvl="appScope:${v}">${e.portal.appScope === v ? "✓ " : ""}${l}</button>`).join("")) : ""]
-      : k === "plot" || k === "dossier" ? [lv(k, [["none", "Off"], ["edit", "On"]]), ""]
+      : k === "plot" || k === "dossier" || k === "announce" ? [lv(k, [["none", "Off"], ["edit", "On"]]), ""]
       : k === "team" ? [lv("team", NVE), e.portal.team !== "none" ? extra("TABS", RB.TEAM_TABS.map(([v, l]) => chip("teamTabs", v, l, tabsOn("teamTabs", RB.TEAM_TABS).includes(v))).join("") + lock("Offboard (owners only)")) : ""]
       : k === "settings" ? [lv("settings", NVE), e.portal.settings !== "none" ? extra("TABS", RB.SET_TABS.map(([v, l]) => chip("settingsTabs", v, l, tabsOn("settingsTabs", RB.SET_TABS).includes(v))).join("") + lock("Phone app settings and Permissions (owners only)") + lock("Check for updates · Appearance (always on)")) : ""]
       : [lv(k, NVE), ""];
@@ -553,6 +554,8 @@
       const owner = mode === "person" && s && s.role === "owner", canP = ed();
       const disP = canP ? "" : "pointer-events:none;opacity:.6";
       const ownHint = owner ? `<div class="hint">${s.ownerLock ? "Your phone follows these rows like the team's (🔒 Lock my phone like the team is on)." : "Your phone doesn't follow these yet: turn on “🔒 Lock my phone like the team” at the top of the menu."}</div>` : "";
+      // 6 Dec Home top card: whole office (one value for everyone, like Late reasons): no person picker, no Locked / His choice.
+      if (pg.office) return { html: phWrap("ph_" + pg.id, `<div class="ghead"><h2>${esc(pg.title)}</h2><p>${esc(pg.desc)}<span class="phtag">📱 On the phone: Settings › ${esc(pg.title)}</span></p></div>${RB.ann ? RB.ann.homeHtml() : ""}`), side: "" };
       return { html: phWrap("ph_" + pg.id, `<div class="ghead"><h2>${esc(pg.title)}</h2><p>${esc(pg.desc)}<span class="phtag">📱 On the phone: Settings › ${esc(pg.title)}</span></p></div>${bar.replace(/<div class="hint">The app owner can do everything[^<]*<\/div>/, "")}${ownHint}
         ${canP ? `<div class="acch"><div class="sp"></div><button class="link edit-only" data-acccopy="ph:${pg.id}">⧉ Copy this section to…</button></div>` : ""}
         <div class="hint warn st-wide phkey"><span><b>🔒 Locked</b> = you set it here, his phone can't change it</span><span><b>📱 His choice</b> = he sets it on his phone</span><span class="sp"></span><span>Click the tag to switch</span></div>

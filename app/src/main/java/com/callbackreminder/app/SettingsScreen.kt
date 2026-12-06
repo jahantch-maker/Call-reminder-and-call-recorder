@@ -50,6 +50,7 @@ import androidx.compose.material.icons.rounded.Accessibility
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BatteryFull
 import androidx.compose.material.icons.rounded.BeachAccess
+import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Chat
@@ -237,6 +238,13 @@ fun SettingsScreen(
                 BadgeRow(Icons.Rounded.Palette, BadgeTone.PURPLE, "Appearance", remember(look) { AppearanceUi.summary(ctx) }, onOpenAppearance)
                 BadgeRow(Icons.Rounded.CalendarMonth, BadgeTone.BLUE, "Calendar", "Working hours " + remember(workHours) { WorkHours.label(ctx) }, onOpenCalendar)
                 BadgeRow(Icons.Rounded.BeachAccess, BadgeTone.TEAL, "Weekly off day", OffDays.label(offDays) + if (Seats.managed(ctx)) " · 🔒 " + WebRules.setBy() else "", onOpenOffDays)
+                // 6 Dec The Home top card, as the office set it on the website (read only here).
+                if (team != null && teamMe?.active == true) {
+                    val hc by HomeTop.cfg.collectAsState()
+                    var info by remember { mutableStateOf(false) }
+                    BadgeRow(Icons.Rounded.ViewCarousel, BadgeTone.PURPLE, "Home top card", homeCardSummary(hc) + " · 🔒 " + WebRules.setBy(), { info = true })
+                    if (info) HomeCardInfo { info = false }
+                }
             }
             // 27 Nov (S11.2) The rules for tasks you give and get (moved here from the Team page).
             if (team != null && teamMe?.active == true) BadgeGroup("TEAM TASKS") {

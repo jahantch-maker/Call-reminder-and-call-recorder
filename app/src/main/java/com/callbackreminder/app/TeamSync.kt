@@ -327,6 +327,7 @@ object TeamSync {
 
     /** Your side: your follow-up (call-back) follows his date; Done waits for you to check it. */
     private fun giverSide(c: Context, t: TeamTask, before: String?, given: MutableMap<String, String>) {
+        if (t.webFu && t.open && t.id !in given) adoptWebFu(c, t, given)
         val link = given[t.id]?.toLongOrNull()
         if (link != null) {
             val calls = ReminderStore.items.value.filter { it.linkId == link }
@@ -732,6 +733,22 @@ object TeamSync {
             TeamLinks.putMap(c, "given", given)
         }
         return link
+    }
+
+    /**
+     * 6 Dec (W3) A follow-up task the giver sent from the website (one per person): his phone makes the same follow-up
+     * New follow-up makes, once. The branch below then puts it at the giver's time or keeps it in To schedule.
+     */
+    private fun adoptWebFu(c: Context, t: TeamTask, given: MutableMap<String, String>) {
+        val done = TeamLinks.set(c, "webFu")
+        if (!done.add(t.id)) return
+        TeamLinks.putSet(c, "webFu", done)
+        val to = TeamRepo.member(t.toUid)
+        val link = FollowUps.newLink(c)
+        ToScheduleStore.put(ToScheduleItem(id = 0L, name = to?.name ?: t.toFirst, number = to?.phone.orEmpty(), note = t.title.trim(),
+            createdAt = 0L, callOn = true, urgent = t.urgent, linkId = link))
+        setDeadlineBefore(c, t.id, t.fuBefore)
+        given[t.id] = link.toString()
     }
 
     /** 3 Dec (P2-Q25) "Remind me before his deadline" on a task you gave, in minutes (e.g. 60 and 1440). */
