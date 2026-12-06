@@ -168,6 +168,8 @@ data class TeamTask(
      *  seen on the Timeline, and the voice notes / photos each person has played or opened. */
     val msgSeen: Map<String, Long> = emptyMap(),
     val played: Map<String, List<String>> = emptyMap(),
+    /** 6 Dec People @mentioned to help: they read this Timeline and write in it (firestore.rules), nothing else. */
+    val helpers: List<String> = emptyList(),
     /** v0.48 🤝 Meeting: an action agreed in a team meeting (given from the meeting web app). */
     val meeting: Boolean = false,
     /** Plot files: one step of a plot file (its rules come from the published SOP, see [PlotFiles]). */
@@ -1466,7 +1468,7 @@ object TeamRepo {
         val now = System.currentTimeMillis()
         val doc = mutableMapOf<String, Any>(
             "at" to now, "fromUid" to u.uid, "fromName" to me.name, "kind" to kind, "tag" to tag,
-            "text" to text.trim(), "durMs" to durMs, "viewers" to t.viewers,
+            "text" to text.trim(), "durMs" to durMs, "viewers" to (t.viewers + u.uid).distinct(),
         )
         if (data != null) doc["data"] = com.google.firebase.firestore.Blob.fromBytes(data)
         if (kind == Team.VOICE) TeamMedia.waveFor(durMs).takeIf { it.isNotEmpty() }?.let { doc["wave"] = it }
@@ -1531,7 +1533,8 @@ object TeamRepo {
             tasksRef().document(taskId).update("msgSeen.$u", newest).addOnFailureListener { logFail(it, "Seen") }
             if (t != null) _tasks.value = _tasks.value.map { if (it.id == taskId) it.copy(msgSeen = it.msgSeen + (u to newest)) else it }
         }
-        others.filter { u !in it.seenBy }.forEach { m ->
+        // A helper is not on old messages' viewers: his "seen" stays on the task only.
+        others.filter { t != null && u !in it.seenBy }.forEach { m ->
             msgs(taskId).document(m.id).update("seenBy.$u", now).addOnFailureListener { logFail(it, "Seen (message)") }
         }
         flushPlayed(taskId)
@@ -1548,7 +1551,7 @@ object TeamRepo {
         if (t != null && t.playedBy(m, u)) return
         pendingPlayed(taskId, add = m.id)
         flushPlayed(taskId)
-        if (u !in m.playedBy) msgs(taskId).document(m.id).update("playedBy.$u", System.currentTimeMillis())
+        if (t != null && u !in m.playedBy) msgs(taskId).document(m.id).update("playedBy.$u", System.currentTimeMillis())
             .addOnFailureListener { logFail(it, "Played (message)") }
     }
 
@@ -1599,13 +1602,35 @@ object TeamRepo {
     }
 
     /** The Timeline's messages, oldest first (null until the first read). */
-    fun watchMsgs(taskId: String, onChange: (List<TeamMsg>) -> Unit): ListenerRegistration? {
+    /** 6 Dec @mention: these people may now read and write this task's Timeline; [line] goes in its history. */
+    fun addHelpers(taskId: String, uids: List<String>, line: String) {
+        if (teamId == null || uids.isEmpty()) return
+        tasksRef().document(taskId).update(
+            mapOf("helpers" to FieldValue.arrayUnion(*uids.toTypedArray()), "events" to FieldValue.arrayUnion(ev(line)), "updatedAt" to System.currentTimeMillis()),
+        ).addOnFailureListener { logFail(it, "Help · ask") }
+    }
+
+    /** 6 Dec A history line written by a helper (✓ Solved). */
+    fun helperLine(taskId: String, line: String) {
+        if (teamId == null) return
+        tasksRef().document(taskId).update(mapOf("events" to FieldValue.arrayUnion(ev(line)), "updatedAt" to System.currentTimeMillis()))
+            .addOnFailureListener { logFail(it, "Help · solved") }
+    }
+
+    /** 6 Dec A task you help on (not in your own list): read straight from its document. */
+    fun watchTask(taskId: String, onChange: (TeamTask?) -> Unit): ListenerRegistration? {
+        if (teamId == null) return null
+        return tasksRef().document(taskId).addSnapshotListener { s, _ -> onChange(s?.takeIf { it.exists() }?.let { taskOf(it) }) }
+    }
+
+    /** [all]: every message (a helper is not on each message's viewers list; the rules let him read them all). */
+    fun watchMsgs(taskId: String, all: Boolean = false, onChange: (List<TeamMsg>) -> Unit): ListenerRegistration? {
         if (teamId == null) return null
         val u = uid ?: return null
         // Metadata changes too: the 🕓 turns into ticks as soon as the server has the message, not on the next message.
         var waiting = false
         var timer = false
-        return msgs(taskId).whereArrayContains("viewers", u).addSnapshotListener(MetadataChanges.INCLUDE) { s, _ ->
+        return (if (all) msgs(taskId).orderBy("at") else msgs(taskId).whereArrayContains("viewers", u)).addSnapshotListener(MetadataChanges.INCLUDE) { s, _ ->
             s ?: return@addSnapshotListener
             // A message of mine still on 🕓: if it is over 10 s old (or stays so for 10 s), reconnect so it sends by itself.
             val mine = s.documents.filter { it.metadata.hasPendingWrites() && it.getString("fromUid") == u }
@@ -1810,6 +1835,7 @@ object TeamRepo {
         nVoice = (s.getLong("nVoice") ?: 0L).toInt(),
         msgDel = longs(s.get("msgDel")),
         msgSeen = longs(s.get("msgSeen")),
+        helpers = strings(s.get("helpers")),
         played = (s.get("played") as? Map<*, *>)?.entries?.mapNotNull { (k, v) -> (k as? String)?.let { it to strings(v) } }?.toMap() ?: emptyMap(),
         meeting = s.getBoolean("meeting") ?: false,
         plot = s.getBoolean("plot") ?: false,

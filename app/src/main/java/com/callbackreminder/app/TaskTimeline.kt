@@ -40,6 +40,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -147,7 +148,17 @@ fun TaskTimelineWindow(
     var selected by remember { mutableStateOf<Set<Long>>(emptySet()) }
     val snack = remember { androidx.compose.material3.SnackbarHostState() }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // 6 Dec Help on the task's own Timeline: the helpers' answers (text, 📷, 🎤) show here, between your notes.
+    val helpThreads by HelpRepo.threads.collectAsState()
+    val helpId = help?.let { h -> TeamRepo.uid?.let { HelpRepo.idFor(it, h.key) } }?.takeIf { hid -> helpThreads.any { it.id == hid } }
+    var helpMsgs by remember(helpId) { mutableStateOf<List<HelpMsg>>(emptyList()) }
+    DisposableEffect(helpId) {
+        val reg = helpId?.let { HelpRepo.listenMsgs(it) { l -> helpMsgs = l } }
+        onDispose { reg?.remove() }
+    }
+    LaunchedEffect(lines, helpId) { if (helpId != null) help?.let { h -> HelpRepo.refreshHistory(h.key, lines.map { it.at to it.text }) } }
     fun added(n: TaskNote) {
+        help?.let { HelpRepo.touch(it.key, when (n.kind) { TaskNotes.VOICE -> "🎤 Voice note"; TaskNotes.PHOTO -> "📷 Photo"; else -> n.text }) }
         tick++
         scope.offerUndo(snack, "Added") { TaskNotes.remove(ctx, noteKey, n.at); tick++ }
     }
@@ -211,12 +222,14 @@ fun TaskTimelineWindow(
                     HelpStrip(launcher)
                 }
                 // History and notes together, oldest first, with a day chip before each day.
-                val rows = remember(lines, notes) {
-                    withDayChips((lines.map { it as Any } + notes.map { it as Any }).sortedBy { if (it is TimelineLine) it.at else (it as TaskNote).at }) {
-                        if (it is TimelineLine) it.at else (it as TaskNote).at
-                    }
+                val rows = remember(lines, notes, helpMsgs) {
+                    fun at(x: Any) = when (x) { is TimelineLine -> x.at; is HelpMsg -> x.at; else -> (x as TaskNote).at }
+                    withDayChips((lines.map { it as Any } + notes.map { it as Any } + helpMsgs.map { it as Any }).sortedBy { at(it) }) { at(it) }
                 }
-                val firsts = remember(rows) { runFirsts(rows) { if (it is TaskNote) "me" else null } }
+                val me = TeamRepo.uid
+                val firsts = remember(rows) {
+                    runFirsts(rows) { x -> when { x is TaskNote -> "me"; x is HelpMsg && !x.line -> if (x.fromUid == me) "me" else x.fromUid; else -> null } }
+                }
                 val list = androidx.compose.foundation.lazy.rememberLazyListState()
                 LaunchedEffect(rows.size) { if (rows.isNotEmpty()) list.animateScrollToItem(rows.size - 1) }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -233,12 +246,15 @@ fun TaskTimelineWindow(
                             when (it) {
                                 is DayChip -> "d${TimelineDates.day(it.at)}"
                                 is TaskNote -> "n${it.at}"
+                                is HelpMsg -> "h${it.id}"
                                 else -> "l${(it as TimelineLine).at}${it.text.hashCode()}"
                             }
                         }) { i, x ->
                             when (x) {
                                 is DayChip -> DayChipView(x.label)
                                 is TimelineLine -> TimelineLogRow(x.at, TimelineDates.unfreeze(TeamRepo.withoutWrongOutside(x.text), x.at), x.bad, x.note)
+                                is HelpMsg -> if (x.line) TimelineLogRow(x.at, x.text)
+                                    else HelpMsgBubble(x, mine = x.fromUid == me, first = firsts[i], Modifier.padding(top = chatGap(true, firsts[i]))) { viewing = x.data }
                                 is TaskNote -> NoteRow(x, firsts[i], x.at in selected, selected.isNotEmpty(),
                                     onToggle = { selected = if (x.at in selected) selected - x.at else selected + x.at },
                                     onPhoto = { viewing = TaskNotes.bytes(ctx, x) })

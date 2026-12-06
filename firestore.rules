@@ -138,6 +138,11 @@ service cloud.firestore {
       match /tasks/{task} {
         // v0.48 the owner also reads every task, for the team meeting web app.
         allow read: if signedIn() && isActive(t) && (me() in resource.data.viewers || isOwner(t) || seesAll(t));
+        // 6 Dec Help on the task's own Timeline: people @mentioned to help (helpers) read the task and write in its
+        // Timeline: only the "last message", seen / played counters and history lines change.
+        allow read: if signedIn() && isActive(t) && me() in resource.data.get('helpers', []);
+        allow update: if signedIn() && isActive(t) && me() in resource.data.get('helpers', [])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastMsgAt', 'lastMsgBy', 'lastMsgText', 'nBy', 'nPhoto', 'nVoice', 'updatedAt', 'events', 'msgSeen', 'played', 'helpers']);
         allow create: if signedIn() && isActive(t) && request.resource.data.fromUid == me() && me() in request.resource.data.viewers;
         allow update: if signedIn() && isActive(t) && (me() in resource.data.viewers || isOwner(t))
           && request.resource.data.fromUid == resource.data.fromUid
@@ -147,7 +152,7 @@ service cloud.firestore {
         // only touches its "last message" counters.
         allow read: if signedIn() && resource.data.get('plot', false) == true && portalSee(t, 'plot');
         allow update: if signedIn() && resource.data.get('plot', false) == true && portalEdit(t, 'plot')
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastMsgAt', 'lastMsgBy', 'lastMsgText', 'nBy', 'nPhoto']);
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastMsgAt', 'lastMsgBy', 'lastMsgText', 'nBy', 'nPhoto', 'helpers']);
 
         // Plot files: only the owner may delete a plot step task (the web "Delete file" button: test files at once, real files after typing the plot number).
         allow delete: if signedIn() && isActive(t) && isOwner(t) && resource.data.get('plot', false) == true;
@@ -157,6 +162,10 @@ service cloud.firestore {
         match /msgs/{m} {
           allow read: if signedIn() && isActive(t) && (me() in resource.data.viewers || isOwner(t) || seesAll(t));
           allow create: if signedIn() && isActive(t) && request.resource.data.fromUid == me() && me() in request.resource.data.viewers;
+          // 6 Dec Helpers read every message and write their own.
+          allow read: if signedIn() && isActive(t) && me() in get(/databases/$(database)/documents/teams/$(t)/tasks/$(task)).data.get('helpers', []);
+          allow create: if signedIn() && isActive(t) && request.resource.data.fromUid == me()
+            && me() in get(/databases/$(database)/documents/teams/$(t)/tasks/$(task)).data.get('helpers', []);
           allow update: if signedIn() && isActive(t) && me() in resource.data.viewers
             // N4 (27 Nov) "url": a file's Storage link, added by its sender once it is up, cleared after 90 days.
             && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['data', 'text', 'url'])
@@ -218,12 +227,15 @@ service cloud.firestore {
         match /notes/{n} {
           allow write: if signedIn() && uid == me() && isActive(t);
           allow read: if signedIn() && isActive(t) && (uid == me() || isOwner(t) || seesAll(t) || (lvl(t, 'app') != 'none' && me() in otherMember(t, uid).get('managers', [])));
+          // 6 Dec people he @mentioned to help on this task read his notes (its help thread lists them).
+          allow read: if signedIn() && isActive(t) && me() in get(/databases/$(database)/documents/teams/$(t)/helps/$(uid + '_m-' + task)).data.viewers;
         }
       }
       // 2 Dec His notes, photos and voice notes on his follow-ups, for the website's Timeline: same people.
       match /own/{uid}/fus/{f}/notes/{n} {
         allow write: if signedIn() && uid == me() && isActive(t);
         allow read: if signedIn() && isActive(t) && (uid == me() || isOwner(t) || seesAll(t) || (lvl(t, 'app') != 'none' && me() in otherMember(t, uid).get('managers', [])));
+        allow read: if signedIn() && isActive(t) && me() in get(/databases/$(database)/documents/teams/$(t)/helps/$(uid + '_l-' + f)).data.viewers;
       }
 
       // v0.48 Late reasons, red lines and meeting steps: the owner sets them in the web app; every member reads them.

@@ -473,7 +473,9 @@
     const fs = firebase.firestore, ref = RB.tref().collection("tasks").doc(t.id), b = fs().batch();
     if (photo) msg.data = fs.Blob.fromBase64String(photo);
     b.set(ref.collection("msgs").doc(), msg);
-    b.update(ref, Object.assign({ lastMsgAt: now, lastMsgBy: uid, lastMsgText: preview, ["nBy." + uid]: fs.FieldValue.increment(1) }, photo ? { nPhoto: fs.FieldValue.increment(1) } : {}));
+    // 6 Dec people @mentioned read and write the step's own Timeline on their phones (helpers, firestore.rules).
+    b.update(ref, Object.assign({ lastMsgAt: now, lastMsgBy: uid, lastMsgText: preview, ["nBy." + uid]: fs.FieldValue.increment(1) }, photo ? { nPhoto: fs.FieldValue.increment(1) } : {},
+      who.length ? { helpers: fs.FieldValue.arrayUnion(...who.map((w) => w.uid)) } : {}));
     if (who.length) {
       const hid = uid + "_t-" + t.id, href = RB.tref().collection("helps").doc(hid);
       let cur = null; try { const g = await href.get(); cur = g.exists ? g.data() : null; } catch (e) { cur = null; }

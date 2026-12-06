@@ -116,7 +116,17 @@ fun TeamTimelineScreen(onBack: () -> Unit) {
     val taskId by TeamUi.timelineOf.collectAsState()
     val tasks by TeamRepo.tasks.collectAsState()
     val me = TeamRepo.uid
-    val t = tasks.firstOrNull { it.id == taskId }
+    // 6 Dec Help on the task's own Timeline: a task you were @mentioned on is not in your list; it is read straight from the cloud.
+    val listed = tasks.firstOrNull { it.id == taskId }
+    var helped by remember(taskId) { mutableStateOf<TeamTask?>(null) }
+    DisposableEffect(taskId, listed == null) {
+        val reg = if (listed == null) taskId?.let { id -> TeamRepo.watchTask(id) { helped = it } } else null
+        onDispose { reg?.remove() }
+    }
+    val t = listed ?: helped?.takeIf { me != null && me in it.helpers }
+    val helpThreads by HelpRepo.threads.collectAsState()
+    // You help on it: ✓ Solved on top, and you write here until you press it (or the task is done).
+    val myHelp = helpThreads.firstOrNull { th -> th.key == "t:$taskId" && th.ownerUid != me && th.helper(me)?.solvedAt == 0L && !th.ownerDone }
     var msgs by remember(taskId) { mutableStateOf<List<TeamMsg>?>(null) }
     val snack = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -128,10 +138,12 @@ fun TeamTimelineScreen(onBack: () -> Unit) {
     val launcher = rememberHelpLauncher(taskId?.let { HelpRef("t:$it", t?.title.orEmpty()) }) {
         t?.events.orEmpty().map { it.at to it.text }
     }
-    DisposableEffect(taskId) {
-        val reg = taskId?.let { id -> TeamRepo.watchMsgs(id) { msgs = it } }
+    val helperOnly = listed == null && t != null
+    DisposableEffect(taskId, helperOnly) {
+        val reg = taskId?.let { id -> TeamRepo.watchMsgs(id, all = helperOnly) { msgs = it } }
         onDispose { reg?.remove(); TeamMedia.stopPlaying() }
     }
+    LaunchedEffect(myHelp?.lastMsgAt) { myHelp?.let { HelpRepo.markSeen(ctx, it) } }
     LaunchedEffect(t?.lastMsgAt, t?.nBy) {
         t?.let {
             TeamSync.markRead(ctx, it.id, maxOf(it.lastMsgAt, 1L))
@@ -167,7 +179,8 @@ fun TeamTimelineScreen(onBack: () -> Unit) {
             onClose = { selected = emptySet() },
         ) else Row(Modifier.fillMaxWidth().padding(top = 8.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = cs.onBackground) }
-            Text("TIMELINE", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant)
+            Text("TIMELINE", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant, modifier = Modifier.weight(1f))
+            myHelp?.let { th -> TextButton(onClick = { HelpRepo.solve(th) }) { Text("✓ Solved", fontWeight = FontWeight.Bold) } }
         }
         if (t == null) {
             Text("This task isn't in your team list any more.", modifier = Modifier.padding(16.dp), color = cs.onBackground)
@@ -246,7 +259,7 @@ fun TeamTimelineScreen(onBack: () -> Unit) {
         if (t.asking) TeamExtendRequest(t, me, onAnswered = { msg, before ->
             scope.offerUndoFor(snack, msg, 10L) { TeamRepo.undoDeadline(before) }
         })
-        val canTalk = me == t.fromUid || me == t.toUid
+        val canTalk = me == t.fromUid || me == t.toUid || myHelp != null
         if (canTalk) TeamComposer(t, isDoer = me == t.toUid, replyTo = replyTo, onReplyDone = { replyTo = null }, help = launcher,
             onSent = { id -> id?.let { mid -> scope.offerUndoFor(snack, "Sent", 5L) { TeamRepo.deleteMsgId(t, mid) } } },
             onExtended = { msg, before ->
@@ -315,7 +328,8 @@ private fun TeamBubble(
         Team.STUCK -> StuckBg to "⚠ ${m.fromFirst} is stuck"
         Team.PROOF -> ProofBg to "📷 Photo proof"
         Team.BRIEF -> (if (mine) cs.primaryContainer else cs.surface) to (if (first) "With the task" else null)
-        else -> (if (mine) cs.primaryContainer else cs.surface) to null
+        // 6 Dec once someone helps, 3 or more people talk here: theirs carry the name on the first of a run.
+        else -> (if (mine) cs.primaryContainer else cs.surface) to (if (!mine && first && t.helpers.isNotEmpty()) m.fromFirst else null)
     }
     val fg = when (m.tag) { Team.STUCK -> StuckFg; Team.PROOF -> ProofFg; else -> if (mine) cs.onPrimaryContainer else cs.onSurface }
     val metaColor = fg.copy(alpha = 0.7f)
