@@ -43,6 +43,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -94,6 +97,7 @@ private data class Mk(
 
 private class PItem(b: Bitmap) {
     var bmp by mutableStateOf(b)
+    var caption by mutableStateOf("")
     val marks = mutableStateListOf<Mk>()
 }
 
@@ -258,10 +262,27 @@ private fun flatten(it: PItem): ByteArray? {
 
 private class DragState(val mode: Int, val id: Long, val handle: Int = -1, var last: Offset = Offset.Zero) // mode 0 new, 1 move, 2 handle
 
+/**
+ * The WhatsApp-style editor (7 Dec PH1): every picked photo in a strip (tap to edit, ✕ to drop, ＋ [onAdd] for more),
+ * a caption per photo when [captions], and one green button: "Send ➤ N" when [send] (it goes straight on), else "Done".
+ * Photos added while it is open ([photos] grows) join the strip.
+ */
 @Composable
-fun PhotoMarkupEditor(photos: List<ByteArray>, onDone: (List<ByteArray>) -> Unit, onCancel: () -> Unit) {
+fun PhotoMarkupEditor(
+    photos: List<ByteArray>, onDone: (List<Pair<ByteArray, String>>) -> Unit, onCancel: () -> Unit,
+    send: Boolean = false, captions: Boolean = false, onAdd: (() -> Unit)? = null,
+) {
     val items = remember { photos.mapNotNull { TeamMedia.bitmap(it) }.map { PItem(it) }.toMutableStateList() }
     var cur by remember { mutableStateOf(0) }
+    var seen by remember { mutableStateOf(photos.size) }
+    LaunchedEffect(photos.size) {
+        if (photos.size > seen) {
+            val more = photos.drop(seen).take(max(0, 10 - items.size)).mapNotNull { TeamMedia.bitmap(it) }.map { PItem(it) }
+            items.addAll(more)
+            if (more.isNotEmpty()) cur = items.size - 1
+        }
+        seen = photos.size
+    }
     var pen by remember { mutableStateOf(true) }
     var tool by remember { mutableStateOf(K_PEN) }
     var colorF by remember { mutableStateOf(0.14f) }
@@ -305,8 +326,8 @@ fun PhotoMarkupEditor(photos: List<ByteArray>, onDone: (List<ByteArray>) -> Unit
                     Chip("✏", on = pen) { pen = !pen; selId = null }
                     Box(
                         Modifier.padding(start = 6.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xFF1FAF6B))
-                            .clickable { onDone(items.mapNotNull { flatten(it) }) }.padding(horizontal = 16.dp, vertical = 9.dp),
-                    ) { Text("Done", color = Color.White, fontWeight = FontWeight.Bold) }
+                            .clickable { onDone(items.mapNotNull { p -> flatten(p)?.let { it to p.caption.trim() } }) }.padding(horizontal = 16.dp, vertical = 9.dp),
+                    ) { Text(if (!send) "Done" else if (items.size > 1) "Send ➤ ${items.size}" else "Send ➤", color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
                 }
                 // Picture area with sliders over it
                 Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -552,8 +573,24 @@ fun PhotoMarkupEditor(photos: List<ByteArray>, onDone: (List<ByteArray>) -> Unit
                         }
                     }
                 }
-                // Photo strip when several
-                if (items.size > 1) Row(Modifier.fillMaxWidth().padding(vertical = 6.dp, horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                // A caption for the photo shown (each photo keeps its own), like WhatsApp's "Add a caption".
+                if (captions) OutlinedTextField(
+                    item.caption, { item.caption = it.take(500) },
+                    placeholder = { Text("Add a caption…", color = Color(0xFF9A9AA2)) },
+                    trailingIcon = voiceMic(item.caption) { item.caption = it.take(500) },
+                    textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 15.sp),
+                    shape = RoundedCornerShape(24.dp), maxLines = 3,
+                    colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = Color(0xFF1E1E22), unfocusedContainerColor = Color(0xFF1E1E22),
+                        focusedBorderColor = Color(0xFF1FAF6B), unfocusedBorderColor = Color.Transparent, cursorColor = Color.White,
+                    ),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+                // Photo strip: when several, or when ＋ can add more. It scrolls sideways, so 10 photos never leave the screen.
+                if (items.size > 1 || onAdd != null) Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 6.dp, horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+                ) {
                     items.forEachIndexed { i, it ->
                         Box(Modifier.size(54.dp).clip(RoundedCornerShape(8.dp)).border(2.dp, if (i == cur) Color(0xFF1FAF6B) else Color.Transparent, RoundedCornerShape(8.dp))
                             .clickable { cur = i; selId = null }) {
@@ -565,6 +602,10 @@ fun PhotoMarkupEditor(photos: List<ByteArray>, onDone: (List<ByteArray>) -> Unit
                                 }.padding(3.dp))
                         }
                     }
+                    if (onAdd != null && items.size < 10) Box(
+                        Modifier.size(54.dp).clip(RoundedCornerShape(8.dp)).border(1.5.dp, Color(0xFF777777), RoundedCornerShape(8.dp)).clickable { onAdd() },
+                        contentAlignment = Alignment.Center,
+                    ) { Text("＋", color = Color.White, fontSize = 24.sp) }
                 }
                 // Tool bar
                 if (pen) Row(

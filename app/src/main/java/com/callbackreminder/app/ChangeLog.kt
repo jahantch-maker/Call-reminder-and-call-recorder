@@ -29,6 +29,15 @@ object ChangeLog {
 
     val entries = listOf(
         Entry(
+            "0.70.0", "7 Dec",
+            new = listOf(
+                "Photos like WhatsApp: pick up to 10 from the Gallery at once, edit each one, ＋ adds more, a caption for each photo, and one Send ➤ sends them all",
+                "Voice typing writes your words into the box while you speak, with no Google window, so nothing is lost when you tap elsewhere",
+                "Plot files: a step of an old file can now come to your phone, with the papers already found ticked and lines that are not needed crossed out",
+            ),
+            fixed = emptyList(),
+        ),
+        Entry(
             "0.69.0", "6 Dec",
             new = listOf(
                 "Help with @ now opens the task's own Timeline: the person you ask sees the whole history, notes, photos and voice notes, and answers with text, photo or voice note",

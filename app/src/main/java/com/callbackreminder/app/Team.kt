@@ -279,7 +279,8 @@ object Team {
 }
 
 /** Plot files: one ticked checklist line. [value] is the picked option ("3b") or the typed number, else "". */
-data class PlotTick(val at: Long, val name: String, val value: String)
+/** One ticked line. [web]: "nn" = marked Not needed on the web (old file), "found" = paper found in the old file (7 Dec OL). */
+data class PlotTick(val at: Long, val name: String, val value: String, val web: String = "")
 
 /** One message on a task's Timeline: typed, a voice note or a photo; [tag] marks ❓ Ask, ⚠ Stuck, proof or the brief. */
 data class TeamMsg(
@@ -1168,7 +1169,7 @@ object TeamRepo {
             tk.forEach { (k, v) ->
                 val no = k.removePrefix("ticks.")
                 val m = v as? Map<*, *>
-                if (m == null) remove(no) else put(no, PlotTick((m["at"] as? Number)?.toLong() ?: 0L, m["name"]?.toString().orEmpty(), m["value"]?.toString().orEmpty()))
+                if (m == null) remove(no) else put(no, PlotTick((m["at"] as? Number)?.toLong() ?: 0L, m["name"]?.toString().orEmpty(), m["value"]?.toString().orEmpty(), m["web"]?.toString().orEmpty()))
             }
         })
         if (event != null) x = x.copy(events = x.events + TaskEvent(System.currentTimeMillis(), event))
@@ -1850,7 +1851,7 @@ object TeamRepo {
         test = s.getBoolean("test") ?: false,
         ticks = (s.get("ticks") as? Map<*, *>)?.entries?.mapNotNull { (k, v) ->
             val m = v as? Map<*, *> ?: return@mapNotNull null
-            (k as? String)?.let { it to PlotTick((m["at"] as? Number)?.toLong() ?: 0L, m["name"]?.toString().orEmpty(), m["value"]?.toString().orEmpty()) }
+            (k as? String)?.let { it to PlotTick((m["at"] as? Number)?.toLong() ?: 0L, m["name"]?.toString().orEmpty(), m["value"]?.toString().orEmpty(), m["web"]?.toString().orEmpty()) }
         }?.toMap() ?: emptyMap(),
         waitAt = s.getLong("waitAt") ?: 0L,
         waitReason = s.getString("waitReason").orEmpty(),

@@ -71,6 +71,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -257,7 +259,7 @@ private fun PlotPanel(t: TeamTask, s: PlotFiles.Step, sop: PlotFiles.Sop, open: 
         onDispose { reg?.remove() }
     }
     var photoLine by remember { mutableStateOf<PlotFiles.Line?>(null) }
-    val addPhoto = rememberTeamPhotoPicker(multi = true) { bytes ->
+    val addPhoto = rememberTeamPhotoPicker(multi = true, send = true) { bytes ->
         photoLine?.let { l -> TeamRepo.send(t, Team.PHOTO, "Line ${l.no} · ${l.en}".take(120), tag = Team.PROOF, data = bytes, checkLine = l.no) }
     }
     fun tick(l: PlotFiles.Line, value: String?) {
@@ -294,9 +296,13 @@ private fun PlotPanel(t: TeamTask, s: PlotFiles.Step, sop: PlotFiles.Sop, open: 
                         .onFocusLeft { if (v != mark?.value.orEmpty()) tick(l, v.takeIf { it.isNotBlank() }) },
                 )
             }
-            else -> {
+            // 7 Dec OL7 marked Not needed on the web (old file): grey, struck through, a "Not needed" tag, can't be tapped.
+            else -> if (mark?.web == "nn") PlotLineRow(l, open, onHelp = { help = l }, onClick = null, notNeeded = true) {
+                Checkbox(checked = true, onCheckedChange = null, enabled = false)
+            } else {
                 val photos = if (l.photo) msgs.filter { it.checkLine == l.no } else emptyList()
-                PlotLineRow(l, open, onHelp = { help = l }, onClick = { tick(l, if (mark == null) "" else null) }) {
+                PlotLineRow(l, open, onHelp = { help = l }, onClick = { tick(l, if (mark == null) "" else null) },
+                    found = mark?.takeIf { it.web == "found" }?.let { "Found in old file · ${it.name.substringBefore(' ')}" }) {
                     // N10 A 📷 line stays faded until it has a photo.
                     Checkbox(checked = mark != null, onCheckedChange = if (open) ({ tick(l, if (it) "" else null) }) else null,
                         modifier = if (l.photo && photos.isEmpty() && mark == null) Modifier.alpha(0.4f) else Modifier)
@@ -367,15 +373,25 @@ private fun Modifier.onFocusLeft(block: () -> Unit): Modifier {
 
 /** One checklist line: its box (tap anywhere on the line), the text, and a small yellow ⓘ for how to do it. */
 @Composable
-private fun PlotLineRow(l: PlotFiles.Line, open: Boolean, onHelp: () -> Unit, onClick: (() -> Unit)?, box: @Composable () -> Unit) {
+private fun PlotLineRow(
+    l: PlotFiles.Line, open: Boolean, onHelp: () -> Unit, onClick: (() -> Unit)?,
+    notNeeded: Boolean = false, found: String? = null, box: @Composable () -> Unit,
+) {
     val cs = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().then(if (open && onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(vertical = 1.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         box()
-        Text(l.en, fontSize = 13.sp, lineHeight = 17.sp, color = cs.onSurface, modifier = Modifier.weight(1f).padding(vertical = 6.dp))
-        if (l.detail.isNotBlank() || l.detailUr.isNotBlank()) Icon(
+        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+            Text(l.en, fontSize = 13.sp, lineHeight = 17.sp, color = if (notNeeded) cs.onSurfaceVariant.copy(alpha = 0.6f) else cs.onSurface,
+                textDecoration = if (notNeeded) TextDecoration.LineThrough else null)
+            found?.let { Text(it, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, color = Tones.done.fg, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
+        if (notNeeded) Text(
+            "Not needed", fontSize = 10.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant, maxLines = 1, softWrap = false,
+            modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(50)).background(cs.surfaceVariant).padding(horizontal = 8.dp, vertical = 2.dp),
+        ) else if (l.detail.isNotBlank() || l.detailUr.isNotBlank()) Icon(
             Icons.Rounded.Info, contentDescription = "How to do this line", tint = Tones.amber.fg,
             modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onHelp).padding(8.dp).size(18.dp),
         )

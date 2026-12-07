@@ -189,10 +189,11 @@ object TeamFiles {
  * and From WhatsApp (remembers this task, opens WhatsApp; Share › RB360 there lands straight back in it).
  */
 @Composable
-internal fun rememberTeamAttach(t: TeamTask, onPhoto: (ByteArray) -> Unit): () -> Unit {
+internal fun rememberTeamAttach(t: TeamTask, onPhoto: (ByteArray, String) -> Unit): () -> Unit {
     val ctx = LocalContext.current
     var choose by remember { mutableStateOf(false) }
-    val (camera, gallery) = rememberTeamPhotoSources(false, onPhoto)
+    // 7 Dec PH1 several photos at once, a caption for each in the editor, one Send ➤.
+    val (camera, gallery) = rememberTeamPhotoSources(multi = true, send = true, onCaptioned = onPhoto) { onPhoto(it, "") }
     val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         uris.forEach { u -> TeamFiles.attach(ctx, t, u, null)?.let { Toast.makeText(ctx, it, Toast.LENGTH_LONG).show() } }
     }

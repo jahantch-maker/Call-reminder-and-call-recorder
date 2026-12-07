@@ -137,3 +137,14 @@ html[data-theme="dark"] .plst b{color:#A9BDF2}html[data-theme="dark"] .plstep.cu
 html[data-theme="dark"] .tag.plold,html[data-theme="dark"] .plst.old.on{background:#3A3E48;color:#C9CED9}
 html[data-theme="dark"] .plstep.plpend>.plsr,html[data-theme="dark"] .olst{background:#3A2A1E}html[data-theme="dark"] .olst.on{background:#1F2A3D;border-left-color:#7FA2E8}
 html[data-theme="dark"] .plmeta b.plpendt,html[data-theme="dark"] .plpendt,html[data-theme="dark"] .olstate{color:#F2B48C}html[data-theme="dark"] .olst.on .olstate{color:#8FD9A8}html[data-theme="dark"] .olgh{color:#C9CED9}html[data-theme="dark"] .olhd{border-top-color:#44474F}
+/* 7 Dec OL1-OL7 old file: papers line by line (tick = found, Not needed, empty = missing) and 📱 Send to phone on the step row */
+button.plbox{padding:0;background:#fff;font:inherit;font-size:12px;cursor:default}button.plbox.tap{cursor:pointer;border-color:#9AA0AE}button.plbox.tap:hover{border-color:#1F3A93}
+.plcl.nn>div{color:#A8AAB0;text-decoration:line-through}.plcl.nn .plbox{background:#E6E8EE;border-color:#C8CBD3;color:#6B7385}
+.plcl.miss{background:#FFF8F2;margin:0 -10px;padding-left:10px;padding-right:10px}.plcl span.plmt{color:#B4471A}.plmiss{color:#B4471A}
+.plnnb{flex:none;align-self:center;font:inherit;font-size:12px;padding:4px 10px;border-radius:999px;border:1px solid #C8CBD3;background:#fff;color:#4A5468;cursor:pointer;white-space:nowrap}.plnnb:hover{border-color:#4A5468}
+.plnnt{flex:none;align-self:center;font-size:11.5px;padding:3px 9px;border-radius:999px;background:#E6E8EE;color:#4A5468!important;white-space:nowrap;margin:0!important}
+.plund{flex:none;align-self:center;font-size:12px;white-space:nowrap}.plhint{margin:-4px 0 6px}
+.plbtns{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}.plphone{background:#1F3A93;color:#fff}.plwho2 input{margin-right:10px}
+html[data-theme="dark"] button.plbox{background:transparent}html[data-theme="dark"] .plcl.miss{background:#3A2A1E}html[data-theme="dark"] .plcl span.plmt,html[data-theme="dark"] .plmiss{color:#F2B48C}
+html[data-theme="dark"] .plnnb{background:transparent;color:#C9CED9;border-color:#5A5F6B}html[data-theme="dark"] .plnnt{background:#2E323B;color:#C9CED9!important}html[data-theme="dark"] .plcl.nn .plbox{background:#2E323B;border-color:#5A5F6B}
+@media (max-width:600px){.plbtns{justify-content:flex-start}.plcl{flex-wrap:wrap}.plnnb,.plnnt,.plund{margin-left:30px!important}}
