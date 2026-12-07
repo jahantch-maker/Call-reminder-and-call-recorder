@@ -331,6 +331,17 @@
 
   /** After any seat, chart or access change, rewrite each holder's member row so the phones follow (managers, give-to list, switches). */
   RB.sync = async function () {
+    // 7 Dec: the server checks access on these member rows, so they are only ever written from the server's latest seats,
+    // members and designations, never from this browser's saved copy (an old copy once took a person's access away).
+    if (!RB.DEMO) {
+      try {
+        const g = { source: "server" };
+        const [ss, ms, ds] = await Promise.all([teamRef.collection("seats").get(g), teamRef.collection("members").get(g), teamRef.collection("config").doc("designations").get(g)]);
+        D.seats = ss.docs.map((d) => Object.assign({ id: d.id }, d.data()));
+        D.members = ms.docs.map((d) => Object.assign({ uid: d.id }, d.data()));
+        if (ds.exists) D.desig = ds.data();
+      } catch (e) { console.warn("sync skipped: server not reached", e); return; }
+    }
     const writes = [];
     D.seats.forEach((s) => {
       // Every seat keeps its permissions on itself, so whoever signs in (phone or web) gets them at once.
@@ -448,7 +459,7 @@
         const mail = (u.email || "").trim().toLowerCase();
         if (D.me.status === "active" && D.me.role !== "owner" && D.me.seatId === mail) {
           try {
-            const sp = (await fast(teamRef.collection("seats").doc(mail))).data();
+            const sp = (await teamRef.collection("seats").doc(mail).get({ source: "server" })).data();   // 7 Dec never the saved copy
             if (sp && sp.perms && JSON.stringify(sp.perms) !== JSON.stringify(D.me.perms || null)) {
               await teamRef.collection("members").doc(uid).update({ perms: sp.perms });
               D.me.perms = sp.perms;
