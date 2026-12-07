@@ -1,6 +1,20 @@
 package com.callbackreminder.app
 
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.SpeechRecognizer
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.core.content.ContextCompat
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -24,8 +38,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 
 /**
- * The 🎤 in note and message boxes (Settings › Voice typing; 27 Nov N5: on to start with, Urdu first). It opens the
- * phone's own voice typing (Google), so English and Urdu both work and the app needs no internet.
+ * The 🎤 in note and message boxes (Settings › Voice typing; 27 Nov N5: on to start with, Urdu first). It uses the
+ * phone's own voice engine (Google), so English and Urdu both work; the words show in the box as he speaks (7 Dec PH2).
  */
 object VoiceTyping {
     enum class Lang(val label: String, val tag: String) {
@@ -76,24 +90,88 @@ fun voiceMic(current: String, small: Boolean = false, onText: (String) -> Unit):
     return { VoiceMicButton(current, small, onText) }
 }
 
-/** [small]: 40 dp, the same size as the other buttons inside a message box (@), so the gaps are equal. */
+/**
+ * [small]: 40 dp, the same size as the other buttons inside a message box (@), so the gaps are equal.
+ * 7 Dec PH2: no Google popup. The words go into the box live while he speaks (the same Google voice engine, in the
+ * app), so nothing is lost when he taps elsewhere. It keeps listening across short pauses; tap the red 🎤 to stop, or
+ * it stops by itself after a few seconds of silence. Phones without that engine (or when it fails) get the old popup.
+ */
 @Composable
 private fun VoiceMicButton(current: String, small: Boolean, onText: (String) -> Unit) {
     val ctx = LocalContext.current
     val now by rememberUpdatedState(current)
     val done by rememberUpdatedState(onText)
+    var listening by remember { mutableStateOf(false) }
+    val rec = remember { arrayOfNulls<SpeechRecognizer>(1) }
+    val base = remember { arrayOf("") }       // the box's text before the words being heard now
+    val stopped = remember { booleanArrayOf(false) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         if (res.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
         val heard = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim()
         if (!heard.isNullOrEmpty()) done(if (now.isBlank()) heard else now.trimEnd() + " " + heard)
     }
+    fun popup() = try {
+        launcher.launch(VoiceTyping.intent(ctx))
+    } catch (e: ActivityNotFoundException) {
+        Toast.makeText(ctx, "Voice typing isn't available on this phone", Toast.LENGTH_SHORT).show()
+    }
+    fun release() { rec[0]?.destroy(); rec[0] = null; listening = false }
+    DisposableEffect(Unit) { onDispose { rec[0]?.destroy(); rec[0] = null } }
+    /** The box's text with these words added (shown at once), or the text as it was when nothing was heard. */
+    fun put(heard: String?): String {
+        val h = heard?.trim().orEmpty()
+        if (h.isEmpty()) return base[0]
+        val all = if (base[0].isBlank()) h else base[0].trimEnd() + " " + h
+        done(all)
+        return all
+    }
+    fun listen(r: SpeechRecognizer, from: String) {
+        base[0] = from
+        r.startListening(VoiceTyping.intent(ctx).putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true))
+    }
+    fun start() {
+        if (!SpeechRecognizer.isRecognitionAvailable(ctx)) { popup(); return }
+        val r = runCatching { SpeechRecognizer.createSpeechRecognizer(ctx) }.getOrNull() ?: run { popup(); return }
+        stopped[0] = false
+        r.setRecognitionListener(object : RecognitionListener {
+            override fun onPartialResults(b: Bundle?) { put(b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()) }
+            override fun onResults(b: Bundle?) {
+                val all = put(b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull())
+                // A short pause ends one sentence: listen on for the next, until he taps 🎤.
+                if (stopped[0] || rec[0] !== r) release() else listen(r, all)
+            }
+            override fun onError(error: Int) {
+                release()
+                when (error) {
+                    SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT, SpeechRecognizer.ERROR_CLIENT -> Unit   // silence, or stopped
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> Toast.makeText(ctx, "Allow the microphone for RB360 to use voice typing", Toast.LENGTH_LONG).show()
+                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> Toast.makeText(ctx, "Voice typing is busy. Try again.", Toast.LENGTH_SHORT).show()
+                    else -> popup()   // no internet, language not on this phone…: the phone's own voice typing
+                }
+            }
+            override fun onReadyForSpeech(p: Bundle?) = Unit
+            override fun onBeginningOfSpeech() = Unit
+            override fun onRmsChanged(v: Float) = Unit
+            override fun onBufferReceived(b: ByteArray?) = Unit
+            override fun onEndOfSpeech() = Unit
+            override fun onEvent(t: Int, b: Bundle?) = Unit
+        })
+        rec[0] = r
+        listening = true
+        listen(r, now)
+    }
+    val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) start() else Toast.makeText(ctx, "Allow the microphone for RB360 to use voice typing", Toast.LENGTH_LONG).show()
+    }
     IconButton(onClick = {
-        try {
-            launcher.launch(VoiceTyping.intent(ctx))
-        } catch (e: ActivityNotFoundException) {
-            Toast.makeText(ctx, "Voice typing isn't available on this phone", Toast.LENGTH_SHORT).show()
+        when {
+            listening -> { stopped[0] = true; rec[0]?.stopListening() }   // the last words still arrive
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> start()
+            else -> askMic.launch(Manifest.permission.RECORD_AUDIO)
         }
     }, modifier = if (small) Modifier.size(40.dp) else Modifier) {
-        Icon(Icons.Rounded.Mic, contentDescription = "Voice typing", tint = MaterialTheme.colorScheme.primary)
+        if (listening) Box(Modifier.size(30.dp).background(Color(0xFFE5484D), CircleShape), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Mic, contentDescription = "Stop voice typing", tint = Color.White, modifier = Modifier.size(18.dp))
+        } else Icon(Icons.Rounded.Mic, contentDescription = "Voice typing", tint = MaterialTheme.colorScheme.primary)
     }
 }

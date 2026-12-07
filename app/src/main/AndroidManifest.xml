@@ -43,6 +43,10 @@
 
     <!-- WhatsApp buttons: see which WhatsApp apps are installed (Settings › WhatsApp). -->
     <queries>
+        <!-- 7 Dec PH2 voice typing inside the app: Android 11+ must see the phone's speech engine -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
         <package android:name="com.whatsapp" />
         <package android:name="com.whatsapp.w4b" />
         <!-- N13 the Contacts button opens the phone's own Contacts app straight away -->

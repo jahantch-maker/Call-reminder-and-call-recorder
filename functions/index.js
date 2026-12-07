@@ -7,6 +7,7 @@
  *     step that returned it.
  *   - Returned: the step before it, for the role it is returned to, goes back to the person who did it, with the reason.
  * New task ids are fixed by what caused them, so a retry or two steps finishing at once never make the same task twice.
+ * An old file (old: true, entered on the web) opens nothing by itself: the web sends each step (7 Dec OL3).
  * Nothing of the SOP is in this code.
  */
 const { onDocumentUpdated, onDocumentWritten } = require("firebase-functions/v2/firestore");
@@ -69,6 +70,10 @@ exports.plotNext = onDocumentUpdated({ document: "teams/{team}/tasks/{task}", re
   const sop = sopSnap.data();
   if (!sop || !fileSnap.exists) return;
   const file = fileSnap.data(), ownerUid = (teamSnap.data() || {}).ownerUid || "";
+  // 7 Dec OL3 An old file (possession given on paper) never opens a step by itself: the web's 📱 Send to phone gives
+  // one step at a time. Done or Returned, the next move waits on the web.
+  if (file.old) return event.data.after.ref.update({ events: FieldValue.arrayUnion({ at: Date.now(), text: doneNow
+    ? "Old file: the next step waits on the web (📱 Send to phone)" : "↩ Old file: the step is pending on the web again (📱 Send to phone)" }) });
   const steps = {}; (sop.steps || []).forEach((s) => (steps[s.id] = s));
   const tasks = tasksSnap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((t) => t.plot);
   tasks.forEach((t) => { if (t.id === event.params.task) Object.assign(t, after); });

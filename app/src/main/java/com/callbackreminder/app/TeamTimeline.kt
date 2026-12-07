@@ -528,10 +528,13 @@ private fun TeamComposer(
     var text by remember(t.id) { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue()) }
     var tag by remember(t.id) { mutableStateOf("") }
     var recording by remember { mutableStateOf(false) }
-    var photo by remember { mutableStateOf<ByteArray?>(null) }
     var extendPick by remember { mutableStateOf(false) }
     var extendTo by remember { mutableStateOf<Long?>(null) }
-    val pickPhoto = rememberTeamAttach(t) { photo = it }
+    // PH1 Each photo goes with its own caption straight from the editor's Send ➤ (no second window).
+    val pickPhoto = rememberTeamAttach(t) { bytes, caption ->
+        if (TeamRepo.send(t, Team.PHOTO, caption, tag, bytes)) onSent(TeamRepo.lastSentId)
+        tag = ""
+    }
     val other = if (isDoer) t.fromFirst else t.toFirst
 
     // A reply starts with its quote ("↩ Name: text"), which the bubble shows as a small quote above the message.
@@ -609,13 +612,6 @@ private fun TeamComposer(
             }
         }
     }
-    photo?.let { bytes ->
-        TeamPhotoCaptionDialog(bytes, title = "Send a photo", button = "Send", onDismiss = { photo = null }) { caption ->
-            if (TeamRepo.send(t, Team.PHOTO, caption, tag, bytes)) onSent(TeamRepo.lastSentId)
-            tag = ""
-            photo = null
-        }
-    }
     // 📅 Extend deadline: the same time grid (no IN row), then why.
     if (extendPick) {
         TimePickerDialog(
@@ -665,9 +661,9 @@ private fun TeamTagButton(label: String, color: Color, on: Boolean, enabled: Boo
  * With [multi] the gallery lets several photos be picked at once. Returns what opens the choice.
  */
 @Composable
-internal fun rememberTeamPhotoPicker(multi: Boolean = false, onPhoto: (ByteArray) -> Unit): () -> Unit {
+internal fun rememberTeamPhotoPicker(multi: Boolean = false, send: Boolean = false, onPhoto: (ByteArray) -> Unit): () -> Unit {
     var choose by remember { mutableStateOf(false) }
-    val (openCamera, openGallery) = rememberTeamPhotoSources(multi, onPhoto)
+    val (openCamera, openGallery) = rememberTeamPhotoSources(multi, send, onPhoto = onPhoto)
     if (choose) {
         AlertDialog(
             onDismissRequest = { choose = false },
@@ -694,13 +690,20 @@ internal fun rememberTeamPhotoPicker(multi: Boolean = false, onPhoto: (ByteArray
     return { choose = true }
 }
 
-/** Camera and Gallery as two separate openers; both go through the markup editor (PHONE2 windows show them as two buttons). */
+/**
+ * Camera and Gallery as two separate openers; both go through the markup editor (PHONE2 windows show them as two buttons).
+ * 7 Dec PH1 (WhatsApp style): with [multi] the Gallery picks up to 10 at once and the editor's ＋ adds more (Camera or
+ * Gallery) while it is open; [send] makes its button "Send ➤ N"; with [onCaptioned] each photo gets its own caption there.
+ */
 @Composable
-internal fun rememberTeamPhotoSources(multi: Boolean = false, onPhoto: (ByteArray) -> Unit): Pair<() -> Unit, () -> Unit> {
+internal fun rememberTeamPhotoSources(
+    multi: Boolean = false, send: Boolean = false, onCaptioned: ((ByteArray, String) -> Unit)? = null, onPhoto: (ByteArray) -> Unit,
+): Pair<() -> Unit, () -> Unit> {
     val ctx = LocalContext.current
     var camUri by remember { mutableStateOf<Uri?>(null) }
     var busy by remember { mutableStateOf<List<Uri>?>(null) }
     var toEdit by remember { mutableStateOf<List<ByteArray>?>(null) }
+    var more by remember { mutableStateOf(false) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         if (ok) busy = listOfNotNull(camUri)
     }
@@ -714,14 +717,10 @@ internal fun rememberTeamPhotoSources(multi: Boolean = false, onPhoto: (ByteArra
         LaunchedEffect(uris) {
             val all = withContext(Dispatchers.IO) { uris.mapNotNull { TeamMedia.shrink(ctx, it) } }
             busy = null
-            if (all.isNotEmpty()) toEdit = all else Toast.makeText(ctx, "Couldn't read that photo", Toast.LENGTH_SHORT).show()
+            // Added with ＋ while the editor is open: they join its strip.
+            if (all.isNotEmpty()) toEdit = toEdit?.let { it + all } ?: all
+            else Toast.makeText(ctx, "Couldn't read that photo", Toast.LENGTH_SHORT).show()
         }
-    }
-    toEdit?.let { list ->
-        PhotoMarkupEditor(list, onCancel = { toEdit = null }, onDone = { done ->
-            toEdit = null
-            done.forEach(onPhoto)
-        })
     }
     val camera0: () -> Unit = {
         runCatching {
@@ -734,6 +733,33 @@ internal fun rememberTeamPhotoSources(multi: Boolean = false, onPhoto: (ByteArra
         val only = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
         if (multi) galleryMany.launch(only) else gallery.launch(only)
     }
+    toEdit?.let { list ->
+        PhotoMarkupEditor(list, onCancel = { toEdit = null }, onDone = { done ->
+            toEdit = null
+            done.forEach { (b, c) -> if (onCaptioned != null) onCaptioned(b, c) else onPhoto(b) }
+        }, send = send, captions = onCaptioned != null, onAdd = if (multi) ({ more = true }) else null)
+    }
+    if (more) AlertDialog(
+        onDismissRequest = { more = false },
+        title = { Text("Add photos") },
+        text = {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(onClick = { more = false; camera0() }, modifier = Modifier.weight(1f).height(72.dp)) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Rounded.PhotoCamera, contentDescription = null)
+                        Text("Camera", maxLines = 1)
+                    }
+                }
+                OutlinedButton(onClick = { more = false; gallery0() }, modifier = Modifier.weight(1f).height(72.dp)) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Rounded.Image, contentDescription = null)
+                        Text("Gallery", maxLines = 1)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { more = false }) { Text("Cancel") } },
+    )
     return camera0 to gallery0
 }
 
@@ -814,7 +840,7 @@ internal fun TeamExtrasBlock(extras: List<TeamAttach>, onChange: (List<TeamAttac
     val latest = remember { arrayOf(extras) }
     latest[0] = extras
     val add: (TeamAttach) -> Unit = { a -> latest[0] = latest[0] + a; onChange(latest[0]) }
-    val (camera, gallery) = rememberTeamPhotoSources(multi = true) { add(TeamAttach(Team.PHOTO, it)) }
+    val (camera, gallery) = rememberTeamPhotoSources(multi = true, onCaptioned = { b, c -> add(TeamAttach(Team.PHOTO, b, caption = c)) }) { add(TeamAttach(Team.PHOTO, it)) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (extras.isNotEmpty()) Surface(shape = RoundedCornerShape(14.dp), color = cs.surfaceVariant) {
             Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

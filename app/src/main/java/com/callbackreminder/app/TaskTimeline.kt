@@ -163,7 +163,7 @@ fun TaskTimelineWindow(
         scope.offerUndo(snack, "Added") { TaskNotes.remove(ctx, noteKey, n.at); tick++ }
     }
     val lastAt = remember { longArrayOf(0L) }
-    val pickPhoto = rememberTeamPhotoPicker(multi = true) { b ->
+    val pickPhoto = rememberTeamPhotoPicker(multi = true, send = true) { b ->
         // Several photos can arrive in the same millisecond; each note needs its own time.
         lastAt[0] = maxOf(System.currentTimeMillis(), lastAt[0] + 1)
         val n = TaskNote(lastAt[0], TaskNotes.PHOTO)

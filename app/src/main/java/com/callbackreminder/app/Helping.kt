@@ -748,7 +748,7 @@ fun HelpThreadWindow(id: String, onDismiss: () -> Unit) {
     LaunchedEffect(t.lastMsgAt) { HelpRepo.markSeen(ctx, t) }
     // The asker's notes from before the website copy go up once (helpers can read them).
     LaunchedEffect(id) { if (isOwner) HelpRepo.shareNotes(ctx, t.key) }
-    val pickPhoto = rememberTeamPhotoPicker(multi = true) { b -> HelpRepo.sendMedia(t, TaskNotes.PHOTO, b) }
+    val pickPhoto = rememberTeamPhotoPicker(multi = true, send = true) { b -> HelpRepo.sendMedia(t, TaskNotes.PHOTO, b) }
 
     Dialog(onDismissRequest = { TeamMedia.stopPlaying(); onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val bg = cs.background.toArgb()
