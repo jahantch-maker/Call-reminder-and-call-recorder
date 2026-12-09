@@ -8,6 +8,16 @@
  *  · Not scheduled = open with no date for more than the grace days. Moved N+ = tasks moved N or more times.
  *  · Dossier % = ticked ÷ due over the days (days/{uid}.dosDays). A day still open (today) never pulls it down.
  *  · Score = On time % × weight + Dossier % × weight; no dossier counts as 0, so nobody tops the list without one.
+ *
+ * 10 Dec (TP1-TP13, pending-list DG) Points instead of plain counts. Each counted task gets points: Done on time +10,
+ * Late done by working days late (1 day +5, 2-3 +2, 4-7 0, 8+ -5), Overdue -5, No date (past the allowed days) -3, and
+ * Moved many times -2 more. A task is on time when done by MIDNIGHT of its due day plus the office's "Extra days before
+ * a task counts late" (working days; not plot steps, they keep their SOP timer). A type's % = its points ÷ (tasks × 10),
+ * never below 0; the Tasks % mixes Assigned 40 · Follow-ups 40 · My tasks 20 (a type with no tasks gives its weight to
+ * the others). A team task finished late with an OUTSIDE reason waits for the giver: Accepted = on time, Rejected =
+ * late, not answered = counts nowhere. Dossier: done on its day +10; done in its Extra days to finish = the late
+ * scale; Not done -5; a WHY reason the manager Accepted counts nowhere. Points and the extra days apply FROM THE DAY
+ * THEY ARE CHANGED (perf.hist): older tasks keep the points of their time.
  */
 (function () {
   "use strict";
@@ -21,12 +31,25 @@
     oldOverN: 3, needsN: 3, hidden: [],
     // 5 Dec (R1) "Show positions (1st, 2nd, 3rd)": off to start with; the score % always shows.
     ranks: false,
+    // TP2/TP6 points and late-days scale; TP4 extra days before late; TP8 weights inside the Tasks half; DG4 Extra days to finish.
+    pts: { on: 10, l1: 5, l2: 2, l3: 0, l4: -5, d1: 1, d2: 3, d3: 7, over: -5, nodate: -3, moved: -2 },
+    allow: 0, wA: 40, wF: 40, wM: 20, extra: { w: 4, w2: 4, w34: 4, m: 5 }, hist: [],
   };
   function cfg() {
     const p = (D.cfg && D.cfg.perf) || {};
     const show = {}; Object.keys(DEF.show).forEach((k) => (show[k] = DEF.show[k].map((v, i) => (v === null ? null : p.show && p.show[k] && typeof p.show[k][i] === "boolean" ? p.show[k][i] : v))));
-    return Object.assign({}, DEF, p, { show, hidden: Array.isArray(p.hidden) ? p.hidden : [] });
+    return Object.assign({}, DEF, p, { show, hidden: Array.isArray(p.hidden) ? p.hidden : [], pts: Object.assign({}, DEF.pts, p.pts || {}),
+      extra: Object.assign({}, DEF.extra, p.extra || {}), hist: Array.isArray(p.hist) ? p.hist : [] });
   }
+  /** TP2 "from the day it is changed": the points and extra days in force at time t (each save adds a dated copy). */
+  function cfgAt(t) {
+    const c = cfg(), h = c.hist.filter((x) => x && x.at <= t).sort((x, y) => x.at - y.at).pop();
+    if (h) return { pts: Object.assign({}, DEF.pts, h.pts || {}), allow: Number(h.allow) || 0 };
+    // Before the first change: the values of the oldest saved copy's time were the defaults.
+    return c.hist.length ? { pts: Object.assign({}, DEF.pts), allow: DEF.allow } : { pts: c.pts, allow: Number(c.allow) || 0 };
+  }
+  /** TP6 Late done points by working days late. */
+  const latePts = (P, d) => (d <= P.d1 ? P.l1 : d <= P.d2 ? P.l2 : d <= P.d3 ? P.l3 : P.l4);
 
   // ------------------------------------------------------------------ days and periods
   const sod = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
@@ -59,6 +82,20 @@
   }
   const holidaySet = () => new Set(((D.holidays && D.holidays.dates) || []).map((h) => h.d));
   const isOff = (uid, t) => tt(uid).off.includes(new Date(t).getDay()) || holidaySet().has(isoDay(t));
+  /** TP3/TP4 When a task turns late: midnight after its due day plus [allow] working days (plot steps: their exact time). */
+  function deadline(uid, x, allow) {
+    if (!x.promise) return 0;
+    if (x.kind === "plot") return x.promise + GRACE;
+    let d = sod(x.promise), n = allow;
+    while (n > 0) { d = addDays(d, 1); if (!isOff(uid, d)) n--; }
+    return addDays(d, 1);
+  }
+  /** Working days late: the working days from the day after the allowance up to the day it was done (at least 1). */
+  function daysLate(uid, dl, doneAt) {
+    let n = 0;
+    for (let d = sod(dl); d <= sod(doneAt) && n < 400; d = addDays(d, 1)) if (!isOff(uid, d)) n++;
+    return Math.max(1, n);
+  }
 
   // ------------------------------------------------------------------ people
   /** Everyone this person may see (Access levels › Team Performance › how far), minus the ones hidden in Settings. */
@@ -78,10 +115,14 @@
     if (memo && memo.uid === uid && memo.key.every((k, i) => k === key[i])) return memo.list;
     const out = [], out2 = outsideNames();
     const outside = (rs) => { const r = rs && rs.length ? rs[rs.length - 1] : null; return !!(r && (r.o || out2.has(r.r))); };
+    // TP10 the giver's answer to the newest outside "why late" reason ("a" accepted, "r" rejected, "" not yet).
+    const lastLate = (rs) => (rs || []).filter((r) => r && r.k === "late").sort((a, b) => (a.at || 0) - (b.at || 0)).pop();
+    const outAns = (t) => { const r = lastLate(t.lateReasons); return r && r.o && t.outAns && t.outFor === r.at ? t.outAns : ""; };
     (D.own[uid] || []).forEach((t) => out.push({
       kind: "own", id: "o" + t.id, uid, raw: t, title: t.title || "", person: t.person || "", promise: t.firstDueAt || t.dueAt || 0, due: t.dueAt || 0,
       done: !!t.done, doneAt: t.doneAt || 0, moves: t.moves || 0, created: t.createdAt || 0, dur: t.durationMin || 30,
-      reasons: t.reasons || [], outside: outside(t.reasons), events: t.events || [],
+      // TP11 My tasks have no outside reasons: late is Late done always.
+      reasons: t.reasons || [], outside: false, events: t.events || [],
     }));
     D.tasks.forEach((t) => {
       if (t.toUid !== uid || t.status === "cancelled" || t.status === "returned") return;
@@ -89,9 +130,9 @@
       out.push({
         kind: plot ? "plot" : "given", id: "t" + t.id, taskId: t.id, raw: t, title: plot ? "Plot " + (t.plotNo || "") + " · " + (t.title || "") : t.title || "",
         // N7 A plot step waiting for the plot owner is never late meanwhile; "Plot owner came" moves its due by the duty hours waited.
-        promise: plot && t.waitAt && t.due ? t.due + Math.max(0, Date.now() - t.waitAt) : t.due || 0, due: t.due || 0, done: t.status === "done" || t.status === "checked", doneAt: t.doneAt || 0, moves: 0,
+        promise: plot && t.waitAt && t.due ? t.due + Math.max(0, Date.now() - t.waitAt) : t.due || t.firstDue || 0, due: t.due || 0, done: t.status === "done" || t.status === "checked", doneAt: t.doneAt || 0, moves: 0,
         created: t.createdAt || 0, dur: 30, from: t.fromName || "", chain: t.passedTo ? [RB.first(t.fromName || ""), RB.first(t.toName || ""), t.passedTo] : null, urgent: !!t.urgent, stage: plot && t.step ? String(t.step).split(".")[0] : "",
-        reasons: t.lateReasons || [], outside: outside(t.lateReasons), events: t.events || [],
+        reasons: t.lateReasons || [], outside: !plot && outside(t.lateReasons), outAns: plot ? "" : outAns(t), events: t.events || [],
       });
     });
     const day = D.days[uid] || {};
@@ -114,26 +155,43 @@
   /** Numbers for one person over [a, b), as things stood at T (now, or the end of a past week). */
   function facts(uid, a, b, T) {
     const c = cfg(), list = items(uid);
-    const f = { onTime: 0, late: 0, lateOut: 0, overdue: 0, uns: 0, moved: 0, done: 0, kinds: {} };
+    const f = { onTime: 0, late: 0, lateOut: 0, overdue: 0, uns: 0, moved: 0, done: 0, kinds: {}, lateDays: 0 };
     const end = Math.min(b, T);
     const k = (x) => (f.kinds[x.kind] = f.kinds[x.kind] || { onTime: 0, late: 0, overdue: 0, uns: 0 });
+    const G = { A: { p: 0, n: 0 }, F: { p: 0, n: 0 }, M: { p: 0, n: 0 } };
     list.forEach((x) => {
       if (x.created > T) return;
-      const doneBy = x.done && x.doneAt <= T;
+      const doneBy = x.done && x.doneAt <= T, at = cfgAt(x.promise || x.created), dl = deadline(uid, x, at.allow);
+      let p = null;
       if (doneBy && x.promise >= a && x.promise < end) {
         f.done++;
-        if (x.doneAt - x.promise <= GRACE) { f.onTime++; k(x).onTime++; }
-        else if (x.outside) f.lateOut++;
-        else { f.late++; k(x).late++; }
+        if (x.doneAt <= dl || x.outAns === "a") { f.onTime++; k(x).onTime++; p = at.pts.on; }
+        else if (x.outside && !x.outAns) f.lateOut++;
+        else { const d = daysLate(uid, dl, x.doneAt); f.late++; k(x).late++; f.lateDays += d; p = latePts(at.pts, d); }
       }
-      if (!doneBy && x.promise > 0 && x.promise < T) { f.overdue++; k(x).overdue++; }
-      if (!doneBy && !x.promise && x.created && x.created < T - c.grace * DAY) { f.uns++; k(x).uns++; }
+      if (!doneBy && x.promise > 0 && dl < T) { f.overdue++; k(x).overdue++; p = at.pts.over; }
+      if (!doneBy && !x.promise && x.created && x.created < T - c.grace * DAY) { f.uns++; k(x).uns++; p = at.pts.nodate; }
       if (x.moves >= c.movedN && (!doneBy || (x.doneAt >= a && x.doneAt < b))) f.moved++;
+      if (p == null) return;
+      if (x.moves >= c.movedN) p += at.pts.moved;
+      const g = G[x.kind === "fu" ? "F" : x.kind === "own" ? "M" : "A"]; g.p += p; g.n++;
     });
     const n = f.onTime + f.late + f.overdue + f.uns;
     f.counted = n;
-    f.on = n ? Math.round((f.onTime / n) * 100) : null;
+    // TP8 Assigned 40 · Follow-ups 40 · My tasks 20; a type with nothing to count hands its weight to the others.
+    const parts = [[G.A, c.wA], [G.F, c.wF], [G.M, c.wM]].filter(([g, w]) => g.n && Number(w) > 0);
+    const wsum = parts.reduce((s2, [, w]) => s2 + Number(w), 0);
+    f.on = wsum ? Math.round(parts.reduce((s2, [g, w]) => s2 + pct(g.p, g.n) * Number(w), 0) / wsum) : n ? pct(G.A.p + G.F.p + G.M.p, G.A.n + G.F.n + G.M.n) : null;
+    f.groups = G;
     return f;
+  }
+  /** Points as % of the best (tasks × 10), never below 0 and never above 100. */
+  const pct = (p, n) => (n ? Math.max(0, Math.min(100, Math.round((p / (n * 10)) * 100))) : 0);
+  /** TP1 How one task stands now, for the lists: on time, late (days late), overdue, open. */
+  function state(uid, x, now) {
+    const dl = deadline(uid, x, cfgAt(x.promise || x.created).allow);
+    if (x.done) return x.doneAt <= dl || x.outAns === "a" ? { s: "on" } : x.outside && !x.outAns ? { s: "out" } : { s: "late", days: daysLate(uid, dl, x.doneAt) };
+    return x.promise && dl < now ? { s: "over" } : { s: "open" };
   }
 
   /** Dossier days of uid in [a, b): [{ t, due, done, open, items }]; a day still open never counts against him. */
@@ -143,13 +201,17 @@
     return dayList(a, b).filter((t) => !isOff(uid, t) || (map[isoDay(t)] || []).length).map((t) => {
       const its = map[isoDay(t)];
       if (!its) return { t, due: 0, done: 0, open: t >= sod(now), items: [], none: true };
-      const done = its.filter((i) => i.s === "D").length, missed = its.filter((i) => i.s === "M").length;
-      return { t, due: done + missed, done, all: its.length, open: its.some((i) => i.s === "O"), items: its, future: t > now };
+      // TP13 / DG-P4 Done on its day +10; done in its Extra days to finish: the late scale; Not done -5; a reason the
+      // manager accepted counts nowhere; still open (today, or in its extra days) not yet.
+      const P = cfgAt(t).pts, cnt = its.filter((i) => i.s === "D" || (i.s === "M" && i.x !== "a"));
+      const pts = cnt.reduce((s2, i) => s2 + (i.s === "M" ? P.over : (Number(i.lt) || 0) > 0 ? latePts(P, Number(i.lt)) : P.on), 0);
+      const done = its.filter((i) => i.s === "D").length, missed = cnt.length - done;
+      return { t, due: done + missed, done, pts, all: its.length, open: its.some((i) => i.s === "O"), items: its, future: t > now };
     });
   }
   function dosPct(days) {
-    const due = days.reduce((s, d) => s + d.due, 0), done = days.reduce((s, d) => s + d.done, 0);
-    return { due, done, pct: due ? Math.round((done / due) * 100) : null };
+    const due = days.reduce((s2, d) => s2 + d.due, 0), done = days.reduce((s2, d) => s2 + d.done, 0), p = days.reduce((s2, d) => s2 + (d.pts || 0), 0);
+    return { due, done, pct: due ? pct(p, due) : null };
   }
   const hasDossier = (uid) => ((D.days[uid] || {}).dosDays || []).length > 0;
 
@@ -186,5 +248,12 @@
   }
   const avg = (arr) => { const v = arr.filter((x) => x != null); return v.length ? Math.round(v.reduce((s, x) => s + x, 0) / v.length) : null; };
 
-  RB.tp = { DEF, cfg, sod, addDays, weekStart, PERIODS, range, prevRange, dayList, isoDay, parseDay, tt, isOff, people, items, KIND, facts, dosDays, dosPct, hasDossier, score, person, trend, board, byRank, avg, GRACE };
+  /** Indexes of the last [weeks] weeks in which the points or extra days were changed (marked on the score line). */
+  function changedWeeks(now, weeks) {
+    const out = [];
+    for (let i = weeks - 1; i >= 0; i--) { const a = addDays(weekStart(now), -7 * i), b = addDays(a, 7); if (cfg().hist.some((h) => h && h.at >= a && h.at < b)) out.push(weeks - 1 - i); }
+    return out;
+  }
+
+  RB.tp = { DEF, cfg, cfgAt, latePts, deadline, daysLate, state, changedWeeks, sod, addDays, weekStart, PERIODS, range, prevRange, dayList, isoDay, parseDay, tt, isOff, people, items, KIND, facts, dosDays, dosPct, hasDossier, score, person, trend, board, byRank, avg, GRACE };
 })();

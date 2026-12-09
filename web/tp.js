@@ -62,6 +62,8 @@
       if (lastI != null) s += `<text x="${px(lastI)}" y="${py(data[lastI]) - 8}" class="tp-last" fill="${color}">${data[lastI]}%</text>`;
     } else if (lastI != null) s += `<circle cx="${px(lastI)}" cy="${py(data[lastI])}" r="3" fill="${color}"/>`;
     s += labels.map((l, i) => `<text x="${px(i)}" y="${h - 3}" class="tp-ax mid">${l}</text>`).join("");
+    // TP2 the week the points were changed: a dashed line, so a jump in the score is not mistaken for work.
+    if (o.marks) s += o.marks.map((i) => `<line x1="${px(i)}" x2="${px(i)}" y1="${Tp}" y2="${h - B}" stroke="#E08A3C" stroke-dasharray="3 3"><title>Points changed this week</title></line>`).join("");
     return s + "</svg>";
   }
   const wkLabels = (n, now) => Array.from({ length: n }, (_, i) => dshort(T.addDays(T.weekStart(now), -7 * (n - 1 - i))).replace(/ \w+$/, (m) => m));
@@ -105,21 +107,21 @@
     const kpi = (lbl, n, cls, sub) => `<div class="tp-kpi ${cls}"><i>${lbl}</i><b>${n}</b><i>${sub}</i></div>`;
     const teamTr = Array.from({ length: c.weeks }, (_, i) => T.avg(all.map((r) => (T.trend(r.uid, now, c.weeks)[i]))));
     const cards = `<div class="card tp-cwrap tp-split"><div class="tp-cards two">${kpi("Overdue now", cur.overdue, "r", "past first due date " + ch(cur.overdue, prev.overdue, false))}${kpi("Done on time", cur.onTime, "g", onP + "% of all counted " + ch(onP, onPp, true, true))}${kpi("Done late", cur.late, "a", "after first due date " + ch(cur.late, prev.late, false))}${kpi("No date", cur.uns, "n", "no date, over " + c.grace + " days")}</div>
-      <div class="tp-kpi chart"><i>Team score · last ${c.weeks} weeks</i>${line(460, 128, teamTr, wkLabels(c.weeks, now), "#1F3A93", { axis: 1, fill: 1 })}</div></div>`;
+      <div class="tp-kpi chart"><i>Team score · last ${c.weeks} weeks</i>${line(460, 128, teamTr, wkLabels(c.weeks, now), "#1F3A93", { axis: 1, fill: 1, marks: T.changedWeeks(now, c.weeks) })}</div></div>`;
     // the table
     const [k, dir] = S.tpSort;
-    const val = { name: (r) => first(r.m.name).toLowerCase(), on: (r) => r.f.on, over: (r) => r.f.overdue, uns: (r) => r.f.uns, moved: (r) => r.f.moved, dos: (r) => r.dos, score: (r) => r.score }[k] || ((r) => r.score);
+    const val = { name: (r) => first(r.m.name).toLowerCase(), on: (r) => r.f.on, late: (r) => r.f.late, over: (r) => r.f.overdue, uns: (r) => r.f.uns, moved: (r) => r.f.moved, dos: (r) => r.dos, score: (r) => r.score }[k] || ((r) => r.score);
     rows.sort((x, y) => { const a = val(x), b = val(y); if (a === b) return T.byRank(x, y); if (a == null) return 1; if (b == null) return -1; return (a < b ? -1 : 1) * dir; });
     const showDos = c.show.dosBars[0], showTr = c.show.trend[0];
     const nDays = T.dayList(...T.range(p, now)).length, BW = !showDos ? 0 : nDays > 14 ? 380 : nDays > 7 ? 300 : nDays > 1 ? 200 : 80;
-    const cols = `34px minmax(110px,1fr) minmax(150px,1.4fr) 58px 58px 58px 58px ${showDos ? BW + "px " : ""}52px 128px${showTr ? " 104px" : ""}`;
+    const cols = `34px minmax(110px,1fr) minmax(150px,1.4fr) 58px 58px 58px 58px 58px ${showDos ? BW + "px " : ""}52px 128px${showTr ? " 104px" : ""}`;
     const th = (t, key) => `<button class="tp-th ${k === key ? "on" : ""}" data-tpsort="${key}">${t} <span>${k === key ? (dir > 0 ? "▲" : "▼") : "▲▼"}</span></button>`;
-    const band = `<div class="tp-band" style="grid-template-columns:${cols}"><span></span><span></span><span class="b t" style="grid-column:span 5">TASKS ${legend}</span><span class="b d" style="grid-column:span ${showDos ? 2 : 1}">DOSSIER <em>· daily tasks done</em></span><span class="b s" style="grid-column:span ${showTr ? 2 : 1}">SCORE <em>· ${c.wOn}% tasks + ${c.wDos}% dossier</em></span></div>`;
-    const hdr = `<div class="tp-tr tp-thr" style="grid-template-columns:${cols}"><span></span>${th("Person", "name")}<span></span>${th("On time", "on")}${th("Over-<br>due", "over")}${th("Not<br>sched.", "uns")}${th("Moved<br>" + c.movedN + "+", "moved")}${showDos ? '<span class="tp-c tp-small">Each day</span>' : ""}${th("%", "dos")}${th(c.ranks ? "Score · rank" : "Score", "score")}${showTr ? `<span class="tp-c tp-small">${c.weeks}-wk score</span>` : ""}</div>`;
+    const band = `<div class="tp-band" style="grid-template-columns:${cols}"><span></span><span></span><span class="b t" style="grid-column:span 6">TASKS ${legend}</span><span class="b d" style="grid-column:span ${showDos ? 2 : 1}">DOSSIER <em>· daily tasks done</em></span><span class="b s" style="grid-column:span ${showTr ? 2 : 1}">SCORE <em>· ${c.wOn}% tasks + ${c.wDos}% dossier</em></span></div>`;
+    const hdr = `<div class="tp-tr tp-thr" style="grid-template-columns:${cols}"><span></span>${th("Person", "name")}<span></span>${th("Tasks<br>%", "on")}${th("Late<br>done", "late")}${th("Over-<br>due", "over")}${th("No<br>date", "uns")}${th("Moved<br>" + c.movedN + "+", "moved")}${showDos ? '<span class="tp-c tp-small">Each day</span>' : ""}${th("%", "dos")}${th(c.ranks ? "Score · rank" : "Score", "score")}${showTr ? `<span class="tp-c tp-small">${c.weeks}-wk score</span>` : ""}</div>`;
     const body = rows.map((r) => {
       const red = r.score != null && r.score < c.redBelow;
       return `<button class="tp-tr tp-row${red ? " flag" : ""}" style="grid-template-columns:${cols}" data-tpsel="${esc(r.uid)}">${av(r.m)}<span class="tp-name">${esc(first(r.m.name))}</span>${stackBar(r.f)}
-        <b class="tp-c ${r.f.on != null && r.f.on < c.redBelow ? "low" : ""}">${pc(r.f.on)}</b><b class="tp-c ${r.f.overdue ? "low" : ""}">${r.f.overdue}</b><b class="tp-c ${r.f.uns ? "low" : ""}">${r.f.uns}</b><b class="tp-c ${r.f.moved ? "low" : ""}">${r.f.moved}</b>
+        <b class="tp-c ${r.f.on != null && r.f.on < c.redBelow ? "low" : ""}">${pc(r.f.on)}</b><b class="tp-c ${r.f.late ? "low" : ""}" title="${r.f.late ? "Working days late in all: " + r.f.lateDays : ""}">${r.f.late}</b><b class="tp-c ${r.f.overdue ? "low" : ""}">${r.f.overdue}</b><b class="tp-c ${r.f.uns ? "low" : ""}">${r.f.uns}</b><b class="tp-c ${r.f.moved ? "low" : ""}">${r.f.moved}</b>
         ${showDos ? `<span class="tp-dcell">${T.hasDossier(r.uid) ? dosBars(r.days, { w: BW, h: 44, labels: nDays <= 14 }) : '<span class="tp-hint">No dossier data from the phone yet</span>'}</span>` : ""}<b class="tp-c ${r.dos != null && r.dos < c.weakDay ? "low" : ""}">${pc(r.dos)}</b>
         <span class="tp-c tp-sc"><b class="${red ? "low" : ""}">${pc(r.score)}</b>${rk(r.rank)}</span>${showTr ? `<span class="tp-spark">${line(64, 24, r.tr, [], r.tr[r.tr.length - 1] >= r.tr[0] ? "#1F3A93" : "#D64545")}${arrow(r.tr)}</span>` : ""}</button>`;
     }).join("");
@@ -154,7 +156,7 @@
     r.days.forEach((d) => (d.items || []).forEach((i) => { if (i.s === "O") return; const k = i.t; miss[k] = miss[k] || { m: 0, n: 0 }; miss[k].n++; if (i.s === "M") miss[k].m++; }));
     const mm = Object.entries(miss).filter((e) => e[1].m).sort((a, b) => b[1].m - a[1].m).slice(0, 2);
     const parts = [];
-    if (c.show.trend[1]) parts.push(`<div class="tp-box"><div class="tp-ct">Score · last ${c.weeks} weeks <span class="tp-leg2"><i style="background:#D64545"></i>${esc(first(m.name))}<i style="background:#B8BCC6"></i>Team average</span></div>${line(880, 110, tr, wkLabels(c.weeks, now), "#D64545", { axis: 1, cmp: team })}</div>`);
+    if (c.show.trend[1]) parts.push(`<div class="tp-box"><div class="tp-ct">Score · last ${c.weeks} weeks <span class="tp-leg2"><i style="background:#D64545"></i>${esc(first(m.name))}<i style="background:#B8BCC6"></i>Team average</span></div>${line(880, 110, tr, wkLabels(c.weeks, now), "#D64545", { axis: 1, cmp: team, marks: T.changedWeeks(now, c.weeks) })}</div>`);
     if (c.show.dosBars[1]) parts.push(`<div class="tp-box"><div class="tp-ct">Dossier · ${esc(pName(p).toLowerCase())} <span>${r.dosDue ? `<span class="${r.dos < c.weakDay ? "low" : ""}">${r.dosDone} of ${r.dosDue} done · ${r.dos}%</span>` : '<span class="tp-hint">no dossier days yet</span>'}<span class="tp-hint"> · team avg ${pc(T.avg(all.map((x) => x.dos)))}</span></span></div>
       ${T.hasDossier(r.uid) ? dosBars(r.days, { w: Math.max(300, r.days.length * 40), h: 74, labels: true }) : '<div class="tp-hint">His phone hasn\'t sent dossier days yet (needs app 0.59 or later).</div>'}
       ${mm.length ? `<div class="tp-hint">Most missed: ${mm.map(([t, v]) => `<b>${esc(t)}</b> ${v.m} of ${v.n} days`).join(" · ")} · red = day under ${c.weakDay}%</div>` : ""}</div>`);
@@ -271,7 +273,8 @@
     const uns = mine.filter((x) => !x.done && !x.promise).sort((a, b) => a.created - b.created);
     const [da, db] = T.range(S.tpDonePer, now);
     const done = mine.filter((x) => x.done && x.doneAt >= da && x.doneAt < db).sort((a, b) => b.doneAt - a.doneAt);
-    const isLate = (x) => x.promise && x.doneAt - x.promise > T.GRACE;
+    // TP3/TP4 late = done after midnight of its due day plus the office's extra days (working days late shown).
+    const isLate = (x) => T.state(uid, x, now).s === "late";
     const onT = done.filter((x) => !isLate(x)), late = done.filter(isLate);
     const chips = [["all", "All", over.length + up.length + uns.length], ["over", "Overdue", over.length], ["up", "Upcoming", up.length], ["uns", "No date", uns.length], ["done", "Done", done.length]];
     let html = `<div class="tp-chips">${chips.map(([k, l, n]) => `<button class="tp-chip ${S.tpChip === k ? "on" : ""}" data-tpchip="${k}">${l} <b>${n}</b>${k === "done" ? " ▾" : ""}</button>`).join("")}
@@ -281,7 +284,7 @@
     if (S.tpChip === "done") {
       const list = S.tpDoneSub === "on" ? onT : S.tpDoneSub === "late" ? late : done;
       html += gh("DONE · " + pName(S.tpDonePer).toUpperCase() + " · NEWEST FIRST", "", `${list.length} · On time ${onT.length} · Late ${late.length}`);
-      html += list.map((x) => { const lt = isLate(x), r = x.reasons && x.reasons.length ? x.reasons[x.reasons.length - 1] : null; const dl = Math.round((T.sod(x.doneAt) - T.sod(x.promise)) / DAY); return taskRow(x, lt ? `Late · ${dl ? dl + " day" + (dl > 1 ? "s" : "") : "same day"}${r ? " · " + esc(r.r) + (x.outside ? ' <span class="tp-hint">(outside)</span>' : "") : ""}` : "✓ On time", lt ? "late" : "ok", now); }).join("") || '<div class="tp-empty">Nothing done in this period.</div>';
+      html += list.map((x) => { const lt = isLate(x), r = x.reasons && x.reasons.length ? x.reasons[x.reasons.length - 1] : null; const dl = lt ? T.state(uid, x, now).days : 0; return taskRow(x, lt ? `Late · ${dl ? dl + " day" + (dl > 1 ? "s" : "") : "same day"}${r ? " · " + esc(r.r) + (x.outside ? ' <span class="tp-hint">(outside)</span>' : "") : ""}` : "✓ On time", lt ? "late" : "ok", now); }).join("") || '<div class="tp-empty">Nothing done in this period.</div>';
       return html;
     }
     if (S.tpChip === "all" || S.tpChip === "over") html += over.length ? gh("OVERDUE", "red", over.length + " · oldest first") + over.map((x) => taskRow(x, daysAgo(x.promise, now) + " days overdue", "low", now)).join("") : S.tpChip === "over" ? '<div class="tp-empty">Nothing overdue. 👍</div>' : "";
