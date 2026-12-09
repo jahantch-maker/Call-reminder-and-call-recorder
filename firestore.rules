@@ -141,6 +141,11 @@ service cloud.firestore {
         // 6 Dec Help on the task's own Timeline: people @mentioned to help (helpers) read the task and write in its
         // Timeline: only the "last message", seen / played counters and history lines change.
         allow read: if signedIn() && isActive(t) && me() in resource.data.get('helpers', []);
+        // 10 Dec (PHONE5) One Timeline for the whole chain: people on the other parts of the chain (watchers) read the
+        // task and write in its Timeline: only the "last message", seen / played counters and history lines change.
+        allow read: if signedIn() && isActive(t) && me() in resource.data.get('watchers', []);
+        allow update: if signedIn() && isActive(t) && me() in resource.data.get('watchers', [])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastMsgAt', 'lastMsgBy', 'lastMsgText', 'nBy', 'nPhoto', 'nVoice', 'updatedAt', 'events', 'msgSeen', 'played', 'msgDel']);
         allow update: if signedIn() && isActive(t) && me() in resource.data.get('helpers', [])
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastMsgAt', 'lastMsgBy', 'lastMsgText', 'nBy', 'nPhoto', 'nVoice', 'updatedAt', 'events', 'msgSeen', 'played', 'helpers']);
         allow create: if signedIn() && isActive(t) && request.resource.data.fromUid == me() && me() in request.resource.data.viewers;
@@ -166,6 +171,10 @@ service cloud.firestore {
           allow read: if signedIn() && isActive(t) && me() in get(/databases/$(database)/documents/teams/$(t)/tasks/$(task)).data.get('helpers', []);
           allow create: if signedIn() && isActive(t) && request.resource.data.fromUid == me()
             && me() in get(/databases/$(database)/documents/teams/$(t)/tasks/$(task)).data.get('helpers', []);
+          // PHONE5 People on the other parts of the chain read every message and write their own.
+          allow read: if signedIn() && isActive(t) && me() in get(/databases/$(database)/documents/teams/$(t)/tasks/$(task)).data.get('watchers', []);
+          allow create: if signedIn() && isActive(t) && request.resource.data.fromUid == me()
+            && me() in get(/databases/$(database)/documents/teams/$(t)/tasks/$(task)).data.get('watchers', []);
           allow update: if signedIn() && isActive(t) && me() in resource.data.viewers
             // N4 (27 Nov) "url": a file's Storage link, added by its sender once it is up, cleared after 90 days.
             && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['data', 'text', 'url'])

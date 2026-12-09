@@ -154,11 +154,31 @@ object TeamUi {
 
     /** "You → Basharat → Ilyas" on your side, "Jahanzaib → You → Ilyas" on his: who has it now. */
     fun chain(t: TeamTask, me: String?): String? {
-        if (t.passedTo.isBlank()) return null
-        val from = if (t.fromUid == me) "You" else t.fromFirst
-        val to = if (t.toUid == me) "You" else t.toFirst
-        return "$from → $to → ${t.passedTo}"
+        if (t.passedTo.isBlank() && t.parentId.isEmpty() && t.childId.isEmpty()) return null
+        val l = TeamRepo.tasks.value
+        // Older tasks split in two before the chain was kept: the part he passed on, matched by its wording.
+        val down = l.firstOrNull { it.id == t.childId } ?: if (t.childId.isEmpty() && t.passedTo.isNotBlank())
+            l.firstOrNull { c -> c.id != t.id && c.fromUid == t.toUid && c.parentId.isEmpty() && c.title.trim() == t.title.trim() && c.createdAt >= t.createdAt } else null
+        return fullChain(t, me, listOfNotNull(l.firstOrNull { it.id == t.parentId }, down))
     }
+
+    /**
+     * 10 Dec (PHONE4) The whole chain from the top, the same on every screen and for everyone: "Jahanzaib → Basharat →
+     * Husnain", with "You" only in your own place. [others] are the other parts of the chain this phone knows.
+     */
+    fun fullChain(t: TeamTask, me: String?, others: List<TeamTask>): String {
+        val parts = (others + t).distinctBy { it.id }.sortedBy { it.createdAt }
+        fun who(uid: String, first: String) = if (uid == me) "You" else TeamRepo.member(uid)?.first ?: first
+        val names = ArrayList<String>()
+        parts.firstOrNull()?.let { names += who(it.fromUid, it.fromFirst) }
+        parts.forEach { p -> if (names.lastOrNull() != who(p.toUid, p.toFirst)) names += who(p.toUid, p.toFirst) }
+        // Passed on to someone outside the team (no task of its own): his name ends the chain.
+        parts.lastOrNull()?.let { last -> last.passedTo.takeIf { it.isNotBlank() && parts.none { o -> o.fromUid == last.toUid } }?.let { names += it } }
+        return names.joinToString(" → ")
+    }
+
+    /** "Can't send it back up" opened the Timeline: its message bar starts with this (⚠ Stuck, or @). */
+    val startTag = MutableStateFlow("")
 
     /** Your side: the deadline (or Deadline pending) and where it stands. Sent / Seen are the ticks, waiting talk the banner. */
     fun giverChips(t: TeamTask): List<RowChip> = buildList {

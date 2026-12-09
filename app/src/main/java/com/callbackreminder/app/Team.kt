@@ -170,6 +170,13 @@ data class TeamTask(
     val played: Map<String, List<String>> = emptyMap(),
     /** 6 Dec People @mentioned to help: they read this Timeline and write in it (firestore.rules), nothing else. */
     val helpers: List<String> = emptyList(),
+    /** 10 Dec (PHONE5) One Timeline for the whole chain: the task this one was passed on from ([parentId]) and the one
+     *  it was passed on to ([childId]); [up] = everyone above the giver on the chain; [watchers] = people on the other
+     *  parts of the chain, who read this Timeline and write in it (firestore.rules). */
+    val parentId: String = "",
+    val childId: String = "",
+    val up: List<String> = emptyList(),
+    val watchers: List<String> = emptyList(),
     /** v0.48 🤝 Meeting: an action agreed in a team meeting (given from the meeting web app). */
     val meeting: Boolean = false,
     /** Plot files: one step of a plot file (its rules come from the published SOP, see [PlotFiles]). */
@@ -1051,7 +1058,7 @@ object TeamRepo {
     /** Gives [to] a task. Returns its id (null when it couldn't be saved, e.g. signed out). */
     fun give(
         to: TeamMember, title: String, deadline: Long, urgent: Boolean, giverDue: Long?, photoProof: Boolean = false,
-        brief: List<TeamAttach> = emptyList(),
+        brief: List<TeamAttach> = emptyList(), parent: TeamTask? = null,
     ): String? {
         val u = auth().currentUser ?: return null
         val me = _me.value ?: return null
@@ -1085,8 +1092,19 @@ object TeamRepo {
                     "Given by ${me.first}" + (if (fixed) " · 📅 Deadline ${TeamUi.shortWhen(giverDue!!)}" else "") +
                         (if (deadline > 0L && !fixed) " · Latest ${TeamUi.shortWhen(deadline)}" else "")
                 )),
-            )
+            ) + (if (parent == null) emptyMap() else mapOf(
+                "parentId" to parent.id,
+                "up" to (parent.up + parent.fromUid).distinct(),
+                "watchers" to ((parent.viewers + parent.watchers).distinct() - viewers.toSet()),
+            ))
         )
+        // PHONE5 The task above now points down to this part, and its people read and write here (and the other way).
+        if (parent != null) {
+            val add = viewers - parent.viewers.toSet() - parent.watchers.toSet()
+            tasksRef().document(parent.id).update(
+                mapOf("childId" to ref.id, "updatedAt" to now) + (if (add.isEmpty()) emptyMap() else mapOf("watchers" to FieldValue.arrayUnion(*add.toTypedArray())))
+            )
+        }
         // The photos and voice notes added in New follow-up: the first messages on the Timeline.
         brief.forEachIndexed { i, a ->
             ref.collection("msgs").document().set(
@@ -1469,7 +1487,7 @@ object TeamRepo {
         val now = System.currentTimeMillis()
         val doc = mutableMapOf<String, Any>(
             "at" to now, "fromUid" to u.uid, "fromName" to me.name, "kind" to kind, "tag" to tag,
-            "text" to text.trim(), "durMs" to durMs, "viewers" to (t.viewers + u.uid).distinct(),
+            "text" to text.trim(), "durMs" to durMs, "viewers" to (t.viewers + t.watchers + u.uid).distinct(),
         )
         if (data != null) doc["data"] = com.google.firebase.firestore.Blob.fromBytes(data)
         if (kind == Team.VOICE) TeamMedia.waveFor(durMs).takeIf { it.isNotEmpty() }?.let { doc["wave"] = it }
@@ -1837,6 +1855,10 @@ object TeamRepo {
         msgDel = longs(s.get("msgDel")),
         msgSeen = longs(s.get("msgSeen")),
         helpers = strings(s.get("helpers")),
+        parentId = s.getString("parentId").orEmpty(),
+        childId = s.getString("childId").orEmpty(),
+        up = strings(s.get("up")),
+        watchers = strings(s.get("watchers")),
         played = (s.get("played") as? Map<*, *>)?.entries?.mapNotNull { (k, v) -> (k as? String)?.let { it to strings(v) } }?.toMap() ?: emptyMap(),
         meeting = s.getBoolean("meeting") ?: false,
         plot = s.getBoolean("plot") ?: false,

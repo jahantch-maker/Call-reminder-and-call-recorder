@@ -277,15 +277,7 @@ private fun ReviewScreen(
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(Color(0xFF5A3D00), Color(0xFF0B0E17))))
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .safeBottomPadding(0.dp)
-                .padding(horizontal = 24.dp, vertical = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
+        PinnedPopup(content = { compact ->
             Text(
                 text = "REVIEW REMINDER",
                 color = Color.White.copy(alpha = 0.7f),
@@ -297,7 +289,7 @@ private fun ReviewScreen(
                 Icons.Rounded.PendingActions,
                 contentDescription = null,
                 tint = Color(0xFFFFD36B),
-                modifier = Modifier.size(72.dp)
+                modifier = Modifier.size(if (compact) 40.dp else 72.dp)
             )
             Text(
                 text = "Time to review",
@@ -313,7 +305,7 @@ private fun ReviewScreen(
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
+        }, buttons = {
             Button(
                 onClick = onStart,
                 modifier = Modifier.fillMaxWidth().height(60.dp),
@@ -368,7 +360,7 @@ private fun ReviewScreen(
                 }
             }
             SilenceButton(silenced, onSilence)
-        }
+        })
     }
 }
 
@@ -400,20 +392,13 @@ private fun ResumeSessionScreen(
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(Color(0xFF1B2A6B), Color(0xFF0B0E17))))
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .safeBottomPadding(0.dp)
-                .padding(horizontal = 24.dp, vertical = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
+        PinnedPopup(content = {
             Text("Resume your review session?", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             Text(
                 "Paused $mins min ago · ${state.handled} of ${state.total} done." + (next?.let { "\nNext: $it" } ?: ""),
                 color = Color.White.copy(alpha = 0.85f), fontSize = 17.sp, textAlign = TextAlign.Center
             )
+        }, buttons = {
             Button(
                 onClick = onResume,
                 modifier = Modifier.fillMaxWidth().height(60.dp),
@@ -428,6 +413,6 @@ private fun ResumeSessionScreen(
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
             ) { Text("Remind in 15 min", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
             TextButton(onClick = onEnd) { Text("End session", color = Color(0xFFFF8A80), fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
-        }
+        })
     }
 }
