@@ -175,8 +175,64 @@
     }
     return `<div class="tp-rep${anim ? " in" : ""}"><div class="card tp-plist">${list}</div>
       <div class="card tp-panel"><div class="tp-ph">${av(m, true)}<b>${esc(first(m.name))}</b>${rk(r.rank)}<span class="tp-hint">${r.rank && c.ranks ? "of " + all.filter((x) => x.rank).length + " · " : ""}${esc(pName(p).toLowerCase())}</span><div class="sp"></div><button class="btnp" data-tpopen="${esc(r.uid)}">Open tasks ›</button><button class="btnt" data-tpclose="1" title="Esc also closes">✕ Close</button></div>
-      <div class="tp-cards four">${kpi("Score", pc(r.score), "b", "on time " + pc(r.f.on) + " · dossier " + pc(r.dos))}${kpi("Overdue now", r.f.overdue, "r", "team avg " + avgOver)}${kpi("No date", r.f.uns, "n", "older than " + c.grace + " days")}${kpi("Moved " + c.movedN + "+", r.f.moved, "a", "tasks")}</div>
+      <div class="tp-cards four">${kpi("Score", pc(r.score), "b", "tasks " + pc(r.f.on) + " · dossier " + pc(r.dos))}${kpi("Overdue now", r.f.overdue, "r", "team avg " + avgOver)}${kpi("No date", r.f.uns, "n", "older than " + c.grace + " days")}${kpi("Moved " + c.movedN + "+", r.f.moved, "a", "tasks")}</div>
+      ${proofBox(r, p, now)}
       ${parts.join("")}${lower.length ? `<div class="tp-two">${lower.join("")}</div>` : ""}</div></div>`;
+  }
+
+  // ------------------------------------------------------------------ TP-PROOF (10 Dec) How this % was made
+  // The person report shows each part's % (Assigned, Follow-ups, My tasks, Tasks half, Dossier half, Score) with the sum;
+  // "See every task's points" opens every counted task with its result and points, so a score can be checked line by line.
+  const PF_GROUPS = [["A", "Assigned to him", "wA"], ["F", "Follow-ups", "wF"], ["M", "My tasks", "wM"]];
+  const sgn = (n) => (n == null ? "—" : (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n));
+  function proofParts(uid, p, now) {
+    const c = T.cfg(), [a, b] = T.range(p, now), f = T.facts(uid, a, b, now), days = T.dosDays(uid, a, b, now), d = T.dosPct(days), G = f.groups;
+    const used = PF_GROUPS.filter(([k, , w]) => G[k].n && Number(c[w]) > 0), wt = used.reduce((s2, [, , w]) => s2 + Number(c[w]), 0);
+    const tasksEq = used.length ? used.map(([k, , w]) => `${T.pct(G[k].p, G[k].n)}% × ${c[w]}`).join(" + ") + ` ÷ ${wt} = <b>${pc(f.on)}</b>` : "no tasks counted";
+    const score = T.score(f.on, d.pct);
+    const scoreEq = `${pc(f.on)} × ${c.wOn} + ${pc(d.pct)} × ${c.wDos} ÷ ${c.wOn + c.wDos} = <b>${pc(score)}</b>`;
+    return { c, a, b, f, days, d, G, tasksEq, scoreEq, score };
+  }
+  function proofBox(r, p, now) {
+    const P = proofParts(r.uid, p, now), { c, G, f, d } = P;
+    const k = (cls, lbl, v, sub) => `<div class="pf-k ${cls}"><i>${lbl}</i><b>${pc(v)}</b><small>${sub}</small></div>`;
+    return `<div class="tp-box pf-box"><div class="tp-ct">How ${esc(first(r.m.name))}'s ${pc(P.score)} was made · ${esc(pName(p).toLowerCase())}</div>
+      <div class="pf-sum">${PF_GROUPS.map(([g, l, w]) => k("", l, G[g].n ? T.pct(G[g].p, G[g].n) : null, G[g].n + " task" + (G[g].n === 1 ? "" : "s") + " · weight " + c[w])).join("")}${k("t", "TASKS HALF", f.on, "the three mixed")}${k("d", "DOSSIER HALF", d.pct, d.due + " dossier tasks")}${k("s", "SCORE", P.score, c.wOn + "% tasks + " + c.wDos + "% dossier")}</div>
+      <div class="pf-eq">Tasks half: ${P.tasksEq} · Score: ${P.scoreEq}</div>
+      <button class="pf-open" data-tpproof="${esc(r.uid)}">See every task's points ›</button></div>`;
+  }
+  function proofOpen(uid) {
+    const now = Date.now(), p = period(), P = proofParts(uid, p, now), { c, G, a, b } = P, rows = T.explain(uid, a, b, now), m = RB.member(uid) || { name: "" };
+    const fd = (t) => (t ? new Date(t).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) : "");
+    const cls = (n) => (n == null ? "n" : n > 0 ? "g" : n < 0 ? "r" : "n");
+    const chip = (j) => j.r === "on" ? ["g", j.acc ? "✓ On time · reason accepted" : "✓ Done on time"] : j.r === "late" ? ["a", "Late done · " + j.days + " day" + (j.days > 1 ? "s" : "")]
+      : j.r === "out" ? ["o", "Outside reason · waiting"] : j.r === "over" ? ["r", "Overdue"] : ["n", "No date"];
+    const row = (title, det, ch, extra, pts) => `<div class="pf-r"><span class="w">${esc(title)}</span><span class="d">${det}</span><span class="c"><span class="pf-c ${ch[0]}">${ch[1]}</span>${extra}</span><span class="p ${cls(pts)}">${sgn(pts)}</span></div>`;
+    const sec = ([g, l, w]) => {
+      const list = rows[g], cnt = list.filter((j) => j.pts != null).length;
+      const head = `<div class="pf-h t"><span>${l.toUpperCase()} · weight ${c[w]}%</span><span>${cnt ? T.pct(G[g].p, G[g].n) + "%" : "no tasks · its weight goes to the others"}</span></div>`;
+      if (!list.length) return `<div class="pf-sec">${head}</div>`;
+      return `<div class="pf-sec">${head}${list.map((j) => row(j.x.title, j.r === "uns" ? "Added " + fd(j.x.created) : "Due " + fd(j.x.promise) + (j.x.done ? " · done " + fd(j.x.doneAt) : " · still open"), chip(j),
+        j.moved ? ` <span class="pf-c r">Moved ${j.x.moves}× ${sgn(j.moved)}</span>` : "", j.pts)).join("")}
+        <div class="pf-tot"><span>${cnt} task${cnt === 1 ? "" : "s"} counted · best ${cnt * 10}</span><span>points <b>${G[g].p}</b> ÷ ${cnt * 10} = <b>${T.pct(G[g].p, G[g].n)}%</b></span></div></div>`;
+    };
+    const dl = [];
+    P.days.forEach((d) => (d.items || []).forEach((i) => {
+      if (i.s === "O") return;
+      const Q = T.cfgAt(d.t).pts, lt = Number(i.lt) || 0, acc = i.s === "M" && i.x === "a";
+      const ch = i.s === "D" ? (lt > 0 ? ["a", "Late done · " + lt + " day" + (lt > 1 ? "s" : "")] : ["g", "✓ Done on its day"]) : acc ? ["o", "Reason accepted · not counted"] : ["r", "Not done"];
+      dl.push(row(i.t || "Dossier task", fd(d.t), ch, "", acc ? null : i.s === "M" ? Q.over : lt > 0 ? T.latePts(Q, lt) : Q.on));
+    }));
+    const dpts = P.days.reduce((s2, d) => s2 + (d.pts || 0), 0);
+    const Pk = c.pts;
+    const key = `<div class="pf-key"><span><b>${sgn(Pk.on)}</b> done on time</span><span><b>${sgn(Pk.l1)}</b> up to ${Pk.d1} day late</span><span><b>${sgn(Pk.l2)}</b> up to ${Pk.d2} days</span><span><b>${sgn(Pk.l3)}</b> up to ${Pk.d3} days</span><span><b>${sgn(Pk.l4)}</b> more</span><span><b>${sgn(Pk.over)}</b> overdue or dossier not done</span><span><b>${sgn(Pk.nodate)}</b> no date</span><span><b>${sgn(Pk.moved)}</b> moved ${c.movedN}+ times</span></div>`;
+    const md = document.getElementById("modal");
+    md.innerHTML = `<div class="back"><div class="dlg wide pf-dlg" role="dialog" aria-label="How the score was made"><div class="pf-top"><b style="font-size:19px">${esc(first(m.name))} · how ${pc(P.score)} was made · ${esc(pName(p).toLowerCase())}</b><button class="link" id="pfx">✕ Close</button></div>${key}
+      ${PF_GROUPS.map(sec).join("")}<div class="pf-tot pf-half"><span><b>TASKS HALF</b></span><span>${P.tasksEq}</span></div>
+      <div class="pf-sec"><div class="pf-h d"><span>DOSSIER HALF · weight ${c.wDos}%</span><span>${pc(P.d.pct)}</span></div>${dl.join("") || '<div class="pf-tot"><span>No dossier days in this period.</span><span></span></div>'}
+      ${P.d.due ? `<div class="pf-tot"><span>${P.d.due} dossier tasks counted · best ${P.d.due * 10}</span><span>points <b>${dpts}</b> ÷ ${P.d.due * 10} = <b>${pc(P.d.pct)}</b></span></div>` : ""}</div>
+      <div class="pf-fin">SCORE = Tasks half <b>${pc(P.f.on)}</b> × ${c.wOn}% + Dossier half <b>${pc(P.d.pct)}</b> × ${c.wDos}% = <b>${pc(P.score)}</b></div></div></div>`;
+    md.querySelector("#pfx").onclick = () => (md.innerHTML = "");
   }
 
   // ------------------------------------------------------------------ Person tab
@@ -524,6 +580,7 @@
       const tx = document.querySelector(".tabx");   // the period chips live in the shell tab row, outside root
       root.onclick = (ev) => {
         const e = ev.target.closest("[data-tpper],[data-tpsort],[data-tpsel],[data-tpclose],[data-tpopen],[data-tpreptab],[data-tpallold],[data-tpperson],[data-tptab],[data-tpchip],[data-tpdsub],[data-tptl],[data-tpdos],[data-tpdday],[data-tpcv],[data-tpcn],[data-tpfit],[data-tpwday],[data-tpeditdos],[data-tpwa],[data-tpreason]");
+        const pf = ev.target.closest("[data-tpproof]"); if (pf && root.contains(pf)) { proofOpen(pf.dataset.tpproof); return; }
         if (!e || !(root.contains(e) || (tx && tx.contains(e)))) return;
         const ds = e.dataset;
         if (ds.tpper) S.tpPeriod = ds.tpper;
