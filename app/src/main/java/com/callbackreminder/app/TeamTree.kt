@@ -148,7 +148,7 @@ private fun PersonSheet(s: Seat, me: TeamMember, members: List<TeamMember>, task
                 else -> "Nobody (top)"
             })
             if (ttLoaded || s.timetable.isBlank()) Detail("Timetable", Seats.ttLabel(Seats.timetableOf(s)))
-            Detail("Official phone", s.phone.ifBlank { "Not added yet" })
+            Detail("Official phone", s.phone.ifBlank { null }?.let(PhoneNo::show) ?: "Not added yet")
             // v0.50 "See how my people are doing" (portal switch): late and due-today counts of the tasks you gave him.
             if (m != null && me.uid in m.managers && me.can("seeNumbers", false)) {
                 val now = System.currentTimeMillis()

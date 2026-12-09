@@ -30,9 +30,12 @@
   const pl = (n, w) => n + " " + w + (n === 1 ? "" : "s");
   const time = (t) => new Date(t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).toLowerCase();
   const digits = (v) => String(v || "").replace(/\D/g, "");
-  const phone = (v) => { const d = digits(v); return d.length === 11 ? d.slice(0, 4) + " " + d.slice(4) : esc(v || "—"); };
+  // WEB23 0300 1234567 for Pakistan, +971 50 123 4567 for any other country (saved with its + code).
+  const phone = (v) => esc(RB.phoneShow(v) || "—");
   const cnic = (v) => { const d = digits(v); return d.length === 13 ? d.slice(0, 5) + "-" + d.slice(5, 12) + "-" + d.slice(12) : esc(v || "—"); };
   const intl = (v) => { const d = digits(v); return d.length === 11 && d[0] === "0" ? "92" + d.slice(1) : d; };
+  /** A saved plot owner number that can be called: an old 03xx mobile, or one saved with its +country code. */
+  const callable = (v) => digits(v).length === 11 || (/^\+/.test(String(v || "").trim()) && digits(v).length >= 7);
   const first = (n) => RB.first(n).split(" ")[0];
   const step = (id) => (X() ? X().steps.find((s) => s.id === id) : null);
   const stageOf = (n) => ((X() && X().stages) || []).find((g) => String(g.no) === String(n)) || { no: n, name: "" };
@@ -468,16 +471,18 @@
   const fileNow = () => (D.plot || []).find((f) => f.id === S.pfFile);
 
   function editDetails(f) {
-    const F = [["plotNo", "Plot number"], ["size", "Plot size (marla)"], ["name", "Plot owner name"], ["cnic", "CNIC number (13 digits)"], ["wa", "WhatsApp number (11 digits)"], ["sim2", "Second SIM (11 digits, optional)"], ["address", "Address"], ["attorney", "Attorney name (optional)"]];
+    const F = [["plotNo", "Plot number"], ["size", "Plot size (marla)"], ["name", "Plot owner name"], ["cnic", "CNIC number (13 digits)"], ["wa", "WhatsApp number"], ["sim2", "Second SIM (optional)"], ["address", "Address"], ["attorney", "Attorney name (optional)"]];
     RB.form("Edit details · Plot " + f.plotNo, F.map(([k, label]) => ({ k, label, value: f[k] === undefined || f[k] === null ? "" : String(f[k]), type: k === "size" ? "number" : k === "cnic" ? "cnic" : k === "wa" || k === "sim2" ? "phone" : "text" })), "Save", async (v) => {
+      const box = (k) => document.querySelector(`#modal input[data-k="${k}"]`);
+      if (v.wa === null) return RB.phoneBad(box("wa"), "WhatsApp number");
+      if (v.sim2 === null) return RB.phoneBad(box("sim2"), "Second SIM");
       Object.keys(v).forEach((k) => (v[k] = String(v[k]).trim()));
-      ["cnic", "wa", "sim2"].forEach((k) => (v[k] = digits(v[k])));
+      v.cnic = digits(v.cnic);
       if (!v.plotNo) return "Plot number is needed.";
       if (!(Number(v.size) > 0)) return "Plot size must be a number of marla.";
       if (!v.name) return "Plot owner name is needed.";
       if (v.cnic.length !== 13) return "CNIC must be exactly 13 digits.";
-      if (!/^03\d{9}$/.test(v.wa)) return "WhatsApp number must be a mobile number: 11 digits starting 03.";
-      if (v.sim2 && !/^03\d{9}$/.test(v.sim2)) return "Second SIM must be a mobile number (11 digits starting 03), or empty.";
+      if (!v.wa) return "WhatsApp number is needed.";
       if (!v.address) return "Address is needed.";
       const same = (D.plot || []).find((o) => o.id !== f.id && !!o.test === !!f.test && String(o.plotNo).trim().toLowerCase() === v.plotNo.toLowerCase());
       if (same) return "Plot " + v.plotNo + " already has a file" + (same.name ? " (" + same.name + ")" : "") + ". A plot number can be opened only once.";
@@ -494,8 +499,8 @@
   function oldFile() {
     const x = X(); if (!x || !canOld()) return;
     const m = document.getElementById("modal");
-    const F = [["plotNo", "Plot number", "text"], ["size", "Plot size (marla)", "number"], ["name", "Plot owner name", "text"], ["cnic", "CNIC number (13 digits)", "cnic"], ["wa", "WhatsApp number (11 digits)", "phone"], ["sim2", "Second SIM (11 digits, optional)", "phone"], ["address", "Address", "text"], ["attorney", "Attorney name (optional)", "text"]];
-    const inp = ([k, , type]) => type === "cnic" || type === "phone" ? `<input data-k="${k}" data-dig="${type}" type="text" inputmode="numeric" autocomplete="off" placeholder="${type === "cnic" ? "35202-1234567-1" : "0300 1234567"}">` : `<input data-k="${k}" type="${type}" autocomplete="off">`;
+    const F = [["plotNo", "Plot number", "text"], ["size", "Plot size (marla)", "number"], ["name", "Plot owner name", "text"], ["cnic", "CNIC number (13 digits)", "cnic"], ["wa", "WhatsApp number", "phone"], ["sim2", "Second SIM (optional)", "phone"], ["address", "Address", "text"], ["attorney", "Attorney name (optional)", "text"]];
+    const inp = ([k, , type]) => type === "phone" ? RB.phoneBox(k, "") : type === "cnic" ? `<input data-k="${k}" data-dig="${type}" type="text" inputmode="numeric" autocomplete="off" placeholder="35202-1234567-1">` : `<input data-k="${k}" type="${type}" autocomplete="off">`;
     const groups = Array.from(new Set(x.steps.map((s) => String(s.stage))));
     const stepsHtml = groups.map((g) => `<div class="olgh"><b>STAGE ${esc(g)} · ${esc(String(stageOf(g).name).toUpperCase())}</b><button class="sc" data-olall="${esc(g)}">✓ Tick all in Stage ${esc(g)}</button></div>` +
       x.steps.filter((s) => String(s.stage) === g).map((s) => `<label class="olst"><input type="checkbox" data-olstep="${esc(s.id)}" data-olg="${esc(g)}"><b>${esc(s.id)}</b><span class="w">${esc(s.title)}<small>👤 ${esc(s.role)}</small></span><span class="olstate"></span></label>`).join("")).join("");
@@ -516,11 +521,12 @@
     sync();
     document.getElementById("fc").onclick = () => (m.innerHTML = "");
     document.getElementById("fy").onclick = async () => {
-      const v = {}; m.querySelectorAll("[data-k]").forEach((e) => (v[e.dataset.k] = String(e.value).trim()));
-      ["cnic", "wa", "sim2"].forEach((k) => (v[k] = digits(v[k])));
+      const v = {}; m.querySelectorAll("[data-k]").forEach((e) => (v[e.dataset.k] = e.dataset.cc ? RB.phoneVal(e) : String(e.value).trim()));
+      v.cnic = digits(v.cnic);
+      const box = (k) => m.querySelector(`input[data-k="${k}"]`);
       const bad = !v.plotNo ? "Plot number is needed." : !(Number(v.size) > 0) ? "Plot size must be a number of marla." : !v.name ? "Plot owner name is needed."
-        : v.cnic.length !== 13 ? "CNIC must be exactly 13 digits." : !/^03\d{9}$/.test(v.wa) ? "WhatsApp number must be a mobile number: 11 digits starting 03."
-        : v.sim2 && !/^03\d{9}$/.test(v.sim2) ? "Second SIM must be a mobile number (11 digits starting 03), or empty." : !v.address ? "Address is needed." : "";
+        : v.cnic.length !== 13 ? "CNIC must be exactly 13 digits." : v.wa === null ? RB.phoneBad(box("wa"), "WhatsApp number") : !v.wa ? "WhatsApp number is needed."
+        : v.sim2 === null ? RB.phoneBad(box("sim2"), "Second SIM") : !v.address ? "Address is needed." : "";
       const same = !bad && (D.plot || []).find((o) => !o.test && String(o.plotNo).trim().toLowerCase() === v.plotNo.toLowerCase());
       const err = bad || (same ? "Plot " + v.plotNo + " already has a file" + (same.name ? " (" + same.name + ")" : "") + ". A plot number can be opened only once." : "");
       if (err) { document.getElementById("ferr").textContent = err; return; }
@@ -554,7 +560,7 @@
   }
 
   function callPick(f) {
-    const nums = [["WhatsApp number", f.wa], ["Second SIM", f.sim2]].filter((n) => digits(n[1]).length === 11);
+    const nums = [["WhatsApp number", f.wa], ["Second SIM", f.sim2]].filter((n) => callable(n[1]));
     if (nums.length === 1) { location.href = "tel:+" + intl(nums[0][1]); return; }
     const m = document.getElementById("modal");
     m.innerHTML = `<div class="back"><div class="dlg"><b style="font-size:19px">Call ${esc(f.name || "the plot owner")}</b>${nums.map((n) => `<a class="arow click" style="text-decoration:none;color:inherit" href="tel:+${intl(n[1])}"><span class="w">${phone(n[1])}<span>${n[0]}</span></span><span class="link">Call ›</span></a>`).join("") || '<div class="muted" style="margin:12px 0">No number saved.</div>'}<div style="text-align:right;margin-top:12px"><button class="link" id="cn">Cancel</button></div></div></div>`;

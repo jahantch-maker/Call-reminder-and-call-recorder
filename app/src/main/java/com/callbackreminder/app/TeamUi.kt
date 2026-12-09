@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -720,6 +719,7 @@ fun TeamNumbersEditor(name: String, nums: MemberNumbers, editing: Boolean = fals
     val cs = MaterialTheme.colorScheme
     var typing by remember { mutableStateOf(false) }
     var typed by remember { mutableStateOf("") }
+    var typedIso by remember { mutableStateOf("PK") }
     val suggested = remember(name) { WaNumbers.contactsNamed(ctx, Names.first(name) ?: name) }
     fun addContact(contact: String, picked: String) {
         // A Pakistani mobile saved as +92 3xx becomes 03xx (locked 23 Nov).
@@ -747,7 +747,7 @@ fun TeamNumbersEditor(name: String, nums: MemberNumbers, editing: Boolean = fals
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.material3.Checkbox(checked = r.ticked, onCheckedChange = { onChange(nums.tick(r.number, it)) })
             Column(Modifier.weight(1f)) {
-                Text(r.number, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(PhoneNo.show(r.number), fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (r.from.isNotBlank()) Text("📇 ${r.from}", fontSize = 12.sp, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             val isMain = r.number == nums.main
@@ -764,18 +764,15 @@ fun TeamNumbersEditor(name: String, nums: MemberNumbers, editing: Boolean = fals
         CardLinkText(if (nums.rows.isEmpty()) "📇 Pick from contacts" else "＋ Add another contact", onClick = contactPick.open)
         CardLinkText("＋ Type number") { typing = true }
     }
-    if (typing) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        // A Pakistani mobile only: 11 digits starting 03, no more can be typed (locked 23 Nov).
-        val typedOk = typed.length == 11 && typed.startsWith("03")
-        OutlinedTextField(typed, { v -> typed = v.filter(Char::isDigit).let { d -> if (d.length == 12 && d.startsWith("923")) "0" + d.drop(2) else d }.take(11) },
-            label = { Text("Mobile number") }, placeholder = { Text("03001234567") }, singleLine = true, modifier = Modifier.weight(1f),
-            isError = typed.length >= 2 && !typed.startsWith("03"),
-            supportingText = if (typed.length >= 2 && !typed.startsWith("03")) { { Text("A mobile number starts with 03.") } } else null,
-            shape = RoundedCornerShape(14.dp), keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
-        TextButton(enabled = typedOk, onClick = {
-            addContact(ContactLookup.nameFor(ctx, typed), typed)
+    if (typing) Column {
+        // WEB23 A mobile of any country: country chip + number without 0 (Pakistan: 300 1234567).
+        val saved = PhoneNo.save(typedIso, typed)
+        PhoneBox("Mobile number", typedIso, typed, { typedIso = it }, { typed = it }, optional = true)
+        TextButton(enabled = !saved.isNullOrEmpty(), onClick = {
+            val n = saved ?: return@TextButton
+            addContact(ContactLookup.nameFor(ctx, n), n)
             typed = ""; typing = false
-        }) { Text("Add") }
+        }, modifier = Modifier.align(Alignment.End)) { Text("Add") }
     }
     val ticked = nums.ticked
     // Ones already in his app (moved before) don't count again.

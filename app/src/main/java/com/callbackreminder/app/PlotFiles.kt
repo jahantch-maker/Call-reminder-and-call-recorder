@@ -74,7 +74,7 @@ import java.time.ZoneId
  * The web watches the files; the phone opens them (New plot file, in Settings) and does the steps.
  *
  * Data (the same shape the web reads, see web/plotfiles.js):
- *   plotfiles/{id}: plotNo, size (marla), name (plot owner), cnic (13 digits), wa (11 digits), sim2 (11 digits or ""),
+ *   plotfiles/{id}: plotNo, size (marla), name (plot owner), cnic (13 digits), wa, sim2 ("" = none; 03xx, or +code for another country),
  *                   address, attorney, test, status ("open"), openedAt, openedByName, edits []
  *   tasks/{id}: one normal team task per step, plus plot: true, plotId, plotNo, step, role, test, ticks {}, waitAt 0.
  */
@@ -348,7 +348,6 @@ private class Grouped(private val cuts: List<Int>, private val sep: Char) : Visu
 }
 
 private val CnicCuts = Grouped(listOf(5, 12), '-')
-private val PhoneCuts = Grouped(listOf(4), ' ')
 
 @Composable
 private fun DigitsField(label: String, value: String, need: Int, optional: Boolean, what: String, format: VisualTransformation, onChange: (String) -> Unit) {
@@ -412,8 +411,13 @@ fun NewPlotFileScreen(onBack: () -> Unit) {
     var size by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var cnic by remember { mutableStateOf("") }
-    var wa by remember { mutableStateOf("") }
-    var sim2 by remember { mutableStateOf("") }
+    // WEB23 Country chip + number without 0; [wa] / [sim2] are what is saved ("" empty, null not a mobile).
+    var waIso by remember { mutableStateOf("PK") }
+    var waNat by remember { mutableStateOf("") }
+    var s2Iso by remember { mutableStateOf("PK") }
+    var s2Nat by remember { mutableStateOf("") }
+    val wa = PhoneNo.save(waIso, waNat)
+    val sim2 = PhoneNo.save(s2Iso, s2Nat)
     var address by remember { mutableStateOf("") }
     var attorney by remember { mutableStateOf("") }
     var aoOk by remember { mutableStateOf(false) }
@@ -436,16 +440,16 @@ fun NewPlotFileScreen(onBack: () -> Unit) {
 
     val sizeNum = size.toDoubleOrNull()?.takeIf { it > 0 }
     val ready = plotNo.isNotBlank() && clash == null && !checking && sizeNum != null && name.isNotBlank() && cnic.length == 13 &&
-        wa.length == 11 && wa.startsWith("03") && (sim2.isEmpty() || (sim2.length == 11 && sim2.startsWith("03"))) && address.isNotBlank() && (test || aoOk) && sop != null && !busy
+        !wa.isNullOrEmpty() && sim2 != null && address.isNotBlank() && (test || aoOk) && sop != null && !busy
 
-    val red = clash != null || (size.isNotEmpty() && sizeNum == null) || listOf(cnic to 13, wa to 11, sim2 to 11).any { (v, n) -> v.isNotEmpty() && v.length != n }
+    val red = clash != null || (size.isNotEmpty() && sizeNum == null) || (cnic.isNotEmpty() && cnic.length != 13) || (waNat.isNotEmpty() && wa == null) || (s2Nat.isNotEmpty() && sim2 == null)
 
     fun save() {
         val s = sop ?: return
         busy = true
         problem = null
         scope.launch {
-            val f = PlotFiles.NewFile(plotNo, if (sizeNum!! % 1.0 == 0.0) sizeNum.toLong() else sizeNum, name, cnic, wa, sim2, address, attorney)
+            val f = PlotFiles.NewFile(plotNo, if (sizeNum!! % 1.0 == 0.0) sizeNum.toLong() else sizeNum, name, cnic, wa.orEmpty(), sim2.orEmpty(), address, attorney)
             val r = runCatching { PlotFiles.save(ctx, f, s, if (test) ticked else null) }.getOrElse { it.message ?: "Could not save" }
             busy = false
             if (r == null) {
@@ -520,8 +524,8 @@ fun NewPlotFileScreen(onBack: () -> Unit) {
             )
             PlainField("Plot owner name", name, true, { name = it.take(60) })
             DigitsField("CNIC number", cnic, 13, false, "CNIC", CnicCuts) { cnic = it }
-            DigitsField("WhatsApp number", wa, 11, false, "Phone numbers", PhoneCuts) { wa = it }
-            DigitsField("Second SIM (if any)", sim2, 11, true, "Phone numbers", PhoneCuts) { sim2 = it }
+            PhoneBox("WhatsApp number", waIso, waNat, { waIso = it }, { waNat = it })
+            PhoneBox("Second SIM (if any)", s2Iso, s2Nat, { s2Iso = it }, { s2Nat = it }, optional = true)
             PlainField("Address", address, true, { address = it.take(150) })
             PlainField("Attorney name", attorney, false, { attorney = it.take(60) }, placeholder = "If any")
             if (!test) Row(

@@ -75,7 +75,7 @@
       return `<div class="prow ${joined ? "on" : "off"} ${sel && sel.id === s.id ? "sel" : ""}" data-seat="${esc(s.id)}" role="button" tabindex="0">
         ${avatar(s)}
         <div class="pcl"><b>${esc(joined ? s.name : s.name || "Empty seat")}${s.role === "owner" ? ' <span class="tag">App owner</span>' : ""}${RB.mySwitch("seeHealth") && healthBad(s).length ? ` <span class="hdot" title="Phone health: ${esc(healthBad(s).join(", "))} off"></span>` : ""}</b>${status}${backupOf(s)}</div>
-        <div class="pcl">${s.phone ? `<b class="pph">📞 ${esc(s.phone)}</b>` : '<b class="pph none">📞 —</b>'}<span class="pem">✉ ${esc(s.gmail)}</span></div>
+        <div class="pcl">${s.phone ? `<b class="pph">📞 ${esc(RB.phoneShow(s.phone))}</b>` : '<b class="pph none">📞 —</b>'}<span class="pem">✉ ${esc(s.gmail)}</span></div>
         <div class="pcl"><b>${esc(s.dept || "—")}</b><span>${headName(s) ? "Head: <b>" + esc(headName(s)) + "</b>" : s.role === "owner" ? "Top of the chart" : "No head"}</span></div>
         <div class="pcl">${tt ? `<b>${esc(RB.ttName(tt))}</b>` : '<span>—</span>'}</div>
         <div class="pcl"><span class="tys">${tag(s.designation)}${(s.also || []).map((a) => `<span class="ty" style="background:${RB.desigColor(a)}" title="Also does">+ ${esc(a)}</span>`).join("")}</span></div>
@@ -160,9 +160,10 @@
     ]);
     if (s && RB.isOwner()) f.push({ k: "role", label: "ROLE", type: "select", value: s.role, options: [["member", "Member"], ["owner", "App owner (sees everyone, gives tasks to anyone)"]] });
     const check = (v) => {
-      v.name = v.name.trim().replace(/\s+/g, " "); v.phone = RB.digitsFmt(v.phone, "phone");
+      v.name = v.name.trim().replace(/\s+/g, " ");
       if (!v.name) return "Type the name.";
-      if (!RB.phoneOk(v.phone)) return "The official phone must be a mobile number: 11 digits starting 03, e.g. 0300 1234567.";
+      if (v.phone === null) return RB.phoneBad(document.querySelector('#modal input[data-k="phone"]'), "The official phone");
+      v.phone = RB.phoneShow(v.phone);
       if (!v.timetable && (!s || s.timetable)) return RB.timetables().length ? "Pick a timetable." : "Make a timetable first, in Team › Timetables.";
       return "";
     };
