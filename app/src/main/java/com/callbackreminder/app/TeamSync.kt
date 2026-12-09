@@ -249,10 +249,7 @@ object TeamSync {
             // Not done yet on a task he passed to someone outside the team: his finished call with them comes back,
             // or his sync would see it done and mark the task done again at once.
             if (before != null && t.status == Team.REOPENED && statusOf(before) != Team.REOPENED) {
-                ReminderStore.items.value.filter { it.linkId == passed }.maxByOrNull { it.id }?.takeIf { it.done }?.let { last ->
-                    ReminderStore.reopen(last.id)
-                    if (t.due > 0L) ReminderStore.reschedule(last.id, t.due, "Not done yet · ${t.fromFirst}:")
-                }
+                ReminderStore.items.value.filter { it.linkId == passed }.maxByOrNull { it.id }?.takeIf { it.done }?.let { reopenPassed(c, t, it) }
             }
             if (t.status == Team.CANCELLED || t.status == Team.RETURNED) {
                 FollowUps.finishCall(passed)
@@ -567,6 +564,17 @@ object TeamSync {
         }
     }
 
+    /**
+     * Not done yet on a task he passed to someone outside the team: his finished call with them opens again. With a new
+     * deadline it moves there; with "he picks a new deadline" (10 Dec, his choice) it waits in his No date list, never
+     * at its old time long past (that showed overdue and could ring at once).
+     */
+    private fun reopenPassed(c: Context, t: TeamTask, last: Reminder) {
+        ReminderStore.reopen(last.id)
+        if (t.due > 0L) ReminderStore.reschedule(last.id, t.due, "Not done yet · ${t.fromFirst}:")
+        else ReminderStore.get(last.id)?.let { FollowUps.removeTime(c, it, null, "Not done yet · ${t.fromFirst}: pick a new date") }
+    }
+
     /** When the task was last sent back with "Not done yet" (0 if never). */
     private fun reopenedAt(t: TeamTask): Long =
         if (t.status != Team.REOPENED) 0L else t.events.filter { it.text.contains("Not done yet") }.maxOfOrNull { it.at } ?: 0L
@@ -636,10 +644,11 @@ object TeamSync {
                 if (passed != null) {
                     val calls = ReminderStore.items.value.filter { it.linkId == passed }
                     val last = calls.maxByOrNull { it.id }
-                    if (t.open && calls.isNotEmpty() && calls.all { it.done }) {
+                    // Waiting in his No date list (sent back with "he picks"): nothing to send until he sets a time.
+                    if (t.open && calls.isNotEmpty() && calls.all { it.done } && ToScheduleStore.items.value.none { it.linkId == passed }) {
                         if (last != null && staleDone(t, last.doneAt)) {
                             // v0.51 His call was finished before "Not done yet": open it again, never send the old Done back.
-                            ReminderStore.reopen(last.id)
+                            reopenPassed(c, t, last)
                         } else if (FollowUps.wasMoved(last, null)) {
                             // Moved back to My tasks: the link follows it there.
                             // N11 by the id written at the move (a renamed task still matches); older moves by their text.

@@ -1605,6 +1605,11 @@ object TeamDelete {
     /** You ticked it done yourself (To schedule, review): it closes for him too, as received. */
     fun closeGiven(c: Context, link: Long) {
         givenOpen(c, link)?.let { TeamRepo.check(it) }
+        // 10 Dec A task he passed on outside the team, waiting in his No date list after Not done yet: Done there is
+        // his Done on the task (its old call stays finished, so nothing else would send it).
+        if (link == 0L) return
+        val id = TeamLinks.map(c, "recvFu").entries.firstOrNull { it.value == link.toString() }?.key ?: return
+        TeamRepo.tasks.value.firstOrNull { it.id == id && it.open && it.toUid == TeamRepo.uid }?.let { TeamRepo.markDone(it) }
     }
 }
 
