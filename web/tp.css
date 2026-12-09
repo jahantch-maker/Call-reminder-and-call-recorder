@@ -280,3 +280,32 @@ html[data-theme="dark"] .tp-wapv{background:#1F3A2A;color:#E6F5EA}html[data-them
 html[data-theme="dark"] .tp-task.late{background:#3A2226;box-shadow:inset 4px 0 0 #E87A7A}
 html[data-theme="dark"] .tp-st.amb{background:#4A3A12;color:#F2CC72}html[data-theme="dark"] .tp-st.grn{background:#1F3A2A;color:#9FDDB3}html[data-theme="dark"] .tp-st.due{background:#25272B;border-color:#383A40}
 html[data-theme="dark"] .tp-rr{background:#1F2A3D;box-shadow:inset 4px 0 0 #7FA2E8}html[data-theme="dark"] .tp-rr.out{background:#2A2C31;box-shadow:inset 4px 0 0 #6B6E76}html[data-theme="dark"] .tp-rr.on{background:#26365A;outline-color:#9DB3E3}html[data-theme="dark"] .tp-rb{background:#383A40}
+/* TP-PROOF (10 Dec) How this % was made: part tiles in the person report, and every task's points in a window. */
+.pf-box{margin-top:12px}
+.pf-sum{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;align-items:stretch}
+.pf-k{background:#F6F6F3;border-radius:12px;padding:7px 11px;border-left:4px solid #A9ADB8;min-width:0}
+.pf-k i{display:block;font-style:normal;font-size:11.5px;font-weight:700;color:#7A7D86;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pf-k b{font-size:20px;font-weight:800}
+.pf-k small{display:block;font-size:11.5px;color:#7A7D86;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pf-k.t{border-color:#1F3A93;background:#EEF1FB}.pf-k.d{border-color:#2E9E5B;background:#EAF6EF}.pf-k.s{border-color:#E8A33D;background:#FFF5E3}
+.pf-eq{font-size:12.5px;color:#55575E;margin-top:8px;overflow-wrap:anywhere}.pf-eq b{color:#1B1C1F}
+.pf-open{margin-top:8px;border:0;background:#1B1C1F;color:#fff;border-radius:999px;padding:7px 14px;font:inherit;font-weight:700;font-size:13px;cursor:pointer}
+#modal .dlg.pf-dlg{width:min(900px,100%);max-height:92vh}
+.pf-top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.pf-sec{margin-top:10px}
+.pf-h{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 10px;border-radius:10px;font-weight:800;font-size:12.5px;letter-spacing:.4px}
+.pf-h.t{background:#EEF1FB;color:#1F3A93}.pf-h.d{background:#EAF6EF;color:#1F6B3B}
+.pf-r{display:grid;grid-template-columns:minmax(0,1fr) 200px 190px 54px;gap:8px;align-items:center;padding:7px 10px;border-bottom:1px solid #EFEFEC;font-size:13.5px}
+.pf-r .w{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.pf-r .d{color:#7A7D86;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pf-r .c{min-width:0;text-align:left}
+.pf-top .link{white-space:nowrap}
+.pf-r .p{text-align:right;font-weight:800}.pf-r .p.g{color:#1F6B3B}.pf-r .p.r{color:#C0392B}.pf-r .p.n{color:#7A7D86}
+.pf-c{display:inline-block;border-radius:8px;padding:2px 8px;font-size:12px;font-weight:700;white-space:nowrap}
+.pf-c.g{background:#DDF0E3;color:#1F6B3B}.pf-c.a{background:#FBEBC8;color:#8A5A00}.pf-c.r{background:#F9DAD8;color:#9E2B27}.pf-c.n{background:#EFEFEC;color:#55575E}.pf-c.o{background:#F3E6F8;color:#6B2F8A}
+.pf-tot{display:flex;justify-content:space-between;gap:10px;padding:7px 10px;font-size:13px;color:#55575E;flex-wrap:wrap}.pf-tot b{color:#1B1C1F}
+.pf-half{background:#EEF1FB;border-radius:10px;margin-top:8px}
+.pf-fin{margin-top:12px;padding:10px 12px;border-radius:12px;background:#FFF5E3;border-left:4px solid #E8A33D;font-size:14px}.pf-fin b{font-size:16px}
+.pf-key{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:12px;color:#55575E;margin-top:6px}
+@media (max-width:1100px){.pf-sum{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:700px){.pf-sum{grid-template-columns:repeat(2,minmax(0,1fr))}.pf-r{grid-template-columns:minmax(0,1fr) auto;row-gap:2px}.pf-r .d{grid-column:1}.pf-r .c{grid-column:1}.pf-r .p{grid-column:2;grid-row:1/span 3}}

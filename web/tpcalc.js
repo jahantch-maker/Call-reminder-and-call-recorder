@@ -152,6 +152,23 @@
   const KIND = { own: "My task", fu: "Follow-up", given: "Assigned", plot: "Plot file" };
 
   // ------------------------------------------------------------------ the facts
+  /** How one task counts in [a, end) as things stood at T: { r: on | late | out | over | uns, pts, days, dl }, or null. */
+  function judge(uid, x, a, end, T, c) {
+    if (x.created > T) return null;
+    const doneBy = x.done && x.doneAt <= T, at = cfgAt(x.promise || x.created), dl = deadline(uid, x, at.allow);
+    let j = null;
+    if (doneBy && x.promise >= a && x.promise < end) {
+      if (x.doneAt <= dl || x.outAns === "a") j = { r: "on", pts: at.pts.on, acc: x.outAns === "a" };
+      else if (x.outside && !x.outAns) j = { r: "out", pts: null };
+      else { const d = daysLate(uid, dl, x.doneAt); j = { r: "late", days: d, pts: latePts(at.pts, d) }; }
+    }
+    if (!doneBy && x.promise > 0 && dl < T) j = { r: "over", pts: at.pts.over };
+    if (!doneBy && !x.promise && x.created && x.created < T - c.grace * DAY) j = { r: "uns", pts: at.pts.nodate };
+    if (j && j.pts != null && x.moves >= c.movedN) { j.moved = at.pts.moved; j.pts += at.pts.moved; }
+    return j;
+  }
+  const groupOf = (x) => (x.kind === "fu" ? "F" : x.kind === "own" ? "M" : "A");
+
   /** Numbers for one person over [a, b), as things stood at T (now, or the end of a past week). */
   function facts(uid, a, b, T) {
     const c = cfg(), list = items(uid);
@@ -161,20 +178,18 @@
     const G = { A: { p: 0, n: 0 }, F: { p: 0, n: 0 }, M: { p: 0, n: 0 } };
     list.forEach((x) => {
       if (x.created > T) return;
-      const doneBy = x.done && x.doneAt <= T, at = cfgAt(x.promise || x.created), dl = deadline(uid, x, at.allow);
-      let p = null;
-      if (doneBy && x.promise >= a && x.promise < end) {
-        f.done++;
-        if (x.doneAt <= dl || x.outAns === "a") { f.onTime++; k(x).onTime++; p = at.pts.on; }
-        else if (x.outside && !x.outAns) f.lateOut++;
-        else { const d = daysLate(uid, dl, x.doneAt); f.late++; k(x).late++; f.lateDays += d; p = latePts(at.pts, d); }
-      }
-      if (!doneBy && x.promise > 0 && dl < T) { f.overdue++; k(x).overdue++; p = at.pts.over; }
-      if (!doneBy && !x.promise && x.created && x.created < T - c.grace * DAY) { f.uns++; k(x).uns++; p = at.pts.nodate; }
+      const doneBy = x.done && x.doneAt <= T;
+      if (doneBy && x.promise >= a && x.promise < end) f.done++;
       if (x.moves >= c.movedN && (!doneBy || (x.doneAt >= a && x.doneAt < b))) f.moved++;
-      if (p == null) return;
-      if (x.moves >= c.movedN) p += at.pts.moved;
-      const g = G[x.kind === "fu" ? "F" : x.kind === "own" ? "M" : "A"]; g.p += p; g.n++;
+      const j = judge(uid, x, a, end, T, c);
+      if (!j) return;
+      if (j.r === "on") { f.onTime++; k(x).onTime++; }
+      else if (j.r === "out") f.lateOut++;
+      else if (j.r === "late") { f.late++; k(x).late++; f.lateDays += j.days; }
+      else if (j.r === "over") { f.overdue++; k(x).overdue++; }
+      else { f.uns++; k(x).uns++; }
+      if (j.pts == null) return;
+      const g = G[groupOf(x)]; g.p += j.pts; g.n++;
     });
     const n = f.onTime + f.late + f.overdue + f.uns;
     f.counted = n;
@@ -184,6 +199,13 @@
     f.on = wsum ? Math.round(parts.reduce((s2, [g, w]) => s2 + pct(g.p, g.n) * Number(w), 0) / wsum) : n ? pct(G.A.p + G.F.p + G.M.p, G.A.n + G.F.n + G.M.n) : null;
     f.groups = G;
     return f;
+  }
+  /** TP-PROOF Every counted task of uid in [a, b) with its result and points, by type, for the "How this % was made" window. */
+  function explain(uid, a, b, T) {
+    const c = cfg(), end = Math.min(b, T), rows = { A: [], F: [], M: [] };
+    items(uid).forEach((x) => { const j = judge(uid, x, a, end, T, c); if (j) rows[groupOf(x)].push(Object.assign({ x }, j)); });
+    Object.values(rows).forEach((l) => l.sort((p, q) => (p.x.promise || p.x.created) - (q.x.promise || q.x.created)));
+    return rows;
   }
   /** Points as % of the best (tasks × 10), never below 0 and never above 100. */
   const pct = (p, n) => (n ? Math.max(0, Math.min(100, Math.round((p / (n * 10)) * 100))) : 0);
@@ -255,5 +277,5 @@
     return out;
   }
 
-  RB.tp = { DEF, cfg, cfgAt, latePts, deadline, daysLate, state, changedWeeks, sod, addDays, weekStart, PERIODS, range, prevRange, dayList, isoDay, parseDay, tt, isOff, people, items, KIND, facts, dosDays, dosPct, hasDossier, score, person, trend, board, byRank, avg, GRACE };
+  RB.tp = { DEF, cfg, cfgAt, latePts, judge, explain, pct, deadline, daysLate, state, changedWeeks, sod, addDays, weekStart, PERIODS, range, prevRange, dayList, isoDay, parseDay, tt, isOff, people, items, KIND, facts, dosDays, dosPct, hasDossier, score, person, trend, board, byRank, avg, GRACE };
 })();
