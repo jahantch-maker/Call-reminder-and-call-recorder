@@ -29,6 +29,14 @@ object ChangeLog {
 
     val entries = listOf(
         Entry(
+            "0.71.1", "10 Dec",
+            new = emptyList(),
+            fixed = listOf(
+                "A task you passed to someone outside the team, sent back with Not done yet and “pick a new date”, now waits in No date until you set a time, instead of showing at its old time",
+                "Ticking it Done in No date marks the team task done too",
+            ),
+        ),
+        Entry(
             "0.71.0", "10 Dec",
             new = listOf(
                 "Dossier: a missed weekly or monthly task stays in Today for a few extra working days with a red “1 day late” / “Last day” chip, and still rings",
