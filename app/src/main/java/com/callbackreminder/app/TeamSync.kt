@@ -953,7 +953,12 @@ object TeamSync {
                     val rec = DossierStore.record(t.id, d)
                     mapOf(
                         "t" to t.title, "m" to t.minute, "e" to t.endMinute,
-                        "s" to (if (rec?.done == true) "D" else if (Dossier.isLocked(d, now)) "M" else "O"),
+                        // 10 Dec (DG) Still in its Extra days to finish: open, not Missed yet.
+                        "s" to (if (rec?.done == true) "D" else if (Dossier.isLocked(d, now) && !DossierLate.stillOpen(t, d, now)) "M" else "O"),
+                        // TP13 for the website's score: daily / weekly / monthly, working days late, and the manager's answer.
+                        "k" to when (DossierLate.kind(t)) { DossierLate.Kind.DAILY -> "d"; DossierLate.Kind.WEEKLY -> "w"; DossierLate.Kind.MONTHLY -> "m" },
+                        "lt" to (if (rec?.done == true) DossierLate.daysLate(t, d, rec.doneAt) else 0),
+                        "x" to DossierReasons.state(t.id, d),
                         "at" to (rec?.doneAt ?: 0L), "r" to (rec?.reason ?: ""),
                         "p" to TeamDossier.sent(c, t.id, d, TeamDossier.PHOTO),
                         // 2 Dec the website's dossier Timeline loads the 📷 / 🎤 proof by block id.

@@ -641,6 +641,7 @@ object DossierStore {
     fun init(context: Context) {
         if (::appCtx.isInitialized) return
         appCtx = context.applicationContext
+        DossierLate.load(appCtx)
         _tasks.value = loadTasks()
         _records.value = loadRecords()
         // 29 Nov Tasks added after their time used to start the next day: they start on the day they were added again.
@@ -844,7 +845,8 @@ object DossierStore {
     /** Ticks [taskId] for [date]. Ticking removes a "why not" reason. False once the day has locked. */
     @Synchronized
     fun tick(taskId: Long, date: LocalDate, now: Long = System.currentTimeMillis()): Boolean {
-        if (Dossier.isLocked(date, now)) return false
+        // 10 Dec (DG) A missed weekly / monthly copy can still be ticked in its Extra days to finish (Late done).
+        if (Dossier.isLocked(date, now) && !DossierLate.canStill(taskId, date, now)) return false
         // A team block with 📷 Photo proof waits for its photo (the photo window opens).
         if (TeamDossier.holdTick(appCtx, taskId, date)) return false
         val r = DossierRecord(taskId, date.toString(), doneAt = now, reason = "")
@@ -871,7 +873,7 @@ object DossierStore {
     /** Takes a tick back (tapped by mistake). Only before the day locks. */
     @Synchronized
     fun untick(taskId: Long, date: LocalDate): Boolean {
-        if (Dossier.isLocked(date)) return false
+        if (Dossier.isLocked(date) && !DossierLate.canStill(taskId, date)) return false
         saveRecords(_records.value - key(taskId, date))
         return true
     }
@@ -879,7 +881,7 @@ object DossierStore {
     /** Saves (or clears, when blank) why the task was not done that day. Only before the day locks. */
     @Synchronized
     fun setReason(taskId: Long, date: LocalDate, reason: String): Boolean {
-        if (Dossier.isLocked(date)) return false
+        if (Dossier.isLocked(date) && !DossierLate.canStill(taskId, date)) return false
         val old = record(taskId, date)
         val r = DossierRecord(taskId, date.toString(), doneAt = 0L, reason = reason.trim())
         if (old?.done == true) return false
@@ -918,7 +920,8 @@ object DossierStore {
                 val r = record(t.id, d)
                 val status = when {
                     r?.done == true -> DossierDay.Status.DONE
-                    Dossier.isLocked(d, now) -> DossierDay.Status.MISSED
+                    // 10 Dec (DG) Still in its Extra days to finish: open, not Missed yet.
+                    Dossier.isLocked(d, now) && !DossierLate.stillOpen(t, d, now) -> DossierDay.Status.MISSED
                     else -> DossierDay.Status.OPEN
                 }
                 out += DossierDay(d, status, r?.doneAt ?: 0L, r?.reason.orEmpty())
@@ -942,7 +945,7 @@ object DossierStore {
         while (!d.isAfter(open)) {
             if (t.isOn(d)) {
                 val ticked = record(t.id, d)?.done == true
-                if (ticked || (Dossier.isLocked(d, now) && !t.lateFirst(d))) {
+                if (ticked || (Dossier.isLocked(d, now) && !t.lateFirst(d) && !DossierLate.stillOpen(t, d, now))) {
                     total++
                     if (ticked) done++
                 }

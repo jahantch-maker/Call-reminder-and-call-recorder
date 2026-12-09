@@ -470,6 +470,10 @@ object TeamRepo {
 
     private fun p() = appCtx.getSharedPreferences("team", Context.MODE_PRIVATE)
     private fun db() = FirebaseFirestore.getInstance()
+
+    /** 10 Dec The team's document (null when not in a team), and the app context, for the dossier reasons. */
+    fun teamRef() = teamId?.let { db().collection("teams").document(it) }
+    fun ctx(): Context = appCtx
     private fun auth() = FirebaseAuth.getInstance()
 
     val teamId: String? get() = if (::appCtx.isInitialized) p().getString("team_id", null) else null
@@ -598,7 +602,7 @@ object TeamRepo {
                 val blocks = (s.get("blocks") as? List<*>)?.mapNotNull { (it as? Map<*, *>)?.let(TeamBlock::of) } ?: emptyList()
                 scope.launch { CrashLog.guard(appCtx, "Team dossier") { TeamDossier.apply(appCtx, blocks) } }
             },
-        ) + HomeTop.listen(appCtx, team, me) + Seats.listen(appCtx, team) {
+        ) + HomeTop.listen(appCtx, team, me) + DossierLate.listen(appCtx, team) + DossierReasons.listen(team, me) + Seats.listen(appCtx, team) {
             // The seat name is the only name (locked 23 Nov); your timetable is your working hours.
             _members.value = _members.value.map(::named).sortedBy { it.name.lowercase() }
             _me.value?.let { m -> _me.value = named(m); Seats.applyMine(appCtx, m.uid, m.seatId) }

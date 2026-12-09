@@ -288,6 +288,15 @@ service cloud.firestore {
       }
 
       // Each person's day (tasks, follow-ups, dossier ticks; 🔒 private ones only counted), for the people above.
+      // 10 Dec (DG-P4) A dossier task's WHY-not-done reason, sent to the person he reports to ("to"), who accepts or
+      // rejects it. He writes his reason (never the answer); the one it went to (or an owner) writes only the answer.
+      match /dosReasons/{r} {
+        allow read: if signedIn() && isActive(t) && (resource.data.uid == me() || resource.data.to == me() || isOwner(t) || seesAll(t));
+        allow create: if signedIn() && isActive(t) && request.resource.data.uid == me() && request.resource.data.get('state', '') == '';
+        allow update: if signedIn() && isActive(t) && (
+          (resource.data.uid == me() && request.resource.data.uid == me() && request.resource.data.get('state', '') == resource.data.get('state', ''))
+          || ((resource.data.to == me() || isOwner(t)) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'by', 'decidedAt'])));
+      }
       match /days/{uid} {
         allow write: if signedIn() && uid == me() && isActive(t);
         allow read: if signedIn() && isActive(t) && (uid == me() || me() in resource.data.managers || isOwner(t) || seesAll(t));

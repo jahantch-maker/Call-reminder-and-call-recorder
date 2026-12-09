@@ -256,6 +256,10 @@ internal fun ReviewCard(
     val helpThreads by HelpRepo.threads.collectAsState()
     val helpSeen by HelpRepo.seen.collectAsState()
     val mentions = remember(helpThreads, helpSeen) { TeamRepo.uid?.let { HelpRepo.mentionsForMe(it) }.orEmpty() }
+    // 10 Dec (DG-P4) Dossier reasons from the people who report to you, waiting for ✓ Accept or ✗ Reject.
+    val dosReasons by DossierReasons.toMe.collectAsState()
+    var reasonsOpen by remember { mutableStateOf(false) }
+    if (reasonsOpen) DossierReasonsScreen { reasonsOpen = false }
     fun split(secs: List<ReviewSection>) = secs.flatMap { data[it].orEmpty() }.distinctBy { it.key }.map { ReviewData.typeOf(ctx, it, teamTasks) }
     val overdue = remember(data) { split(ReviewData.tabSections(2)) }
     val noDate = remember(data) { split(ReviewData.tabSections(3)) }
@@ -269,8 +273,8 @@ internal fun ReviewCard(
                 modifier = Modifier.weight(1f))
             SeeAll()
         }
-        SubHead("NEEDS YOU · ${needs.sumOf { it.second.size } + mentions.size}")
-        if (needs.isEmpty() && mentions.isEmpty()) Text("✓ Nothing needs you right now", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Tones.done.fg,
+        SubHead("NEEDS YOU · ${needs.sumOf { it.second.size } + mentions.size + dosReasons.size}")
+        if (needs.isEmpty() && mentions.isEmpty() && dosReasons.isEmpty()) Text("✓ Nothing needs you right now", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Tones.done.fg,
             modifier = Modifier.padding(horizontal = 2.dp, vertical = 4.dp))
         needs.forEach { (sec, list) ->
             val bar = needColors(sec)
@@ -278,6 +282,11 @@ internal fun ReviewCard(
             val fg = if (dark) lerp(bar, Color.White, 0.45f) else lerp(bar, Color.Black, 0.45f)
             val label = "${sec.emoji} ${sec.title}" + if (sec == ReviewSection.STUCK) list.first().chips.firstOrNull()?.let { " · $it needs help" }.orEmpty() else ""
             NeedRow(label, list.size, bar, bg, fg) { onOpen(1, sec.key) }
+        }
+        if (dosReasons.isNotEmpty()) {
+            val bar = if (dark) Color(0xFFFFB066) else Color(0xFFC2660A)
+            NeedRow("📋 Dossier reasons to check", dosReasons.size, bar, if (dark) bar.copy(alpha = 0.16f) else lerp(bar, Color.White, 0.9f),
+                if (dark) lerp(bar, Color.White, 0.45f) else lerp(bar, Color.Black, 0.45f)) { reasonsOpen = true }
         }
         if (mentions.isNotEmpty()) {
             val bar = if (dark) Color(0xFFB39DFF) else MentionPurple
