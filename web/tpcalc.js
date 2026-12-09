@@ -32,7 +32,8 @@
     // 5 Dec (R1) "Show positions (1st, 2nd, 3rd)": off to start with; the score % always shows.
     ranks: false,
     // TP2/TP6 points and late-days scale; TP4 extra days before late; TP8 weights inside the Tasks half; DG4 Extra days to finish.
-    pts: { on: 10, l1: 5, l2: 2, l3: 0, l4: -5, d1: 1, d2: 3, d3: 7, over: -5, nodate: -3, moved: -2 },
+    // TP-OVERDUE (10 Dec) Overdue points by working days overdue: up to od1 = over, then up to od2 = o2, more = o3 (all -5 to start).
+    pts: { on: 10, l1: 5, l2: 2, l3: 0, l4: -5, d1: 1, d2: 3, d3: 7, over: -5, od1: 7, od2: 14, o2: -5, o3: -5, nodate: -3, moved: -2 },
     allow: 0, wA: 40, wF: 40, wM: 20, extra: { w: 4, w2: 4, w34: 4, m: 5 }, hist: [],
   };
   function cfg() {
@@ -50,6 +51,8 @@
   }
   /** TP6 Late done points by working days late. */
   const latePts = (P, d) => (d <= P.d1 ? P.l1 : d <= P.d2 ? P.l2 : d <= P.d3 ? P.l3 : P.l4);
+  /** TP-OVERDUE Overdue points by working days overdue. */
+  const overPts = (P, d) => (d <= P.od1 ? P.over : d <= P.od2 ? P.o2 : P.o3);
 
   // ------------------------------------------------------------------ days and periods
   const sod = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
@@ -162,7 +165,7 @@
       else if (x.outside && !x.outAns) j = { r: "out", pts: null };
       else { const d = daysLate(uid, dl, x.doneAt); j = { r: "late", days: d, pts: latePts(at.pts, d) }; }
     }
-    if (!doneBy && x.promise > 0 && dl < T) j = { r: "over", pts: at.pts.over };
+    if (!doneBy && x.promise > 0 && dl < T) { const d = daysLate(uid, dl, T); j = { r: "over", days: d, pts: overPts(at.pts, d) }; }
     if (!doneBy && !x.promise && x.created && x.created < T - c.grace * DAY) j = { r: "uns", pts: at.pts.nodate };
     if (j && j.pts != null && x.moves >= c.movedN) { j.moved = at.pts.moved; j.pts += at.pts.moved; }
     return j;
@@ -277,5 +280,5 @@
     return out;
   }
 
-  RB.tp = { DEF, cfg, cfgAt, latePts, judge, explain, pct, deadline, daysLate, state, changedWeeks, sod, addDays, weekStart, PERIODS, range, prevRange, dayList, isoDay, parseDay, tt, isOff, people, items, KIND, facts, dosDays, dosPct, hasDossier, score, person, trend, board, byRank, avg, GRACE };
+  RB.tp = { DEF, cfg, cfgAt, latePts, overPts, judge, explain, pct, deadline, daysLate, state, changedWeeks, sod, addDays, weekStart, PERIODS, range, prevRange, dayList, isoDay, parseDay, tt, isOff, people, items, KIND, facts, dosDays, dosPct, hasDossier, score, person, trend, board, byRank, avg, GRACE };
 })();

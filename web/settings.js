@@ -55,7 +55,9 @@
       ${num("tpp_d1", P.d1, "Late: up to", "working days", "First step of the late scale. Example: 1 = done 1 working day late gets the points below.")}${num("tpp_l1", P.l1, "Late points, first step", "points", "Example: +5 for a task done 1 working day late.")}
       ${num("tpp_d2", P.d2, "Late: then up to", "working days", "Second step. Example: 3 = done 2 or 3 working days late.")}${num("tpp_l2", P.l2, "Late points, second step", "points", "Example: +2 for 2-3 working days late.")}
       ${num("tpp_d3", P.d3, "Late: then up to", "working days", "Third step. Example: 7 = done 4 to 7 working days late. More than this is the last step.")}${num("tpp_l3", P.l3, "Late points, third step", "points", "Example: 0 for 4-7 working days late.")}${num("tpp_l4", P.l4, "Late points, more than that", "points", "Example: -5 for 8 or more working days late.")}
-      ${num("tpp_over", P.over, "Overdue, or dossier Not done", "points", "A task whose date has passed and is still not done (it becomes Late done once done), and a dossier task not done by its last day. Example: -5.")}
+      ${num("tpp_over", P.over, "Overdue points, first step, or dossier Not done", "points", "A task whose date has passed and is still not done (it becomes Late done once done), overdue up to the days below; also a dossier task not done by its last day. Example: -5.")}
+      ${num("tpp_od1", P.od1, "Overdue: up to", "working days", "First step of the overdue scale. Example: 7 = a task 1 to 7 working days overdue gets the first-step points above.")}
+      ${num("tpp_od2", P.od2, "Overdue: then up to", "working days", "Second step. Example: 14 = 8 to 14 working days overdue gets the points below. More than this is the last step.")}${num("tpp_o2", P.o2, "Overdue points, second step", "points", "Example: -8 for 8-14 working days overdue, so old overdue work hurts more and finishing it always helps.")}${num("tpp_o3", P.o3, "Overdue points, more than that", "points", "Example: -10 for 15 or more working days overdue.")}
       ${num("tpp_nodate", P.nodate, "No date", "points", "A task that never had a date, open longer than the No date days below. Example: -3.")}
       ${num("tpp_moved", P.moved, "Moved many times: extra", "points", "Added on top for a task whose date was moved at least the Moved list times below. Example: -2, so a late task moved 3 times gets its late points minus 2.")}
       ${num("tpallow", c.allow, "Extra days before a task counts late", "days", "Working days after the due day before a task counts late (off days and holidays are skipped). 0 = done by midnight of its due day is on time. 1 = by midnight of the next working day. For My tasks, Follow-ups, assigned tasks and daily dossier; not plot file steps (they keep their SOP time) and not weekly or monthly dossier (they use Extra days to finish). Counts from the day you save it.")}</div>
@@ -276,9 +278,10 @@
         const v = (id, lo, hi) => Math.max(lo, Math.min(hi, Math.round(Number(root.querySelector(id).value)) || 0));
         const show = RB.tp.cfg().show;
         const old = RB.tp.cfg(), pts = {};
-        [["on", 0, 100], ["l1", -100, 100], ["l2", -100, 100], ["l3", -100, 100], ["l4", -100, 100], ["d1", 1, 60], ["d2", 1, 60], ["d3", 1, 60], ["over", -100, 100], ["nodate", -100, 100], ["moved", -100, 100]]
+        [["on", 0, 100], ["l1", -100, 100], ["l2", -100, 100], ["l3", -100, 100], ["l4", -100, 100], ["d1", 1, 60], ["d2", 1, 60], ["d3", 1, 60], ["over", -100, 100], ["od1", 1, 60], ["od2", 1, 60], ["o2", -100, 100], ["o3", -100, 100], ["nodate", -100, 100], ["moved", -100, 100]]
           .forEach(([k, lo, hi]) => (pts[k] = v("#tpp_" + k, lo, hi)));
         if (!(pts.d1 < pts.d2 && pts.d2 < pts.d3)) return RB.alertBox("The late days must go up: first step less than the second, second less than the third.");
+        if (!(pts.od1 < pts.od2)) return RB.alertBox("The overdue days must go up: the first step less than the second.");
         if (pts.on <= 0) return RB.alertBox("Done on time must get more than 0 points.");
         const allow = v("#tpallow", 0, 10), extra = { w: v("#tpx_w", 0, 10), w2: v("#tpx_w2", 0, 10), w34: v("#tpx_w34", 0, 10), m: v("#tpx_m", 0, 10) };
         // TP2 a change to the points or extra days counts from today: a dated copy is kept, older tasks keep theirs.
