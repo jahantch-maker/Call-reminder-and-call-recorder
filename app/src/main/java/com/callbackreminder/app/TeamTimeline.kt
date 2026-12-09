@@ -217,6 +217,8 @@ fun TeamTimelineScreen(onBack: () -> Unit) {
             members.firstOrNull { it.uid == (if (t.toUid == me) t.fromUid else t.toUid) }?.let { m ->
                 Text("${m.first} · ${TeamUi.lastSeenLabel(m)}", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
             }
+            // TP10 Pinned above the talk: the giver answers his outside reason before ticking it Received.
+            OutsideReasonBox(t, Modifier.padding(top = 4.dp))
         }
         val fromOf = remember(chain, chainMsgs.toMap()) { chain.flatMap { x -> chainMsgs[x.id].orEmpty().map { it.id to x } }.toMap() }
         val rows = remember(t.events, msgs, chain, fromOf) {

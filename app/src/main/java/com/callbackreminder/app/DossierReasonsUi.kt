@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -92,11 +93,11 @@ private fun ReasonCard(r: DossierReasons.Reason) {
             }
             voice?.let { (b, ms) -> VoicePlayer("dr:${r.id}", b, ms, TeamMedia.waveFor(ms), cs.onSurface) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { DossierReasons.decide(r, true) }, modifier = Modifier.weight(1f).height(44.dp), shape = RoundedCornerShape(12.dp),
+                Button(onClick = { DossierReasons.decide(r, true) }, modifier = Modifier.weight(1f).heightIn(min = 44.dp), shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Tones.green.bg, contentColor = Tones.green.fg)) { Text("✓ Accept", fontWeight = FontWeight.Bold, maxLines = 1) }
-                Button(onClick = { DossierReasons.decide(r, false) }, modifier = Modifier.weight(1f).height(44.dp), shape = RoundedCornerShape(12.dp),
+                Button(onClick = { DossierReasons.decide(r, false) }, modifier = Modifier.weight(1f).heightIn(min = 44.dp), shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Tones.red.bg, contentColor = Tones.red.fg)) { Text("✗ Reject", fontWeight = FontWeight.Bold, maxLines = 1) }
-                if (r.phone.isNotBlank()) Button(onClick = { dial(ctx, r.phone) }, modifier = Modifier.weight(1f).height(44.dp), shape = RoundedCornerShape(12.dp),
+                if (r.phone.isNotBlank()) Button(onClick = { dial(ctx, r.phone) }, modifier = Modifier.weight(1f).heightIn(min = 44.dp), shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Tones.blue.bg, contentColor = Tones.blue.fg)) { Text("📞 Call", fontWeight = FontWeight.Bold, maxLines = 1) }
             }
             Text("Accept = not counted in the score. Reject = Not done (−5).", fontSize = 12.sp, color = cs.onSurfaceVariant)

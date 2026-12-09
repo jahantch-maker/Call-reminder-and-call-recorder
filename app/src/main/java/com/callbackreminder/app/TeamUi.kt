@@ -92,6 +92,21 @@ import java.util.Locale
 
 /** Team screens and the small team parts of other screens (chips, Needs you lines, the For box). */
 object TeamUi {
+    /** TP10 A tick on a task whose outside reason still waits: tell the giver to answer it first. */
+    fun outFirst(t: TeamTask) {
+        val c = TeamRepo.ctx()
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            Toast.makeText(c, "Accept or reject ${t.toFirst}'s outside reason first (open the task)", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** TP10 The team task you gave behind follow-up [link], when its outside reason still waits (the tick is refused). */
+    fun outBlocks(c: Context, link: Long): Boolean {
+        val id = TeamLinks.givenOfLink(c, link) ?: return false
+        val t = TeamRepo.tasks.value.firstOrNull { it.id == id && it.outPending && it.fromUid == TeamRepo.uid } ?: return false
+        outFirst(t); return true
+    }
+
     /** A page to open: [SETTINGS], [DAY] (with [dayOf]), or the Follow-ups / My tasks tab. AppRoot opens it and clears this. */
     val request = MutableStateFlow<String?>(null)
     const val SETTINGS = "settings"
@@ -196,6 +211,7 @@ object TeamUi {
             t.status == Team.RETURNED -> add(RowChip("Returned", ChipTone.MUTED))
         }
         OnTime.chip(t)?.let { add(it) }
+        if (t.outPending) add(RowChip("⚖ Outside reason · Accept?", ChipTone.ORANGE))
         if (t.extCount > 0 && t.open) add(RowChip("Extended ${t.extCount}×", ChipTone.MUTED))
         if (t.photoProof && t.open) add(RowChip("📷 Photo proof", ChipTone.MUTED))
         if (t.meeting) add(RowChip("🤝 Meeting", ChipTone.PURPLE))
@@ -799,7 +815,7 @@ fun TeamCheckButtons(t: TeamTask) {
     if (t.doneAt > 0L) Text("${t.toFirst}: Done ${Fmt.dueLabel(t.doneAt)}" + if (t.passedTo.isNotBlank()) " · by ${t.passedTo}" else "",
         fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        BarSlot(Icons.Rounded.Check, "Received", Tones.done.pair, { TeamRepo.check(t) }, true, Modifier.weight(1f))
+        BarSlot(Icons.Rounded.Check, "Received", Tones.done.pair, { if (t.outPending) TeamUi.outFirst(t) else TeamRepo.check(t) }, true, Modifier.weight(1f))
         BarSlot(Icons.Rounded.Schedule, "Not done", Tones.late.pair, { notYet = true }, true, Modifier.weight(1f))
         BarSlot(null, NEXT_PART_LABEL, Tones.call.pair, { next = true }, true, Modifier.weight(1f), lines = 2)
     }
@@ -1609,4 +1625,29 @@ fun TeamDeleteHost() {
         },
         dismissButton = { TextButton(onClick = close) { Text("Keep") } },
     )
+}
+
+/**
+ * 10 Dec (TP10) He finished late and said the reason was OUTSIDE his control: the giver must ✓ Accept (counts as done
+ * on time) or ✗ Reject (a normal late done) before ticking it Received. Shown in the card opened in place and pinned
+ * on the Timeline; only the giver sees the buttons.
+ */
+@Composable
+fun OutsideReasonBox(t: TeamTask, modifier: Modifier = Modifier) {
+    if (!t.outPending || t.fromUid != TeamRepo.uid) return
+    val cs = MaterialTheme.colorScheme
+    Column(modifier.fillMaxWidth().background(Tones.amber.bg, RoundedCornerShape(12.dp)).padding(horizontal = 11.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Late · outside reason from ${t.toFirst}", fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, color = Tones.amber.fg)
+        Text("“${t.outReason.ifBlank { "Outside reason" }}”", fontSize = 14.sp, lineHeight = 18.sp, color = cs.onSurface)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { TeamRepo.answerOutside(t, true) }, modifier = Modifier.weight(1f).heightIn(min = 40.dp), shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Tones.green.bg, contentColor = Tones.green.fg)) { Text("✓ Accept", fontWeight = FontWeight.Bold, maxLines = 1) }
+            Button(onClick = { TeamRepo.answerOutside(t, false) }, modifier = Modifier.weight(1f).heightIn(min = 40.dp), shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Tones.red.bg, contentColor = Tones.red.fg)) { Text("✗ Reject", fontWeight = FontWeight.Bold, maxLines = 1) }
+        }
+        Text("Accept = done on time. Reject = late done. Then tick it Received.", fontSize = 12.sp, lineHeight = 15.sp, color = cs.onSurfaceVariant)
+    }
 }

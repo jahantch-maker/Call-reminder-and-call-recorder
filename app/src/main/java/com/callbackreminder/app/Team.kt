@@ -177,6 +177,12 @@ data class TeamTask(
     val childId: String = "",
     val up: List<String> = emptyList(),
     val watchers: List<String> = emptyList(),
+    /** 10 Dec (TP10) Done late with an OUTSIDE reason: the reason ([outReason], [outAt] = when he gave it) waits for the
+     *  giver's ✓ Accept / ✗ Reject ([outAns] "a" / "r", [outFor] = the reason it answers) before he can tick it. */
+    val outReason: String = "",
+    val outAt: Long = 0L,
+    val outAns: String = "",
+    val outFor: Long = 0L,
     /** v0.48 🤝 Meeting: an action agreed in a team meeting (given from the meeting web app). */
     val meeting: Boolean = false,
     /** Plot files: one step of a plot file (its rules come from the published SOP, see [PlotFiles]). */
@@ -229,6 +235,8 @@ data class TeamTask(
     val doneCheck: Boolean get() = status == Team.DONE
     // Your contact names win: the stored names are only for people not in the team list.
     val toFirst: String get() = TeamRepo.member(toUid)?.first ?: Names.first(toName) ?: toName
+    /** TP10 His outside reason for finishing late still waits for the giver's Accept / Reject. */
+    val outPending: Boolean get() = outAt > 0L && outFor != outAt
     val fromFirst: String get() = TeamRepo.member(fromUid)?.first ?: Names.first(fromName) ?: fromName
 }
 
@@ -1329,8 +1337,16 @@ object TeamRepo {
         update(t, mapOf("status" to st, "doneAt" to 0L, "proofAt" to 0L), "↩ Reopened by ${t.toFirst}")
     }
 
-    /** Received, thanks ✓: closes it and thanks him. */
+    /** TP10 ✓ Accept (counts as done on time) or ✗ Reject (a normal late done) his outside reason. */
+    fun answerOutside(t: TeamTask, accept: Boolean) {
+        if (!t.outPending) return
+        update(t, mapOf("outAns" to if (accept) "a" else "r", "outFor" to t.outAt),
+            if (accept) "✓ ${_me.value?.first ?: t.fromFirst} accepted the outside reason" else "✗ ${_me.value?.first ?: t.fromFirst} rejected the outside reason · late")
+    }
+
+    /** Received, thanks ✓: closes it and thanks him. TP10 not while his outside reason waits for Accept / Reject. */
     fun check(t: TeamTask) {
+        if (t.outPending) return
         update(t, mapOf("status" to Team.CHECKED, "checkedAt" to System.currentTimeMillis()), "${t.fromFirst}: Received, thanks ✓")
     }
 
@@ -1808,6 +1824,11 @@ object TeamRepo {
         giveTo = (s.get("canGiveTo") as? List<*>)?.mapNotNull { it as? String },
     )
 
+    /** TP10 The newest "why late" reason on the task (moves and extensions don't count). */
+    private fun lastLate(s: DocumentSnapshot): Map<*, *>? =
+        (s.get("lateReasons") as? List<*>).orEmpty().mapNotNull { it as? Map<*, *> }
+            .filter { it["k"] == ReasonAsk.LATE }.maxByOrNull { (it["at"] as? Number)?.toLong() ?: 0L }
+
     private fun taskOf(s: DocumentSnapshot) = TeamTask(
         id = s.id,
         title = s.getString("title").orEmpty(),
@@ -1863,6 +1884,10 @@ object TeamRepo {
         childId = s.getString("childId").orEmpty(),
         up = strings(s.get("up")),
         watchers = strings(s.get("watchers")),
+        outReason = lastLate(s)?.takeIf { it["o"] == true }?.let { m -> listOf(m["r"], m["n"]).mapNotNull { (it as? String)?.takeIf(String::isNotBlank) }.joinToString(" · ") }.orEmpty(),
+        outAt = lastLate(s)?.takeIf { it["o"] == true }?.let { (it["at"] as? Number)?.toLong() } ?: 0L,
+        outAns = s.getString("outAns").orEmpty(),
+        outFor = s.getLong("outFor") ?: 0L,
         played = (s.get("played") as? Map<*, *>)?.entries?.mapNotNull { (k, v) -> (k as? String)?.let { it to strings(v) } }?.toMap() ?: emptyMap(),
         meeting = s.getBoolean("meeting") ?: false,
         plot = s.getBoolean("plot") ?: false,

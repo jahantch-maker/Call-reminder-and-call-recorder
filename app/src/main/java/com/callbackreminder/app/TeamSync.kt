@@ -1147,7 +1147,7 @@ class TeamActionReceiver : android.content.BroadcastReceiver() {
             try {
                 TeamRepo.init(c)
                 if (TeamRepo.tasks.value.none { it.id == id }) TeamRepo.fetchOnce(c)
-                TeamRepo.tasks.value.firstOrNull { it.id == id && it.doneCheck }?.let { TeamRepo.check(it) }
+                TeamRepo.tasks.value.firstOrNull { it.id == id && it.doneCheck }?.let { if (it.outPending) TeamUi.outFirst(it) else TeamRepo.check(it) }
                 Notify.tidy(c)
             } catch (e: Throwable) {
                 CrashLog.record(c, e, "Team · Received from notification")
