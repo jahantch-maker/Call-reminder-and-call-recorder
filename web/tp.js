@@ -206,7 +206,7 @@
     const fd = (t) => (t ? new Date(t).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) : "");
     const cls = (n) => (n == null ? "n" : n > 0 ? "g" : n < 0 ? "r" : "n");
     const chip = (j) => j.r === "on" ? ["g", j.acc ? "✓ On time · reason accepted" : "✓ Done on time"] : j.r === "late" ? ["a", "Late done · " + j.days + " day" + (j.days > 1 ? "s" : "")]
-      : j.r === "out" ? ["o", "Outside reason · waiting"] : j.r === "over" ? ["r", "Overdue"] : ["n", "No date"];
+      : j.r === "out" ? ["o", "Outside reason · waiting"] : j.r === "over" ? ["r", "Overdue · " + j.days + " day" + (j.days > 1 ? "s" : "") + " " + sgn(j.pts)] : ["n", "No date"];
     const row = (title, det, ch, extra, pts) => `<div class="pf-r"><span class="w">${esc(title)}</span><span class="d">${det}</span><span class="c"><span class="pf-c ${ch[0]}">${ch[1]}</span>${extra}</span><span class="p ${cls(pts)}">${sgn(pts)}</span></div>`;
     const sec = ([g, l, w]) => {
       const list = rows[g], cnt = list.filter((j) => j.pts != null).length;
@@ -225,7 +225,7 @@
     }));
     const dpts = P.days.reduce((s2, d) => s2 + (d.pts || 0), 0);
     const Pk = c.pts;
-    const key = `<div class="pf-key"><span><b>${sgn(Pk.on)}</b> done on time</span><span><b>${sgn(Pk.l1)}</b> up to ${Pk.d1} day late</span><span><b>${sgn(Pk.l2)}</b> up to ${Pk.d2} days</span><span><b>${sgn(Pk.l3)}</b> up to ${Pk.d3} days</span><span><b>${sgn(Pk.l4)}</b> more</span><span><b>${sgn(Pk.over)}</b> overdue or dossier not done</span><span><b>${sgn(Pk.nodate)}</b> no date</span><span><b>${sgn(Pk.moved)}</b> moved ${c.movedN}+ times</span></div>`;
+    const key = `<div class="pf-key"><span><b>${sgn(Pk.on)}</b> done on time</span><span><b>${sgn(Pk.l1)}</b> up to ${Pk.d1} day late</span><span><b>${sgn(Pk.l2)}</b> up to ${Pk.d2} days</span><span><b>${sgn(Pk.l3)}</b> up to ${Pk.d3} days</span><span><b>${sgn(Pk.l4)}</b> more</span><span><b>${sgn(Pk.over)}</b> overdue up to ${Pk.od1} days, or dossier not done</span><span><b>${sgn(Pk.o2)}</b> overdue up to ${Pk.od2} days</span><span><b>${sgn(Pk.o3)}</b> overdue more</span><span><b>${sgn(Pk.nodate)}</b> no date</span><span><b>${sgn(Pk.moved)}</b> moved ${c.movedN}+ times</span></div>`;
     const md = document.getElementById("modal");
     md.innerHTML = `<div class="back"><div class="dlg wide pf-dlg" role="dialog" aria-label="How the score was made"><div class="pf-top"><b style="font-size:19px">${esc(first(m.name))} · how ${pc(P.score)} was made · ${esc(pName(p).toLowerCase())}</b><button class="link" id="pfx">✕ Close</button></div>${key}
       ${PF_GROUPS.map(sec).join("")}<div class="pf-tot pf-half"><span><b>TASKS HALF</b></span><span>${P.tasksEq}</span></div>
