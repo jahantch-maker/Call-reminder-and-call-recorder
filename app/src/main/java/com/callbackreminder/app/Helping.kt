@@ -203,6 +203,10 @@ object HelpRepo {
      */
     private fun watchHelped(c: Context, list: List<HelpThread>, me: String) {
         val want = list.filter { it.key.startsWith("t:") && it.ownerUid != me && isActive(it, me) }.associateBy { it.key.drop(2) }
+        // 10 Dec (PHONE7) Solved, or the task is done: its 🤝 notification goes by itself.
+        list.filter { it.key.startsWith("t:") && it.ownerUid != me && !isActive(it, me) }.forEach {
+            androidx.core.app.NotificationManagerCompat.from(c).cancel(NotifIds.team("help:${it.id}"))
+        }
         (taskRegs.keys - want.keys).forEach { id -> taskRegs.remove(id)?.remove(); taskLast.remove(id) }
         want.forEach { (id, th) ->
             if (id in taskRegs) return@forEach

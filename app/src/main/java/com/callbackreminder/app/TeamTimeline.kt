@@ -123,7 +123,7 @@ fun TeamTimelineScreen(onBack: () -> Unit) {
         val reg = if (listed == null) taskId?.let { id -> TeamRepo.watchTask(id) { helped = it } } else null
         onDispose { reg?.remove() }
     }
-    val t = listed ?: helped?.takeIf { me != null && me in it.helpers }
+    val t = listed ?: helped?.takeIf { me != null && (me in it.helpers || me in it.watchers) }
     val helpThreads by HelpRepo.threads.collectAsState()
     // You help on it: ✓ Solved on top, and you write here until you press it (or the task is done).
     val myHelp = helpThreads.firstOrNull { th -> th.key == "t:$taskId" && th.ownerUid != me && th.helper(me)?.solvedAt == 0L && !th.ownerDone }
@@ -142,6 +142,14 @@ fun TeamTimelineScreen(onBack: () -> Unit) {
     DisposableEffect(taskId, helperOnly) {
         val reg = taskId?.let { id -> TeamRepo.watchMsgs(id, all = helperOnly) { msgs = it } }
         onDispose { reg?.remove(); TeamMedia.stopPlaying() }
+    }
+    // 10 Dec (PHONE5) One Timeline for the whole chain: the other parts' history lines and messages show here too.
+    val chain = rememberChainTasks(t, tasks)
+    val chainMsgs = remember(taskId) { androidx.compose.runtime.mutableStateMapOf<String, List<TeamMsg>>() }
+    val chainKey = chain.joinToString { it.id + (if (me in it.viewers) "v" else "a") }
+    DisposableEffect(chainKey) {
+        val regs = chain.map { x -> TeamRepo.watchMsgs(x.id, all = me !in x.viewers) { chainMsgs[x.id] = it } }
+        onDispose { regs.forEach { it?.remove() } }
     }
     LaunchedEffect(myHelp?.lastMsgAt) { myHelp?.let { HelpRepo.markSeen(ctx, it) } }
     LaunchedEffect(t?.lastMsgAt, t?.nBy) {
@@ -191,8 +199,8 @@ fun TeamTimelineScreen(onBack: () -> Unit) {
                 color = cs.onBackground)
             TeamChipsRow(
                 buildList {
-                    add(RowChip(TeamUi.chain(t, me)?.let { (if (t.toUid == me) "↘ " else "👤 ") + it }
-                        ?: if (t.toUid == me) "↘ ${t.fromFirst} → You" else "👤 You → ${t.toFirst}", ChipTone.BLUE))
+                    // PHONE4 The whole chain from the top, the same for everyone; "You" only for you.
+                    add(RowChip((if (t.toUid == me) "↘ " else "👤 ") + TeamUi.fullChain(t, me, chain), ChipTone.BLUE))
                     if (t.open) add(
                         if (t.due > 0L) RowChip("📅 Deadline ${TeamUi.shortWhen(t.due)}" + if (t.deadlineLocked) " 🔒" else "", ChipTone.ORANGE)
                         else RowChip((if (t.toUid == me) "📅 Pick your deadline" else "⏳ His deadline?") + if (t.deadline > 0L) " · Latest ${TeamUi.shortWhen(t.deadline)}" else "", ChipTone.ORANGE)
@@ -209,13 +217,16 @@ fun TeamTimelineScreen(onBack: () -> Unit) {
             members.firstOrNull { it.uid == (if (t.toUid == me) t.fromUid else t.toUid) }?.let { m ->
                 Text("${m.first} · ${TeamUi.lastSeenLabel(m)}", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
             }
+            // TP10 Pinned above the talk: the giver answers his outside reason before ticking it Received.
+            OutsideReasonBox(t, Modifier.padding(top = 4.dp))
         }
-        val rows = remember(t.events, msgs) {
+        val fromOf = remember(chain, chainMsgs.toMap()) { chain.flatMap { x -> chainMsgs[x.id].orEmpty().map { it.id to x } }.toMap() }
+        val rows = remember(t.events, msgs, chain, fromOf) {
             // One "First seen by …" line per person (it used to come back on every visit), real dates in old lines.
             val seen = HashSet<String>()
-            val lines = t.events.filter { e -> !(e.text.startsWith("Seen by ") || e.text.startsWith("First seen by ")) || seen.add(e.text.removePrefix("First ").replaceFirstChar { c -> c.uppercase() }) }
+            val lines = (t.events + chain.flatMap { it.events }).sortedBy { it.at }.filter { e -> !(e.text.startsWith("Seen by ") || e.text.startsWith("First seen by ")) || seen.add(e.text.removePrefix("First ").replaceFirstChar { c -> c.uppercase() }) }
                 .map { TimelineItem.Line(it.at, TimelineDates.unfreeze(TeamRepo.withoutWrongOutside(it.text.let { x -> if (x.startsWith("Seen by ")) "First s" + x.substring(1) else x }), it.at)) }
-            withDayChips((lines + msgs.orEmpty().map { TimelineItem.Msg(it) }).sortedBy { it.at }) { it.at }
+            withDayChips((lines + (msgs.orEmpty() + chain.flatMap { chainMsgs[it.id].orEmpty() }).map { TimelineItem.Msg(it) }).sortedBy { it.at }) { it.at }
         }
         val items = rows
         val firsts = remember(items) { runFirsts(items) { (it as? TimelineItem.Msg)?.m?.fromUid } }
@@ -240,10 +251,11 @@ fun TeamTimelineScreen(onBack: () -> Unit) {
                 when (item) {
                     is DayChip -> DayChipView(item.label)
                     is TimelineItem.Line -> TimelineLogRow(item.at, item.text)
-                    is TimelineItem.Msg -> TeamBubble(t, item.m, mine = item.m.fromUid == me, first = firsts[i],
+                    // A message on another part of the chain: shown with its sender's name, not selectable here.
+                    is TimelineItem.Msg -> TeamBubble(fromOf[item.m.id] ?: t, item.m, mine = item.m.fromUid == me, first = firsts[i],
                         modifier = Modifier.padding(top = chatGap(true, firsts[i])),
-                        selected = item.m.id in selected, selecting = selected.isNotEmpty(),
-                        onToggle = { selected = if (item.m.id in selected) selected - item.m.id else selected + item.m.id },
+                        selected = item.m.id in selected, selecting = selected.isNotEmpty(), many = chain.isNotEmpty(),
+                        onToggle = { if (item.m.id !in fromOf) selected = if (item.m.id in selected) selected - item.m.id else selected + item.m.id },
                         onPhoto = { viewing = photos.indexOfFirst { p -> p.id == item.m.id }.coerceAtLeast(0) })
                 }
             }
@@ -259,7 +271,7 @@ fun TeamTimelineScreen(onBack: () -> Unit) {
         if (t.asking) TeamExtendRequest(t, me, onAnswered = { msg, before ->
             scope.offerUndoFor(snack, msg, 10L) { TeamRepo.undoDeadline(before) }
         })
-        val canTalk = me == t.fromUid || me == t.toUid || myHelp != null
+        val canTalk = me == t.fromUid || me == t.toUid || myHelp != null || (me != null && me in t.watchers)
         if (canTalk) TeamComposer(t, isDoer = me == t.toUid, replyTo = replyTo, onReplyDone = { replyTo = null }, help = launcher,
             onSent = { id -> id?.let { mid -> scope.offerUndoFor(snack, "Sent", 5L) { TeamRepo.deleteMsgId(t, mid) } } },
             onExtended = { msg, before ->
@@ -320,7 +332,7 @@ private fun playedByAll(t: TeamTask, m: TeamMsg): Boolean = recipients(t, m).all
 @Composable
 private fun TeamBubble(
     t: TeamTask, m: TeamMsg, mine: Boolean, first: Boolean, modifier: Modifier = Modifier,
-    selected: Boolean, selecting: Boolean, onToggle: () -> Unit, onPhoto: () -> Unit,
+    selected: Boolean, selecting: Boolean, onToggle: () -> Unit, onPhoto: () -> Unit, many: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     // 5 Dec Only two people talk here, so no names: just a label for Stuck, photo proof and the first notes with the task.
@@ -329,7 +341,7 @@ private fun TeamBubble(
         Team.PROOF -> ProofBg to "📷 Photo proof"
         Team.BRIEF -> (if (mine) cs.primaryContainer else cs.surface) to (if (first) "With the task" else null)
         // 6 Dec once someone helps, 3 or more people talk here: theirs carry the name on the first of a run.
-        else -> (if (mine) cs.primaryContainer else cs.surface) to (if (!mine && first && t.helpers.isNotEmpty()) m.fromFirst else null)
+        else -> (if (mine) cs.primaryContainer else cs.surface) to (if (!mine && first && (many || t.helpers.isNotEmpty())) m.fromFirst else null)
     }
     val fg = when (m.tag) { Team.STUCK -> StuckFg; Team.PROOF -> ProofFg; else -> if (mine) cs.onPrimaryContainer else cs.onSurface }
     val metaColor = fg.copy(alpha = 0.7f)
@@ -527,6 +539,14 @@ private fun TeamComposer(
     val cs = MaterialTheme.colorScheme
     var text by remember(t.id) { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue()) }
     var tag by remember(t.id) { mutableStateOf("") }
+    // 10 Dec (PHONE6) Opened from "Can't send it back up": start with ⚠ Stuck, or with @ to pick who to mention.
+    LaunchedEffect(t.id) {
+        when (TeamUi.startTag.value) {
+            Team.STUCK -> if (isDoer) tag = Team.STUCK
+            "@" -> text = androidx.compose.ui.text.input.TextFieldValue("@", androidx.compose.ui.text.TextRange(1))
+        }
+        TeamUi.startTag.value = ""
+    }
     var recording by remember { mutableStateOf(false) }
     var extendPick by remember { mutableStateOf(false) }
     var extendTo by remember { mutableStateOf<Long?>(null) }
@@ -946,4 +966,38 @@ fun TeamDossierProofHost() {
             close()
         }
     }
+}
+
+/**
+ * 10 Dec (PHONE5) The other parts of [t]'s chain (the task it was passed on from, and the one it was passed on to,
+ * all the way up and down): from this phone's list, else read from the cloud. Tasks split before the chain was kept
+ * on the task are matched by who passed it on and the same wording.
+ */
+@Composable
+private fun rememberChainTasks(t: TeamTask?, listed: List<TeamTask>): List<TeamTask> {
+    val fetched = remember(t?.id) { androidx.compose.runtime.mutableStateMapOf<String, TeamTask>() }
+    if (t == null) return emptyList()
+    fun find(id: String) = listed.firstOrNull { it.id == id } ?: fetched[id]
+    fun oldUp(x: TeamTask) = if (x.parentId.isNotEmpty()) null else
+        listed.firstOrNull { p -> p.id != x.id && p.toUid == x.fromUid && p.passedTo.isNotBlank() && p.title.trim() == x.title.trim() && p.createdAt <= x.createdAt }
+    fun oldDown(x: TeamTask) = if (x.childId.isNotEmpty() || x.passedTo.isBlank()) null else
+        listed.firstOrNull { c -> c.id != x.id && c.fromUid == x.toUid && c.parentId.isEmpty() && c.title.trim() == x.title.trim() && c.createdAt >= x.createdAt }
+    val out = ArrayList<TeamTask>()
+    val seen = hashSetOf(t.id)
+    val remote = sortedSetOf<String>()
+    val queue = ArrayDeque(listOf(t))
+    while (queue.isNotEmpty() && seen.size < 12) {
+        val x = queue.removeFirst()
+        listOf(x.parentId, x.childId).filter { it.isNotEmpty() && it !in seen }.forEach { id ->
+            seen += id
+            if (listed.none { it.id == id }) remote += id
+            find(id)?.let { out += it; queue += it }
+        }
+        listOfNotNull(oldUp(x), oldDown(x)).filter { seen.add(it.id) }.forEach { out += it; queue += it }
+    }
+    DisposableEffect(remote.joinToString()) {
+        val regs = remote.map { id -> TeamRepo.watchTask(id) { it?.let { y -> fetched[id] = y } } }
+        onDispose { regs.forEach { it?.remove() } }
+    }
+    return out.sortedBy { it.createdAt }
 }

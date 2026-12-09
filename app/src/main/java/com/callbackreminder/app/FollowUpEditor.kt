@@ -40,6 +40,8 @@ import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -623,6 +625,12 @@ fun FollowUpDialog(
             ?: TeamUi.taskOfLink(ctx, linkId, teamTasks)?.takeIf { it.toUid == TeamRepo.uid }
     }
     var promise by remember { mutableLongStateOf(passTask?.due ?: 0L) }
+    // 10 Dec (PHONE6) A task never goes back up its chain: not to the person who gave it, nor anyone above him
+    // (matched by phone number, so the Team list and the phone book are the same).
+    val upTo = remember(number, passTask, teamUsers) {
+        passTask?.let { pt -> TeamRepo.memberByNumber(number)?.takeIf { m -> m.uid in pt.up + pt.fromUid && m.uid != TeamRepo.uid } }
+    }
+    var upBlocked by remember { mutableStateOf(false) }
     // A task you gave: picking another team member here gives it to him instead.
     val givenTask = remember(teamTasks) {
         if (editing && TeamRepo.activeNow) TeamUi.taskOfLink(ctx, linkId, teamTasks)?.takeIf { it.fromUid == TeamRepo.uid && it.open } else null
@@ -748,7 +756,8 @@ fun FollowUpDialog(
             // Your written details go to him with the task, after it, like the photos and voice notes.
             val brief = fresh.map { TeamAttach(it.kind, it.data!!, it.durMs) } + listOfNotNull(words.takeIf { it.isNotBlank() }?.let { TeamAttach(Team.TEXT, ByteArray(0), caption = it) })
             val link = TeamSync.giveFromDialog(ctx, teamMember, task, if (myTime) 0L else deadline, urgent, if (myTime) due else null, callOn = true,
-                photoProof = photoProof, brief = brief, starred = starred, before = if (beforeOn) dlBefore else emptyList())
+                photoProof = photoProof, brief = brief, starred = starred, before = if (beforeOn) dlBefore else emptyList(),
+                parent = passTask.takeIf { fromMyTask != null })
             if (link == null) {
                 Toast.makeText(ctx, "Couldn't send it to ${teamMember.first}: check Settings › Team", Toast.LENGTH_LONG).show()
                 return
@@ -813,8 +822,12 @@ fun FollowUpDialog(
         saveEnabled = problem == null,
         onSave = {
             // A new one that copies an open follow-up for the same person asks first (Update it / Save as new).
-            val same = if (editing || teamMember != null) null else FollowUps.findSame(number, task, skipSched = item?.id ?: 0L)
-            if (same != null) sameAsk = same else save(null)
+            val same = if (upTo != null || editing || teamMember != null) null else FollowUps.findSame(number, task, skipSched = item?.id ?: 0L)
+            when {
+                upTo != null -> upBlocked = true
+                same != null -> sameAsk = same
+                else -> save(null)
+            }
         },
     ) {
         OutlinedTextField(
@@ -1000,6 +1013,12 @@ fun FollowUpDialog(
             onDismiss = { pickLatest = false },
         )
     }
+    if (upBlocked && passTask != null) UpChainDialog(passTask, onClose = { upBlocked = false }) { tag ->
+        upBlocked = false
+        TeamUi.startTag.value = tag
+        TeamUi.openTimeline(passTask.id)
+        onDismiss()
+    }
     sameAsk?.let { same ->
         SameTaskDialog(
             same,
@@ -1169,4 +1188,28 @@ internal fun FollowUpSummary(callOn: Boolean, due: Long?, textOn: Boolean, plan:
             }
         }
     }
+}
+
+/**
+ * 10 Dec (PHONE6) "Can't send it back up": the task came from [t]'s giver; Stuck or @mention on its Timeline instead.
+ * [onGo] gets the tag to start the Timeline's message bar with: Stuck, or "@" to pick who to mention.
+ */
+@Composable
+private fun UpChainDialog(t: TeamTask, onClose: () -> Unit, onGo: (String) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Can’t send it back up") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text("This task came to you from ${t.fromFirst}. A task goes down the chain, never back up.\n\nIf you can’t do it, tell him on the task’s Timeline:")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { onGo(Team.STUCK) }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Tones.red.bg, contentColor = Tones.red.fg)) { Text("⚠ Stuck", maxLines = 1) }
+                    Button(onClick = { onGo("@") }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Tones.blue.bg, contentColor = Tones.blue.fg)) { Text("@ Mention", maxLines = 1) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("OK") } },
+    )
 }

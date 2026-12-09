@@ -29,6 +29,23 @@ object ChangeLog {
 
     val entries = listOf(
         Entry(
+            "0.71.0", "10 Dec",
+            new = listOf(
+                "Dossier: a missed weekly or monthly task stays in Today for a few extra working days with a red “1 day late” / “Last day” chip, and still rings",
+                "Dossier tabs: Today in green, then All · Daily · Weekly · Monthly",
+                "The reason for a dossier task not done goes to your manager, who accepts or rejects it in Home › Needs you",
+                "A task done late for an outside reason waits for the giver to Accept or Reject the reason before Received",
+                "One Timeline for a whole chain of passed-on tasks, with the full chain on top",
+                "Phone numbers of any country: a country chip on every number box; Pakistani numbers show as 0300 1234567",
+            ),
+            fixed = listOf(
+                "“Done, check it” comes back by itself if it went missing",
+                "A task can't be passed back up its chain: use Stuck or @mention instead",
+                "Notifications go away by themselves once the task no longer needs you",
+                "Full-screen popups keep their buttons on screen at big display and text sizes",
+            ),
+        ),
+        Entry(
             "0.70.0", "7 Dec",
             new = listOf(
                 "Photos like WhatsApp: pick up to 10 from the Gallery at once, edit each one, ＋ adds more, a caption for each photo, and one Send ➤ sends them all",

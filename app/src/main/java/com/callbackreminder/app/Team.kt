@@ -170,6 +170,19 @@ data class TeamTask(
     val played: Map<String, List<String>> = emptyMap(),
     /** 6 Dec People @mentioned to help: they read this Timeline and write in it (firestore.rules), nothing else. */
     val helpers: List<String> = emptyList(),
+    /** 10 Dec (PHONE5) One Timeline for the whole chain: the task this one was passed on from ([parentId]) and the one
+     *  it was passed on to ([childId]); [up] = everyone above the giver on the chain; [watchers] = people on the other
+     *  parts of the chain, who read this Timeline and write in it (firestore.rules). */
+    val parentId: String = "",
+    val childId: String = "",
+    val up: List<String> = emptyList(),
+    val watchers: List<String> = emptyList(),
+    /** 10 Dec (TP10) Done late with an OUTSIDE reason: the reason ([outReason], [outAt] = when he gave it) waits for the
+     *  giver's ✓ Accept / ✗ Reject ([outAns] "a" / "r", [outFor] = the reason it answers) before he can tick it. */
+    val outReason: String = "",
+    val outAt: Long = 0L,
+    val outAns: String = "",
+    val outFor: Long = 0L,
     /** v0.48 🤝 Meeting: an action agreed in a team meeting (given from the meeting web app). */
     val meeting: Boolean = false,
     /** Plot files: one step of a plot file (its rules come from the published SOP, see [PlotFiles]). */
@@ -222,6 +235,8 @@ data class TeamTask(
     val doneCheck: Boolean get() = status == Team.DONE
     // Your contact names win: the stored names are only for people not in the team list.
     val toFirst: String get() = TeamRepo.member(toUid)?.first ?: Names.first(toName) ?: toName
+    /** TP10 His outside reason for finishing late still waits for the giver's Accept / Reject. */
+    val outPending: Boolean get() = outAt > 0L && outFor != outAt
     val fromFirst: String get() = TeamRepo.member(fromUid)?.first ?: Names.first(fromName) ?: fromName
 }
 
@@ -463,6 +478,10 @@ object TeamRepo {
 
     private fun p() = appCtx.getSharedPreferences("team", Context.MODE_PRIVATE)
     private fun db() = FirebaseFirestore.getInstance()
+
+    /** 10 Dec The team's document (null when not in a team), and the app context, for the dossier reasons. */
+    fun teamRef() = teamId?.let { db().collection("teams").document(it) }
+    fun ctx(): Context = appCtx
     private fun auth() = FirebaseAuth.getInstance()
 
     val teamId: String? get() = if (::appCtx.isInitialized) p().getString("team_id", null) else null
@@ -591,7 +610,7 @@ object TeamRepo {
                 val blocks = (s.get("blocks") as? List<*>)?.mapNotNull { (it as? Map<*, *>)?.let(TeamBlock::of) } ?: emptyList()
                 scope.launch { CrashLog.guard(appCtx, "Team dossier") { TeamDossier.apply(appCtx, blocks) } }
             },
-        ) + HomeTop.listen(appCtx, team, me) + Seats.listen(appCtx, team) {
+        ) + HomeTop.listen(appCtx, team, me) + DossierLate.listen(appCtx, team) + DossierReasons.listen(team, me) + Seats.listen(appCtx, team) {
             // The seat name is the only name (locked 23 Nov); your timetable is your working hours.
             _members.value = _members.value.map(::named).sortedBy { it.name.lowercase() }
             _me.value?.let { m -> _me.value = named(m); Seats.applyMine(appCtx, m.uid, m.seatId) }
@@ -1051,7 +1070,7 @@ object TeamRepo {
     /** Gives [to] a task. Returns its id (null when it couldn't be saved, e.g. signed out). */
     fun give(
         to: TeamMember, title: String, deadline: Long, urgent: Boolean, giverDue: Long?, photoProof: Boolean = false,
-        brief: List<TeamAttach> = emptyList(),
+        brief: List<TeamAttach> = emptyList(), parent: TeamTask? = null,
     ): String? {
         val u = auth().currentUser ?: return null
         val me = _me.value ?: return null
@@ -1085,8 +1104,19 @@ object TeamRepo {
                     "Given by ${me.first}" + (if (fixed) " · 📅 Deadline ${TeamUi.shortWhen(giverDue!!)}" else "") +
                         (if (deadline > 0L && !fixed) " · Latest ${TeamUi.shortWhen(deadline)}" else "")
                 )),
-            )
+            ) + (if (parent == null) emptyMap() else mapOf(
+                "parentId" to parent.id,
+                "up" to (parent.up + parent.fromUid).distinct(),
+                "watchers" to ((parent.viewers + parent.watchers).distinct() - viewers.toSet()),
+            ))
         )
+        // PHONE5 The task above now points down to this part, and its people read and write here (and the other way).
+        if (parent != null) {
+            val add = viewers - parent.viewers.toSet() - parent.watchers.toSet()
+            tasksRef().document(parent.id).update(
+                mapOf("childId" to ref.id, "updatedAt" to now) + (if (add.isEmpty()) emptyMap() else mapOf("watchers" to FieldValue.arrayUnion(*add.toTypedArray())))
+            )
+        }
         // The photos and voice notes added in New follow-up: the first messages on the Timeline.
         brief.forEachIndexed { i, a ->
             ref.collection("msgs").document().set(
@@ -1307,8 +1337,16 @@ object TeamRepo {
         update(t, mapOf("status" to st, "doneAt" to 0L, "proofAt" to 0L), "↩ Reopened by ${t.toFirst}")
     }
 
-    /** Received, thanks ✓: closes it and thanks him. */
+    /** TP10 ✓ Accept (counts as done on time) or ✗ Reject (a normal late done) his outside reason. */
+    fun answerOutside(t: TeamTask, accept: Boolean) {
+        if (!t.outPending) return
+        update(t, mapOf("outAns" to if (accept) "a" else "r", "outFor" to t.outAt),
+            if (accept) "✓ ${_me.value?.first ?: t.fromFirst} accepted the outside reason" else "✗ ${_me.value?.first ?: t.fromFirst} rejected the outside reason · late")
+    }
+
+    /** Received, thanks ✓: closes it and thanks him. TP10 not while his outside reason waits for Accept / Reject. */
     fun check(t: TeamTask) {
+        if (t.outPending) return
         update(t, mapOf("status" to Team.CHECKED, "checkedAt" to System.currentTimeMillis()), "${t.fromFirst}: Received, thanks ✓")
     }
 
@@ -1469,7 +1507,7 @@ object TeamRepo {
         val now = System.currentTimeMillis()
         val doc = mutableMapOf<String, Any>(
             "at" to now, "fromUid" to u.uid, "fromName" to me.name, "kind" to kind, "tag" to tag,
-            "text" to text.trim(), "durMs" to durMs, "viewers" to (t.viewers + u.uid).distinct(),
+            "text" to text.trim(), "durMs" to durMs, "viewers" to (t.viewers + t.watchers + u.uid).distinct(),
         )
         if (data != null) doc["data"] = com.google.firebase.firestore.Blob.fromBytes(data)
         if (kind == Team.VOICE) TeamMedia.waveFor(durMs).takeIf { it.isNotEmpty() }?.let { doc["wave"] = it }
@@ -1786,6 +1824,11 @@ object TeamRepo {
         giveTo = (s.get("canGiveTo") as? List<*>)?.mapNotNull { it as? String },
     )
 
+    /** TP10 The newest "why late" reason on the task (moves and extensions don't count). */
+    private fun lastLate(s: DocumentSnapshot): Map<*, *>? =
+        (s.get("lateReasons") as? List<*>).orEmpty().mapNotNull { it as? Map<*, *> }
+            .filter { it["k"] == ReasonAsk.LATE }.maxByOrNull { (it["at"] as? Number)?.toLong() ?: 0L }
+
     private fun taskOf(s: DocumentSnapshot) = TeamTask(
         id = s.id,
         title = s.getString("title").orEmpty(),
@@ -1837,6 +1880,14 @@ object TeamRepo {
         msgDel = longs(s.get("msgDel")),
         msgSeen = longs(s.get("msgSeen")),
         helpers = strings(s.get("helpers")),
+        parentId = s.getString("parentId").orEmpty(),
+        childId = s.getString("childId").orEmpty(),
+        up = strings(s.get("up")),
+        watchers = strings(s.get("watchers")),
+        outReason = lastLate(s)?.takeIf { it["o"] == true }?.let { m -> listOf(m["r"], m["n"]).mapNotNull { (it as? String)?.takeIf(String::isNotBlank) }.joinToString(" · ") }.orEmpty(),
+        outAt = lastLate(s)?.takeIf { it["o"] == true }?.let { (it["at"] as? Number)?.toLong() } ?: 0L,
+        outAns = s.getString("outAns").orEmpty(),
+        outFor = s.getLong("outFor") ?: 0L,
         played = (s.get("played") as? Map<*, *>)?.entries?.mapNotNull { (k, v) -> (k as? String)?.let { it to strings(v) } }?.toMap() ?: emptyMap(),
         meeting = s.getBoolean("meeting") ?: false,
         plot = s.getBoolean("plot") ?: false,

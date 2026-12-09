@@ -118,10 +118,10 @@ object ReviewActions {
         ReplyNotes.clear(ctx, item.code)
         when (item.kind) {
             ReviewItem.Kind.CALL -> ReminderStore.markDone(item.id)
-            ReviewItem.Kind.CALL_REVIEW -> ReminderStore.reviewed(item.id)
+            ReviewItem.Kind.CALL_REVIEW -> if (!TeamUi.outBlocks(ctx, ReminderStore.get(item.id)?.linkId ?: 0L)) ReminderStore.reviewed(item.id)
             ReviewItem.Kind.TEXT, ReviewItem.Kind.TEXT_REVIEW -> SmsStore.markDone(item.id)
             ReviewItem.Kind.MY_TASK, ReviewItem.Kind.SCHED_MY -> MyTaskStore.setDone(item.id, true)
-            ReviewItem.Kind.SCHED_FU -> {
+            ReviewItem.Kind.SCHED_FU -> if (!TeamUi.outBlocks(ctx, ToScheduleStore.items.value.firstOrNull { it.id == item.id }?.linkId ?: 0L)) {
                 ToScheduleStore.items.value.firstOrNull { it.id == item.id }?.let { TeamDelete.closeGiven(ctx, it.linkId) }
                 ToScheduleStore.remove(item.id)
             }

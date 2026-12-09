@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -92,6 +91,21 @@ import java.util.Locale
 
 /** Team screens and the small team parts of other screens (chips, Needs you lines, the For box). */
 object TeamUi {
+    /** TP10 A tick on a task whose outside reason still waits: tell the giver to answer it first. */
+    fun outFirst(t: TeamTask) {
+        val c = TeamRepo.ctx()
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            Toast.makeText(c, "Accept or reject ${t.toFirst}'s outside reason first (open the task)", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** TP10 The team task you gave behind follow-up [link], when its outside reason still waits (the tick is refused). */
+    fun outBlocks(c: Context, link: Long): Boolean {
+        val id = TeamLinks.givenOfLink(c, link) ?: return false
+        val t = TeamRepo.tasks.value.firstOrNull { it.id == id && it.outPending && it.fromUid == TeamRepo.uid } ?: return false
+        outFirst(t); return true
+    }
+
     /** A page to open: [SETTINGS], [DAY] (with [dayOf]), or the Follow-ups / My tasks tab. AppRoot opens it and clears this. */
     val request = MutableStateFlow<String?>(null)
     const val SETTINGS = "settings"
@@ -154,11 +168,31 @@ object TeamUi {
 
     /** "You → Basharat → Ilyas" on your side, "Jahanzaib → You → Ilyas" on his: who has it now. */
     fun chain(t: TeamTask, me: String?): String? {
-        if (t.passedTo.isBlank()) return null
-        val from = if (t.fromUid == me) "You" else t.fromFirst
-        val to = if (t.toUid == me) "You" else t.toFirst
-        return "$from → $to → ${t.passedTo}"
+        if (t.passedTo.isBlank() && t.parentId.isEmpty() && t.childId.isEmpty()) return null
+        val l = TeamRepo.tasks.value
+        // Older tasks split in two before the chain was kept: the part he passed on, matched by its wording.
+        val down = l.firstOrNull { it.id == t.childId } ?: if (t.childId.isEmpty() && t.passedTo.isNotBlank())
+            l.firstOrNull { c -> c.id != t.id && c.fromUid == t.toUid && c.parentId.isEmpty() && c.title.trim() == t.title.trim() && c.createdAt >= t.createdAt } else null
+        return fullChain(t, me, listOfNotNull(l.firstOrNull { it.id == t.parentId }, down))
     }
+
+    /**
+     * 10 Dec (PHONE4) The whole chain from the top, the same on every screen and for everyone: "Jahanzaib → Basharat →
+     * Husnain", with "You" only in your own place. [others] are the other parts of the chain this phone knows.
+     */
+    fun fullChain(t: TeamTask, me: String?, others: List<TeamTask>): String {
+        val parts = (others + t).distinctBy { it.id }.sortedBy { it.createdAt }
+        fun who(uid: String, first: String) = if (uid == me) "You" else TeamRepo.member(uid)?.first ?: first
+        val names = ArrayList<String>()
+        parts.firstOrNull()?.let { names += who(it.fromUid, it.fromFirst) }
+        parts.forEach { p -> if (names.lastOrNull() != who(p.toUid, p.toFirst)) names += who(p.toUid, p.toFirst) }
+        // Passed on to someone outside the team (no task of its own): his name ends the chain.
+        parts.lastOrNull()?.let { last -> last.passedTo.takeIf { it.isNotBlank() && parts.none { o -> o.fromUid == last.toUid } }?.let { names += it } }
+        return names.joinToString(" → ")
+    }
+
+    /** "Can't send it back up" opened the Timeline: its message bar starts with this (⚠ Stuck, or @). */
+    val startTag = MutableStateFlow("")
 
     /** Your side: the deadline (or Deadline pending) and where it stands. Sent / Seen are the ticks, waiting talk the banner. */
     fun giverChips(t: TeamTask): List<RowChip> = buildList {
@@ -176,6 +210,7 @@ object TeamUi {
             t.status == Team.RETURNED -> add(RowChip("Returned", ChipTone.MUTED))
         }
         OnTime.chip(t)?.let { add(it) }
+        if (t.outPending) add(RowChip("⚖ Outside reason · Accept?", ChipTone.ORANGE))
         if (t.extCount > 0 && t.open) add(RowChip("Extended ${t.extCount}×", ChipTone.MUTED))
         if (t.photoProof && t.open) add(RowChip("📷 Photo proof", ChipTone.MUTED))
         if (t.meeting) add(RowChip("🤝 Meeting", ChipTone.PURPLE))
@@ -684,6 +719,7 @@ fun TeamNumbersEditor(name: String, nums: MemberNumbers, editing: Boolean = fals
     val cs = MaterialTheme.colorScheme
     var typing by remember { mutableStateOf(false) }
     var typed by remember { mutableStateOf("") }
+    var typedIso by remember { mutableStateOf("PK") }
     val suggested = remember(name) { WaNumbers.contactsNamed(ctx, Names.first(name) ?: name) }
     fun addContact(contact: String, picked: String) {
         // A Pakistani mobile saved as +92 3xx becomes 03xx (locked 23 Nov).
@@ -711,7 +747,7 @@ fun TeamNumbersEditor(name: String, nums: MemberNumbers, editing: Boolean = fals
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.material3.Checkbox(checked = r.ticked, onCheckedChange = { onChange(nums.tick(r.number, it)) })
             Column(Modifier.weight(1f)) {
-                Text(r.number, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(PhoneNo.show(r.number), fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (r.from.isNotBlank()) Text("📇 ${r.from}", fontSize = 12.sp, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             val isMain = r.number == nums.main
@@ -728,18 +764,15 @@ fun TeamNumbersEditor(name: String, nums: MemberNumbers, editing: Boolean = fals
         CardLinkText(if (nums.rows.isEmpty()) "📇 Pick from contacts" else "＋ Add another contact", onClick = contactPick.open)
         CardLinkText("＋ Type number") { typing = true }
     }
-    if (typing) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        // A Pakistani mobile only: 11 digits starting 03, no more can be typed (locked 23 Nov).
-        val typedOk = typed.length == 11 && typed.startsWith("03")
-        OutlinedTextField(typed, { v -> typed = v.filter(Char::isDigit).let { d -> if (d.length == 12 && d.startsWith("923")) "0" + d.drop(2) else d }.take(11) },
-            label = { Text("Mobile number") }, placeholder = { Text("03001234567") }, singleLine = true, modifier = Modifier.weight(1f),
-            isError = typed.length >= 2 && !typed.startsWith("03"),
-            supportingText = if (typed.length >= 2 && !typed.startsWith("03")) { { Text("A mobile number starts with 03.") } } else null,
-            shape = RoundedCornerShape(14.dp), keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
-        TextButton(enabled = typedOk, onClick = {
-            addContact(ContactLookup.nameFor(ctx, typed), typed)
+    if (typing) Column {
+        // WEB23 A mobile of any country: country chip + number without 0 (Pakistan: 300 1234567).
+        val saved = PhoneNo.save(typedIso, typed)
+        PhoneBox("Mobile number", typedIso, typed, { typedIso = it }, { typed = it }, optional = true)
+        TextButton(enabled = !saved.isNullOrEmpty(), onClick = {
+            val n = saved ?: return@TextButton
+            addContact(ContactLookup.nameFor(ctx, n), n)
             typed = ""; typing = false
-        }) { Text("Add") }
+        }, modifier = Modifier.align(Alignment.End)) { Text("Add") }
     }
     val ticked = nums.ticked
     // Ones already in his app (moved before) don't count again.
@@ -779,7 +812,7 @@ fun TeamCheckButtons(t: TeamTask) {
     if (t.doneAt > 0L) Text("${t.toFirst}: Done ${Fmt.dueLabel(t.doneAt)}" + if (t.passedTo.isNotBlank()) " · by ${t.passedTo}" else "",
         fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        BarSlot(Icons.Rounded.Check, "Received", Tones.done.pair, { TeamRepo.check(t) }, true, Modifier.weight(1f))
+        BarSlot(Icons.Rounded.Check, "Received", Tones.done.pair, { if (t.outPending) TeamUi.outFirst(t) else TeamRepo.check(t) }, true, Modifier.weight(1f))
         BarSlot(Icons.Rounded.Schedule, "Not done", Tones.late.pair, { notYet = true }, true, Modifier.weight(1f))
         BarSlot(null, NEXT_PART_LABEL, Tones.call.pair, { next = true }, true, Modifier.weight(1f), lines = 2)
     }
@@ -1589,4 +1622,29 @@ fun TeamDeleteHost() {
         },
         dismissButton = { TextButton(onClick = close) { Text("Keep") } },
     )
+}
+
+/**
+ * 10 Dec (TP10) He finished late and said the reason was OUTSIDE his control: the giver must ✓ Accept (counts as done
+ * on time) or ✗ Reject (a normal late done) before ticking it Received. Shown in the card opened in place and pinned
+ * on the Timeline; only the giver sees the buttons.
+ */
+@Composable
+fun OutsideReasonBox(t: TeamTask, modifier: Modifier = Modifier) {
+    if (!t.outPending || t.fromUid != TeamRepo.uid) return
+    val cs = MaterialTheme.colorScheme
+    Column(modifier.fillMaxWidth().background(Tones.amber.bg, RoundedCornerShape(12.dp)).padding(horizontal = 11.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Late · outside reason from ${t.toFirst}", fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, color = Tones.amber.fg)
+        Text("“${t.outReason.ifBlank { "Outside reason" }}”", fontSize = 14.sp, lineHeight = 18.sp, color = cs.onSurface)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { TeamRepo.answerOutside(t, true) }, modifier = Modifier.weight(1f).heightIn(min = 40.dp), shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Tones.green.bg, contentColor = Tones.green.fg)) { Text("✓ Accept", fontWeight = FontWeight.Bold, maxLines = 1) }
+            Button(onClick = { TeamRepo.answerOutside(t, false) }, modifier = Modifier.weight(1f).heightIn(min = 40.dp), shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Tones.red.bg, contentColor = Tones.red.fg)) { Text("✗ Reject", fontWeight = FontWeight.Bold, maxLines = 1) }
+        }
+        Text("Accept = done on time. Reject = late done. Then tick it Received.", fontSize = 12.sp, lineHeight = 15.sp, color = cs.onSurfaceVariant)
+    }
 }

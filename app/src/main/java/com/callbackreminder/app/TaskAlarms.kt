@@ -225,6 +225,9 @@ object TaskAlarms {
                     if (before > now) return Event(before, true, d)
                 }
                 if (due > now) return Event(due, false, d)
+            } else {
+                // 10 Dec (DG3) A missed copy in its Extra days to finish rings again at its own time each working day.
+                DossierLate.lateOn(t, d)?.let { l -> val due = t.dueAt(d); if (due > now) return Event(due, false, l.date) }
             }
             d = d.plusDays(1)
         }
@@ -431,7 +434,7 @@ class TaskReceiver : BroadcastReceiver() {
                 // Set the next one first, so a problem below never stops the alarms.
                 TaskAlarms.scheduleDossier(context, t, maxOf(System.currentTimeMillis(), at) + 1_000L)
                 if (date == null || DossierStore.record(t.id, date)?.done == true) return
-                if (Dossier.isLocked(date)) return
+                if (Dossier.isLocked(date) && !DossierLate.canStill(t.id, date)) return
                 if (intent.getBooleanExtra(TaskAlarms.EXTRA_BEFORE, false)) TaskAlarms.showDossierBefore(context, t)
                 else TaskAlarms.showDossierDue(context, t, date)
             }

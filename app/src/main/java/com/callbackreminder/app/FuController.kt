@@ -65,6 +65,7 @@ internal class FuController(
     }
 
     fun checked(e: FuEntry) {
+        if (e.callReview && TeamUi.outBlocks(ctx, e.call!!.linkId)) return
         val undo = undoFor(e)
         (e.call?.code ?: e.text?.code)?.let { ReplyNotes.clear(ctx, it) }
         if (e.callReview) ReminderStore.reviewed(e.call!!.id)

@@ -317,7 +317,7 @@ class SchedActions(private val scope: kotlinx.coroutines.CoroutineScope, private
             title = t.headline,
             done = t.id in ticking,
             onTick = {
-                if (t.id !in ticking) {
+                if (t.id !in ticking && !TeamUi.outBlocks(ctx, t.linkId)) {
                     ticking = ticking + t.id
                     scope.launch {
                         kotlinx.coroutines.delay(380L)

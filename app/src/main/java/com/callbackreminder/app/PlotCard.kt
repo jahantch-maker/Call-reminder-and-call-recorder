@@ -182,7 +182,7 @@ object PlotUi {
             .map { Who(it.first, r, if (whatsApp) it.waNumber else it.phone) }.filter { it.number.isNotBlank() }
     }
 
-    fun nice(number: String): String = number.filter(Char::isDigit).let { if (it.length == 11) it.take(4) + " " + it.drop(4) else number }
+    fun nice(number: String): String = PhoneNo.show(number)
 }
 
 /** A plot step in My tasks: the sand TaskCard with its chips; opened, the checklist, the bar and the links. */

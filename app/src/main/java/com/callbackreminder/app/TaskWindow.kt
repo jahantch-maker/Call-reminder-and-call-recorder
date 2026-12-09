@@ -432,7 +432,7 @@ internal fun PersonSection(
                 PickedBar(onOpen = if (locked) null else ({ choosing = true }), onClear = if (locked) null else onClear) {
                     Avatar(name.ifBlank { number }, size = 30.dp, photo = member?.photo.orEmpty())
                     Spacer(Modifier.width(9.dp))
-                    PickedText(name.ifBlank { number }, member?.let { "${it.roleLabel} · Team" } ?: number.takeIf { name.isNotBlank() })
+                    PickedText(name.ifBlank { PhoneNo.show(number) }, member?.let { "${it.roleLabel} · Team" } ?: PhoneNo.show(number).takeIf { name.isNotBlank() })
                 }
                 below()
             }

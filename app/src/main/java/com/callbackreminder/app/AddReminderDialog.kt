@@ -338,7 +338,7 @@ internal fun ContactCard(name: String, number: String, onClear: (() -> Unit)?, c
                 )
                 if (name.isNotBlank()) {
                     Text(
-                        " · $number",
+                        " · ${PhoneNo.show(number)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1

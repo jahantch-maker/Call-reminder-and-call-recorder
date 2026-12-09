@@ -192,6 +192,7 @@ object TeamSync {
                 }
                 if (t.toUid == me) receive(c, t, before, foreground, recv, recvFu)
                 if (t.fromUid == me) giverSide(c, t, before, given)
+                clearHandled(c, t, me)
                 // ✓ Done, ➜ next part: your part was received and the task went on to someone else. Told once;
                 // your own copy stays done in your history.
                 if (t.partFrom == me && t.toUid != me && t.fromUid != me) {
@@ -363,9 +364,11 @@ object TeamSync {
                     }
                 }
                 // His Done waits in Home › Replied, check it (your call-back becomes the one to check).
-                t.status == Team.DONE && statusOf(before) != Team.DONE -> {
+                // 10 Dec (PHONE3) Checked on every sync, not only at the change, so a missed sync, a No date follow-up
+                // or an older linked call can never leave a Done task out of Needs you.
+                t.status == Team.DONE -> {
                     if (pending != null) ReminderStore.markDone(pending.id, review = true)
-                    else if (calls.none { it.review }) ToScheduleStore.items.value.firstOrNull { it.linkId == link }?.let { s ->
+                    else ToScheduleStore.items.value.firstOrNull { it.linkId == link }?.let { s ->
                         val r = ReminderStore.add(s.name, s.number, s.note, System.currentTimeMillis(), createdAs = "Given to ${t.toFirst}", starred = s.starred)
                         ReminderStore.setLink(r.id, link, false)
                         ReminderStore.markDone(r.id, review = true)
@@ -718,8 +721,9 @@ object TeamSync {
     fun giveFromDialog(
         c: Context, to: TeamMember, title: String, deadline: Long, urgent: Boolean, myTime: Long?, callOn: Boolean,
         photoProof: Boolean = false, brief: List<TeamAttach> = emptyList(), starred: Boolean = false, before: List<Int> = emptyList(),
+        parent: TeamTask? = null,
     ): Long? {
-        val id = TeamRepo.give(to, title, deadline, urgent, myTime, photoProof, brief) ?: return null
+        val id = TeamRepo.give(to, title, deadline, urgent, myTime, photoProof, brief, parent) ?: return null
         val link = FollowUps.newLink(c)
         val item = ToScheduleStore.put(
             ToScheduleItem(id = 0L, name = to.name, number = to.phone, note = title.trim(), createdAt = 0L, callOn = callOn, starred = starred, urgent = urgent, linkId = link)
@@ -949,7 +953,12 @@ object TeamSync {
                     val rec = DossierStore.record(t.id, d)
                     mapOf(
                         "t" to t.title, "m" to t.minute, "e" to t.endMinute,
-                        "s" to (if (rec?.done == true) "D" else if (Dossier.isLocked(d, now)) "M" else "O"),
+                        // 10 Dec (DG) Still in its Extra days to finish: open, not Missed yet.
+                        "s" to (if (rec?.done == true) "D" else if (Dossier.isLocked(d, now) && !DossierLate.stillOpen(t, d, now)) "M" else "O"),
+                        // TP13 for the website's score: daily / weekly / monthly, working days late, and the manager's answer.
+                        "k" to when (DossierLate.kind(t)) { DossierLate.Kind.DAILY -> "d"; DossierLate.Kind.WEEKLY -> "w"; DossierLate.Kind.MONTHLY -> "m" },
+                        "lt" to (if (rec?.done == true) DossierLate.daysLate(t, d, rec.doneAt) else 0),
+                        "x" to DossierReasons.state(t.id, d),
                         "at" to (rec?.doneAt ?: 0L), "r" to (rec?.reason ?: ""),
                         "p" to TeamDossier.sent(c, t.id, d, TeamDossier.PHOTO),
                         // 2 Dec the website's dossier Timeline loads the 📷 / 🎤 proof by block id.
@@ -1026,6 +1035,36 @@ object TeamSync {
     }
 
     /** The Timeline was opened (or the task went): its notifications go and the count starts again. */
+    /**
+     * 10 Dec (PHONE7) One rule for every notification about a task: once the task no longer needs you, its
+     * notification goes by itself, wherever it was handled (Home, Needs you, the card, the Timeline, the website, your
+     * other phone). Checked on every sync.
+     */
+    private fun clearHandled(c: Context, t: TeamTask, me: String) {
+        val nm = androidx.core.app.NotificationManagerCompat.from(c)
+        fun gone(key: String) = nm.cancel(NotifIds.team("$key:${t.id}"))
+        if (!t.open && t.status != Team.DONE) listOf("stuck", "more", "unseen", "urg", "bd", "smsperm", "pick", "proof", "pw", "pc", "cc", "ask").forEach(::gone)
+        if (t.status != Team.DONE) gone("done")
+        if (t.fromUid == me) {
+            if (!t.asking) gone("more")
+            if (t.stuckAt == 0L || !t.open) gone("stuck")
+            if (t.seenAt > 0L || !t.open) gone("unseen")
+            if (t.due > 0L || !t.open) { gone("urg"); gone("smsperm") }
+            if (!t.open) gone("bd")
+            // You checked it (or removed it): his news about it is no longer for you.
+            if (t.status == Team.CHECKED || t.status == Team.CANCELLED) gone("tl")
+        }
+        if (t.toUid == me) {
+            if (t.due > 0L || !t.open) gone("pick")
+            if (t.proofAt > 0L || !t.open) gone("proof")
+            if (!t.open) { gone("pw"); gone("pc") }
+            // You finished it: "New task" and the rest of its news go ("Received, thanks" comes after, on its own).
+            if (t.status == Team.DONE) gone("tl")
+        }
+        // The talk was read (here or on your other phone): its Timeline notification goes.
+        if ((t.msgSeen[me] ?: 0L) >= t.lastMsgAt && t.lastMsgAt > 0L) gone("tl")
+    }
+
     fun clearTold(c: Context, taskId: String) {
         val counts = TeamLinks.map(c, "nc")
         val lines = TeamLinks.map(c, "nl")
@@ -1108,7 +1147,7 @@ class TeamActionReceiver : android.content.BroadcastReceiver() {
             try {
                 TeamRepo.init(c)
                 if (TeamRepo.tasks.value.none { it.id == id }) TeamRepo.fetchOnce(c)
-                TeamRepo.tasks.value.firstOrNull { it.id == id && it.doneCheck }?.let { TeamRepo.check(it) }
+                TeamRepo.tasks.value.firstOrNull { it.id == id && it.doneCheck }?.let { if (it.outPending) TeamUi.outFirst(it) else TeamRepo.check(it) }
                 Notify.tidy(c)
             } catch (e: Throwable) {
                 CrashLog.record(c, e, "Team · Received from notification")

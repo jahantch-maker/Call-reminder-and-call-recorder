@@ -262,11 +262,93 @@
     if (kind === "phone") { d = d.slice(0, 11); return d.length > 4 ? d.slice(0, 4) + " " + d.slice(4) : d; }
     d = d.slice(0, 13); return d.length > 12 ? d.slice(0, 5) + "-" + d.slice(5, 12) + "-" + d.slice(12) : d.length > 5 ? d.slice(0, 5) + "-" + d.slice(5) : d;
   };
-  /** A Pakistani mobile: empty, or 11 digits starting 03. */
-  RB.phoneOk = (v) => { const d = String(v || "").replace(/\D/g, ""); return !d || /^03\d{9}$/.test(d); };
   document.addEventListener("input", (e) => {
     const el = e.target; if (!el || !el.dataset || !el.dataset.dig) return;
     const f = RB.digitsFmt(el.value, el.dataset.dig); if (f !== el.value) el.value = f;
+  });
+  // WEB23 (10 Dec) Every mobile number box has a country chip (default 🇵🇰 +92; overseas-owner countries first, then
+  // all, with search). The chip's code is fixed: the box takes the number without 0 (Pakistan: 300 1234567); a pasted
+  // 0300… or +92… is cleaned. Google's libphonenumber (libphonenumber-mobile.js) checks it is a real mobile for that
+  // country. Saved: a Pakistani mobile as before (03001234567), any other as +971501234567. Shown: 0300 1234567 and
+  // +971 50 123 4567 (never +92: it confuses people). The phone app matches 0300… and +92300… as the same number.
+  const LPN = () => window.libphonenumber || null;
+  RB.CC_TOP = ["PK", "AE", "SA", "GB", "OM", "QA", "US", "CA"];
+  const ccCode = (iso) => { try { return LPN() ? String(LPN().getCountryCallingCode(iso)) : iso === "PK" ? "92" : ""; } catch (e) { return ""; } };
+  const ccFlag = (iso) => String.fromCodePoint(...Array.from(iso).map((c) => 127397 + c.charCodeAt(0)));
+  let regionNames = null;
+  const ccName = (iso) => { try { regionNames = regionNames || new Intl.DisplayNames(["en"], { type: "region" }); return regionNames.of(iso) || iso; } catch (e) { return iso; } };
+  const isPk = (d) => /^03\d{9}$/.test(d) || /^923\d{9}$/.test(d);
+  /** A saved number → its country and the digits after the code (old 03xx records are Pakistan). */
+  RB.phoneSplit = (v) => {
+    const d = String(v || "").replace(/\D/g, "");
+    if (!d) return { iso: "PK", nat: "" };
+    if (isPk(d)) return { iso: "PK", nat: d.slice(-10) };
+    try { const p = LPN() && LPN().parsePhoneNumberFromString("+" + d); if (p && p.country) return { iso: p.country, nat: String(p.nationalNumber) }; } catch (e) {}
+    return { iso: "PK", nat: d };
+  };
+  /** How a number is shown everywhere: 0300 1234567, or +971 50 123 4567 for another country. */
+  RB.phoneShow = (v) => {
+    const d = String(v || "").replace(/\D/g, "");
+    if (!d) return "";
+    if (isPk(d)) return "0" + d.slice(-10, -7) + " " + d.slice(-7);
+    if (!/^\+/.test(String(v).trim()) && d.length <= 10) return String(v).trim();
+    try { const p = LPN() && LPN().parsePhoneNumberFromString("+" + d); if (p) return p.formatInternational(); } catch (e) {}
+    return "+" + d;
+  };
+  /** The digits typed in a box for [iso], cleaned of a pasted 0 or +code, spaced for Pakistan (300 1234567). */
+  const natClean = (iso, v) => {
+    let d = String(v || "").replace(/\D/g, ""); const cc = ccCode(iso);
+    if (cc && d.startsWith("00" + cc)) d = d.slice(2 + cc.length);
+    else if (cc && (String(v).trim().startsWith("+") || (iso === "PK" && d.length === 12)) && d.startsWith(cc)) d = d.slice(cc.length);
+    d = d.replace(/^0+/, "").slice(0, iso === "PK" ? 10 : 15);
+    return iso === "PK" && d.length > 3 ? d.slice(0, 3) + " " + d.slice(3) : d;
+  };
+  /** What a phone box saves: "" (empty), the number, or null (not a mobile number of the picked country). */
+  RB.phoneVal = (el) => {
+    const iso = el.dataset.cc || "PK", d = String(el.value || "").replace(/\D/g, "");
+    if (!d) return "";
+    if (iso === "PK") return /^3\d{9}$/.test(d) ? "0" + d : null;
+    try { const p = LPN() && LPN().parsePhoneNumberFromString(d, iso); return p && p.isValid() && p.country === iso ? p.number : null; } catch (e) { return null; }
+  };
+  /** The words for a wrong number in box [el]. */
+  RB.phoneBad = (el, label) => (el && el.dataset.cc && el.dataset.cc !== "PK"
+    ? label + " is not a mobile number of " + ccName(el.dataset.cc) + ". Type it without the country code and without 0."
+    : label + " must be a Pakistani mobile: 10 digits after +92, starting 3, e.g. 300 1234567. (Or pick the country.)");
+  /** A Pakistani mobile (old check, kept for numbers saved before the country chip): empty, or 11 digits starting 03. */
+  RB.phoneOk = (v) => { const d = String(v || "").replace(/\D/g, ""); return !d || /^03\d{9}$/.test(d); };
+  /** The phone box: [🇵🇰 +92 ▾][300 1234567]. */
+  RB.phoneBox = (k, value, ph) => {
+    const { iso, nat } = RB.phoneSplit(value);
+    return `<div class="phbox"><button type="button" class="phcc" data-phcc="${esc(k)}" aria-label="Country: ${esc(ccName(iso))}">${ccFlag(iso)} +${esc(ccCode(iso))} ▾</button>` +
+      `<input data-k="${esc(k)}" data-cc="${iso}" type="text" inputmode="tel" autocomplete="off" value="${esc(natClean(iso, nat))}" placeholder="${esc(ph || (iso === "PK" ? "300 1234567" : "Number without 0"))}"></div>`;
+  };
+  const ccList = () => { const all = LPN() ? LPN().getCountries() : ["PK"]; return RB.CC_TOP.filter((c) => all.includes(c)).concat(all.filter((c) => !RB.CC_TOP.includes(c)).sort((a, b) => ccName(a).localeCompare(ccName(b)))); };
+  const closePop = () => { const o = document.getElementById("phpop"); if (o) o.remove(); };
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest && e.target.closest("[data-phcc]");
+    if (!b) { if (!e.target.closest || !e.target.closest("#phpop")) closePop(); return; }
+    e.preventDefault(); closePop();
+    const inp = b.parentElement.querySelector("input[data-cc]"), r = b.getBoundingClientRect();
+    const pop = document.createElement("div"); pop.id = "phpop"; pop.setAttribute("role", "listbox");
+    const top = Math.min(r.bottom + 4, window.innerHeight - 330);
+    pop.style.cssText = `top:${Math.max(8, top)}px;left:${Math.max(8, Math.min(r.left, window.innerWidth - 288))}px`;
+    pop.innerHTML = `<input class="phq" type="text" placeholder="Search country or code" autocomplete="off"><div class="phl"></div>`;
+    const rows = (q) => { q = q.trim().toLowerCase().replace(/^\+/, ""); return ccList().filter((c) => !q || ccName(c).toLowerCase().includes(q) || ccCode(c).startsWith(q) || c.toLowerCase() === q)
+      .map((c, i) => `${i === RB.CC_TOP.length && !q ? '<div class="phsep"></div>' : ""}<button type="button" class="phrow${c === inp.dataset.cc ? " on" : ""}" data-iso="${c}">${ccFlag(c)} <span>${esc(ccName(c))}</span><b>+${esc(ccCode(c))}</b></button>`).join("") || '<div class="muted" style="padding:8px">No country found</div>'; };
+    const l = pop.querySelector(".phl"); l.innerHTML = rows("");
+    pop.querySelector(".phq").oninput = (ev) => (l.innerHTML = rows(ev.target.value));
+    l.onclick = (ev) => {
+      const x = ev.target.closest("[data-iso]"); if (!x) return;
+      const iso = x.dataset.iso; inp.dataset.cc = iso; inp.placeholder = iso === "PK" ? "300 1234567" : "Number without 0";
+      b.textContent = ccFlag(iso) + " +" + ccCode(iso) + " ▾"; b.setAttribute("aria-label", "Country: " + ccName(iso));
+      inp.value = natClean(iso, inp.value); closePop(); inp.focus();
+    };
+    document.body.appendChild(pop); pop.querySelector(".phq").focus();
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && document.getElementById("phpop")) { e.stopPropagation(); closePop(); } }, true);
+  document.addEventListener("input", (e) => {
+    const el = e.target; if (!el || !el.dataset || !el.dataset.cc || el.tagName !== "INPUT") return;
+    const f = natClean(el.dataset.cc, el.value); if (f !== el.value) el.value = f;
   });
   /** A small form dialog. fields: [{k, label, value, type, options}] → fn(values) */
   RB.form = (title, fields, yes, fn, note) => {
@@ -274,12 +356,13 @@
     const f = (x) => x.type === "select" ? `<select data-k="${x.k}">${x.options.map((o) => { const v = Array.isArray(o) ? o[0] : o, l = Array.isArray(o) ? o[1] : o; return `<option value="${esc(v)}" ${String(x.value) === String(v) ? "selected" : ""}>${esc(l)}</option>`; }).join("")}</select>`
       : x.type === "chips" ? `<div class="chk" data-k="${x.k}" data-multi="1">${x.options.map((o) => `<label><input type="checkbox" value="${esc(o)}" ${(x.value || []).includes(o) ? "checked" : ""}> ${esc(o)}</label>`).join("")}</div>${x.hint ? `<div class="sub">${esc(x.hint)}</div>` : ""}`
       : x.type === "textarea" ? `<textarea data-k="${x.k}" rows="4" placeholder="${esc(x.ph || "")}">${esc(x.value || "")}</textarea>`
-      : x.type === "phone" || x.type === "cnic" ? `<input data-k="${x.k}" data-dig="${x.type}" type="text" inputmode="numeric" autocomplete="off" value="${esc(RB.digitsFmt(x.value, x.type))}" placeholder="${esc(x.ph || (x.type === "cnic" ? "35202-1234567-1" : "0300 1234567"))}">`
+      : x.type === "phone" ? RB.phoneBox(x.k, x.value, x.ph)
+      : x.type === "cnic" ? `<input data-k="${x.k}" data-dig="${x.type}" type="text" inputmode="numeric" autocomplete="off" value="${esc(RB.digitsFmt(x.value, x.type))}" placeholder="${esc(x.ph || "35202-1234567-1")}">`
       : `<input data-k="${x.k}" type="${x.type || "text"}" value="${esc(x.value || "")}" placeholder="${esc(x.ph || "")}">`;
     m.innerHTML = `<div class="back"><div class="dlg"><b style="font-size:19px">${esc(title)}</b>${note ? `<div class="foot">${note}</div>` : ""}${fields.map((x) => `<div class="lbl">${esc(x.label)}</div>${f(x)}`).join("")}<div class="err" id="ferr"></div><div style="display:flex;justify-content:flex-end;gap:16px;margin-top:14px"><button class="link" id="fc">Cancel</button><button class="btnp" id="fy">${esc(yes)}</button></div></div></div>`;
-    document.getElementById("fc").onclick = () => (m.innerHTML = "");
+    document.getElementById("fc").onclick = () => { closePop(); m.innerHTML = ""; };
     document.getElementById("fy").onclick = async () => {
-      const v = {}; m.querySelectorAll("[data-k]").forEach((e) => (v[e.dataset.k] = e.dataset.multi ? Array.from(e.querySelectorAll("input:checked")).map((i) => i.value) : e.value));
+      const v = {}; m.querySelectorAll("[data-k]").forEach((e) => (v[e.dataset.k] = e.dataset.multi ? Array.from(e.querySelectorAll("input:checked")).map((i) => i.value) : e.dataset.cc ? RB.phoneVal(e) : e.value));
       try { const r = await fn(v); if (typeof r === "string" && r) { document.getElementById("ferr").textContent = r; return; } } catch (e) { document.getElementById("ferr").textContent = String(e.message || e); return; }
       m.innerHTML = ""; RB.render();
     };

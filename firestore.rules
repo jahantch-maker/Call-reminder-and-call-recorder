@@ -141,6 +141,11 @@ service cloud.firestore {
         // 6 Dec Help on the task's own Timeline: people @mentioned to help (helpers) read the task and write in its
         // Timeline: only the "last message", seen / played counters and history lines change.
         allow read: if signedIn() && isActive(t) && me() in resource.data.get('helpers', []);
+        // 10 Dec (PHONE5) One Timeline for the whole chain: people on the other parts of the chain (watchers) read the
+        // task and write in its Timeline: only the "last message", seen / played counters and history lines change.
+        allow read: if signedIn() && isActive(t) && me() in resource.data.get('watchers', []);
+        allow update: if signedIn() && isActive(t) && me() in resource.data.get('watchers', [])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastMsgAt', 'lastMsgBy', 'lastMsgText', 'nBy', 'nPhoto', 'nVoice', 'updatedAt', 'events', 'msgSeen', 'played', 'msgDel']);
         allow update: if signedIn() && isActive(t) && me() in resource.data.get('helpers', [])
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastMsgAt', 'lastMsgBy', 'lastMsgText', 'nBy', 'nPhoto', 'nVoice', 'updatedAt', 'events', 'msgSeen', 'played', 'helpers']);
         allow create: if signedIn() && isActive(t) && request.resource.data.fromUid == me() && me() in request.resource.data.viewers;
@@ -166,6 +171,10 @@ service cloud.firestore {
           allow read: if signedIn() && isActive(t) && me() in get(/databases/$(database)/documents/teams/$(t)/tasks/$(task)).data.get('helpers', []);
           allow create: if signedIn() && isActive(t) && request.resource.data.fromUid == me()
             && me() in get(/databases/$(database)/documents/teams/$(t)/tasks/$(task)).data.get('helpers', []);
+          // PHONE5 People on the other parts of the chain read every message and write their own.
+          allow read: if signedIn() && isActive(t) && me() in get(/databases/$(database)/documents/teams/$(t)/tasks/$(task)).data.get('watchers', []);
+          allow create: if signedIn() && isActive(t) && request.resource.data.fromUid == me()
+            && me() in get(/databases/$(database)/documents/teams/$(t)/tasks/$(task)).data.get('watchers', []);
           allow update: if signedIn() && isActive(t) && me() in resource.data.viewers
             // N4 (27 Nov) "url": a file's Storage link, added by its sender once it is up, cleared after 90 days.
             && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['data', 'text', 'url'])
@@ -279,6 +288,15 @@ service cloud.firestore {
       }
 
       // Each person's day (tasks, follow-ups, dossier ticks; 🔒 private ones only counted), for the people above.
+      // 10 Dec (DG-P4) A dossier task's WHY-not-done reason, sent to the person he reports to ("to"), who accepts or
+      // rejects it. He writes his reason (never the answer); the one it went to (or an owner) writes only the answer.
+      match /dosReasons/{r} {
+        allow read: if signedIn() && isActive(t) && (resource.data.uid == me() || resource.data.to == me() || isOwner(t) || seesAll(t));
+        allow create: if signedIn() && isActive(t) && request.resource.data.uid == me() && request.resource.data.get('state', '') == '';
+        allow update: if signedIn() && isActive(t) && (
+          (resource.data.uid == me() && request.resource.data.uid == me() && request.resource.data.get('state', '') == resource.data.get('state', ''))
+          || ((resource.data.to == me() || isOwner(t)) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'by', 'decidedAt'])));
+      }
       match /days/{uid} {
         allow write: if signedIn() && uid == me() && isActive(t);
         allow read: if signedIn() && isActive(t) && (uid == me() || me() in resource.data.managers || isOwner(t) || seesAll(t));

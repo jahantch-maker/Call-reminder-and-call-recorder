@@ -806,6 +806,7 @@ internal fun FollowUpCard(
         if (notYet && check != null) TeamNotDoneSheet(check) { notYet = false }
         var nextPart by remember(check?.id) { mutableStateOf(false) }
         if (nextPart && check != null) TeamNextPartSheet(check) { nextPart = false }
+        teamTask?.takeIf { giver }?.let { OutsideReasonBox(it, Modifier.padding(top = 6.dp)) }
         CardPanel(
             details = details + listOfNotNull(check?.takeIf { it.doneAt > 0L }?.let { t ->
                 "${t.toFirst}: Done ${Fmt.dueLabel(t.doneAt)}" + if (t.passedTo.isNotBlank()) " · by ${t.passedTo}" else ""

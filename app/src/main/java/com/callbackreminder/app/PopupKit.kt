@@ -36,6 +36,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -373,17 +375,13 @@ private fun TaskAlertScreen(
     dossier: Boolean, plotRows: List<PlotRow> = emptyList(), silenced: Boolean, onCall: () -> Unit, onOpen: () -> Unit, onSkip: () -> Unit, onSilence: () -> Unit,
 ) {
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF1B2A6B), Color(0xFF0B0E17))))) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().statusBarsPadding().safeBottomPadding(0.dp),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            if (plotRows.isNotEmpty()) item { PlotAlertBody(plotRows) } else item {
+        // 10 Dec (PHONE8) Call / Open / Skip pinned at the bottom; the task above scrolls when it doesn't fit.
+        PinnedPopup(content = {
+            if (plotRows.isNotEmpty()) PlotAlertBody(plotRows) else {
                 Text(head.uppercase(), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
                     color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp)
             }
-            if (plotRows.isEmpty()) item {
+            if (plotRows.isEmpty()) {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (due.isNotBlank()) Text(due, color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp)
                     Spacer(Modifier.height(10.dp))
@@ -412,7 +410,7 @@ private fun TaskAlertScreen(
                     }
                 }
             }
-            item {
+        }, buttons = {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (call.isNotBlank()) Button(
                         onClick = onCall,
@@ -435,8 +433,7 @@ private fun TaskAlertScreen(
                     }
                     SilenceButton(silenced, onSilence)
                 }
-            }
-        }
+        })
     }
 }
 
@@ -496,5 +493,30 @@ private fun PlotAlertBody(rows: List<PlotRow>) {
             Spacer(Modifier.height(18.dp))
             Text(r.from, color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         }
+    }
+}
+
+/**
+ * 10 Dec (PHONE8) Every full-screen popup: the buttons stay pinned at the bottom and always show; what is above them
+ * scrolls when it doesn't fit (largest display zoom and font). [content] gets compact = true when the room is short,
+ * so the big icon and gaps shrink first; the text keeps the size the person chose.
+ */
+@Composable
+fun PinnedPopup(
+    modifier: Modifier = Modifier,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.(compact: Boolean) -> Unit,
+    buttons: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+    Column(modifier.fillMaxSize().statusBarsPadding().safeBottomPadding(0.dp).padding(horizontal = 24.dp, vertical = 20.dp)) {
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val compact = maxHeight < 420.dp
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).heightIn(min = maxHeight),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 16.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) { content(compact) }
+        }
+        Spacer(Modifier.height(14.dp))
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) { buttons() }
     }
 }

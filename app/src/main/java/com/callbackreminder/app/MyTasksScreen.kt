@@ -246,8 +246,10 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
     var editTask by remember { mutableStateOf<MyTask?>(null) }
     var moveFor by remember { mutableStateOf<MyTask?>(null) }
     var editDossier by remember { mutableStateOf<DossierTask?>(null) }
-    var whyFor by remember { mutableStateOf<DossierTask?>(null) }
+    var whyFor by remember { mutableStateOf<Pair<DossierTask, LocalDate>?>(null) }
     var historyFor by remember { mutableStateOf<DossierTask?>(null) }
+    // 10 Dec (DG-P3) Dossier tabs: Today (opens here) · All · Daily · Weekly · Monthly.
+    var dosTab by rememberSaveable { mutableStateOf(0) }
     var listMenu by remember { mutableStateOf(false) }
     var newList by remember { mutableStateOf(false) }
     var renameList by remember { mutableStateOf(false) }
@@ -256,10 +258,19 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
 
     val day = Dossier.openDay(now)
     val shownDossier = dossier.filter { !dossierStarred || it.starred }
-    val todays = shownDossier.filter { it.isOn(day) }.sortedBy { it.minute }
-    val notToday = shownDossier.filter { !it.isOn(day) }.sortedBy { it.minute }
-    val allTodays = dossier.filter { it.isOn(day) }
-    val doneToday = allTodays.count { records[DossierStore.key(it.id, day)]?.done == true }
+    // DG3 Today: today's tasks and the missed weekly / monthly ones still in their Extra days to finish, at their own time.
+    val extra by DossierLate.extra.collectAsState()
+    val lateOf = remember(dossier, records, day, extra) { dossier.mapNotNull { t -> DossierLate.lateOn(t, day)?.let { t.id to it } }.toMap() }
+    val todays = shownDossier.filter { it.isOn(day) || it.id in lateOf }.sortedBy { it.minute }
+    val allTodays = dossier.filter { it.isOn(day) || it.id in lateOf }
+    val doneToday = allTodays.count { records[DossierStore.key(it.id, lateOf[it.id]?.date ?: day)]?.done == true }
+    fun dosOf(key: String): List<DossierTask> = when (key) {
+        DOS_KEYS[0] -> todays
+        DOS_KEYS[2] -> shownDossier.filter { DossierLate.kind(it) == DossierLate.Kind.DAILY }
+        DOS_KEYS[3] -> shownDossier.filter { DossierLate.kind(it) == DossierLate.Kind.WEEKLY }
+        DOS_KEYS[4] -> shownDossier.filter { DossierLate.kind(it) == DossierLate.Kind.MONTHLY }
+        else -> shownDossier
+    }.sortedWith(compareByDescending<DossierTask> { it.isOn(day) || it.id in lateOf }.thenBy { it.minute })
 
     val pending = tasks.filter { !it.done }
     val overdue = pending.filter { it.timed && it.dueAt <= now }
@@ -347,7 +358,7 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
         MyTaskStore.delete(t.id)
         scope.offerUndo(snack, "Deleted · ${t.title}") { Arrivals.arrive("mt-${t.id}"); MyTaskStore.restore(t) }
     }
-    fun dossierTick(t: DossierTask) {
+    fun dossierTick(t: DossierTask, day: LocalDate) {
         val rec = records[DossierStore.key(t.id, day)]
         val wasDone = rec?.done == true
         val ok = if (wasDone) DossierStore.untick(t.id, day) else DossierStore.tick(t.id, day)
@@ -355,6 +366,7 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
             TeamDossier.lockedToast(ctx)
             return
         }
+        if (!wasDone && rec?.reason.orEmpty().isNotBlank() && TeamDossier.isTeam(ctx, t.id)) DossierReasons.send(ctx, t, day, "")
         val msg = when {
             wasDone -> "Not done · ${t.title}"
             t.afterReview -> "Ticked · today's report saved"
@@ -363,7 +375,10 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
         scope.offerUndo(snack, msg) {
             if (wasDone) DossierStore.tick(t.id, day) else {
                 DossierStore.untick(t.id, day)
-                rec?.reason?.takeIf { it.isNotBlank() }?.let { DossierStore.setReason(t.id, day, it) }
+                rec?.reason?.takeIf { it.isNotBlank() }?.let {
+                    DossierStore.setReason(t.id, day, it)
+                    if (TeamDossier.isTeam(ctx, t.id)) DossierReasons.send(ctx, t, day, it)
+                }
             }
         }
     }
@@ -430,14 +445,16 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
         // N18 The lists slide like Google Tasks: one page per list, the header above them.
         val oneTime = sub == MyTasksUi.ONE_TIME
         val tabs = listTabs(lists, inTeam, assignedNew, inTeam, helpingNew, plotCount)
-        val selKey = if (oneTime) listSel.toString() else "dossier"
+        val selKey = if (oneTime) listSel.toString() else DOS_KEYS[dosTab.coerceIn(0, DOS_KEYS.size - 1)]
         val keys = when {
-            !oneTime -> listOf("dossier")
+            !oneTime -> DOS_KEYS
             needKind != null -> listOf(selKey)
             else -> tabs.map { it.key }
         }
         val pages = remember { PageLists() }
-        val pager = rememberTabPager(keys, selKey) { k -> if (k != "dossier") { listSel = k.toLong(); completedOpen = false } }
+        val pager = rememberTabPager(keys, selKey) { k ->
+            if (k in DOS_KEYS) dosTab = DOS_KEYS.indexOf(k) else { listSel = k.toLong(); completedOpen = false }
+        }
         val listState = pages.of(selKey)
         // Which list item holds each task, filled as the list is built (for the exact jump to an outlined task).
         val groupOf = remember { HashMap<Long, String>() }
@@ -483,6 +500,19 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
                         modifier = Modifier.weight(1f),
                     )
                     if (oneTime) StarToggle(starredOnly) { starredOnly = it } else Spacer(Modifier.size(48.dp))
+                }
+                if (!oneTime) {
+                    // DG-P3 Today in green like the team in Follow-ups, a thin line, then the rest in blue.
+                    val dosTabs = listOf(
+                        UTab(DOS_KEYS[0], "Today", todays.size, team = true), UTab(DOS_KEYS[1], "All", dosOf(DOS_KEYS[1]).size),
+                        UTab(DOS_KEYS[2], "Daily", dosOf(DOS_KEYS[2]).size), UTab(DOS_KEYS[3], "Weekly", dosOf(DOS_KEYS[3]).size),
+                        UTab(DOS_KEYS[4], "Monthly", dosOf(DOS_KEYS[4]).size),
+                    )
+                    UnderlineTabs(
+                        dosTabs, pager.currentPage.coerceIn(0, DOS_KEYS.size - 1),
+                        { i -> scope.launch { pager.animateScrollToPage(i) } },
+                        { pager.currentPage + pager.currentPageOffsetFraction },
+                    )
                 }
                 if (oneTime) {
                     // One row: the lists and ⋮ (sort and the list's own menu).
@@ -540,7 +570,7 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
             }
         }) { key, state, top ->
         // This page's list (the same filters as before, for its own tab).
-        val sel = if (key == "dossier") listSel else key.toLong()
+        val sel = if (key in DOS_KEYS) listSel else key.toLong()
         val mine = key == selKey
         val current = lists.firstOrNull { it.id == sel }
         val inView = when (sel) {
@@ -567,7 +597,7 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
             if (mine) groupOf.clear()
             // Room for the header, which scrolls away with this list.
             item(key = "top") { Spacer(Modifier.height(top)) }
-            if (key != "dossier") {
+            if (key !in DOS_KEYS) {
                 if (needKind != null) item(key = "need-chip") {
                     val n = viewPending.size
                     SmallChip(when {
@@ -691,52 +721,32 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
                         )
                     }
                 }
-                items(todays, key = { "d${it.id}" }) { t ->
+                val shown = dosOf(key)
+                if (shown.isEmpty() && shownDossier.isNotEmpty()) item(key = "empty-tab") {
+                    HintText(if (key == DOS_KEYS[0]) "Nothing in your dossier today." else "No dossier tasks here.")
+                }
+                items(shown, key = { "d${it.id}" }) { t ->
+                    // A missed copy in its Extra days: the same task on its own day, with a red late chip.
+                    val late = lateOf[t.id]
+                    val rowDay = late?.date ?: day
+                    val isToday = t.isOn(day) || late != null
                     Box(Modifier.animateItem()) {
                     DossierRow(
                         t = t,
-                        day = day,
-                        rec = records[DossierStore.key(t.id, day)],
+                        day = rowDay,
+                        rec = if (isToday) records[DossierStore.key(t.id, rowDay)] else null,
                         now = now,
                         showScore = true,
-                        onTick = { dossierTick(t) },
-                        onWhy = { whyFor = t },
+                        today = isToday,
+                        lateChip = late?.chip,
+                        onTick = { if (isToday) dossierTick(t, rowDay) },
+                        onWhy = { if (isToday) whyFor = t to rowDay },
                         onOpen = { historyFor = t },
                         onEdit = { editDossier = t }.takeUnless { TeamDossier.webOnly() || TeamDossier.isTeam(ctx, t.id) },
                         onDelete = { deleteDossier(t) }.takeUnless { TeamDossier.webOnly() || TeamDossier.isTeam(ctx, t.id) },
                         onStar = { DossierStore.setStar(t.id, !t.starred) },
                         highlighted = -t.id == highlightId,
                     )
-                    }
-                }
-                if (notToday.isNotEmpty()) {
-                    item(key = "not-today") {
-                        Text(
-                            if (OffDays.isOff(day)) "Weekly off day · ${notToday.size} paused" else "Not today · ${notToday.size}",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 4.dp)
-                        )
-                    }
-                    items(notToday, key = { "n${it.id}" }) { t ->
-                        Box(Modifier.animateItem()) {
-                        DossierRow(
-                            t = t,
-                            day = day,
-                            rec = null,
-                            now = now,
-                            showScore = true,
-                            today = false,
-                            onTick = {},
-                            onWhy = {},
-                            onOpen = { historyFor = t },
-                            onEdit = { editDossier = t }.takeUnless { TeamDossier.webOnly() || TeamDossier.isTeam(ctx, t.id) },
-                            onDelete = { deleteDossier(t) }.takeUnless { TeamDossier.webOnly() || TeamDossier.isTeam(ctx, t.id) },
-                            onStar = { DossierStore.setStar(t.id, !t.starred) },
-                            highlighted = -t.id == highlightId,
-                        )
-                        }
                     }
                 }
             }
@@ -817,8 +827,8 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
             onDismiss = { newPickFor = null }
         )
     }
-    whyFor?.let { t ->
-        WhyNotSheet(t = t, day = day, rec = records[DossierStore.key(t.id, day)], onDismiss = { whyFor = null })
+    whyFor?.let { (t, d) ->
+        WhyNotSheet(t = t, day = d, rec = records[DossierStore.key(t.id, d)], onDismiss = { whyFor = null })
     }
     historyFor?.let { t ->
         DossierHistoryDialog(
@@ -885,6 +895,9 @@ private fun KindTabs(selected: Int, oneTimeLabel: String, dossierLabel: String, 
     val kinds = listOf(MyTasksUi.ONE_TIME, MyTasksUi.DOSSIER)
     BoxTabs(listOf(oneTimeLabel, dossierLabel), kinds.indexOf(selected).coerceAtLeast(0), { onSelect(kinds[it]) }, modifier)
 }
+
+/** 10 Dec (DG-P3) The Dossier tabs' page keys: Today · All · Daily · Weekly · Monthly. */
+private val DOS_KEYS = listOf("d:today", "d:all", "d:daily", "d:weekly", "d:monthly")
 
 /** The round tick box. Ticking fills it with a soft pop, draws the check in and gives a light buzz. */
 @Composable
@@ -1076,6 +1089,8 @@ private fun DossierRow(
     onDelete: (() -> Unit)?,
     onStar: (() -> Unit)? = null,
     highlighted: Boolean = false,
+    /** 10 Dec (DG3) "1 day late" / "2 days late" / "Last day": a missed copy in its Extra days to finish. */
+    lateChip: String? = null,
 ) {
     var open by remember { mutableStateOf(false) }
     val done = rec?.done == true
@@ -1088,6 +1103,7 @@ private fun DossierRow(
     // THE card: the time as a chip (red once it was due), how often, and its marks; tap opens History · Edit · Delete.
     val chips = buildList {
         add(RowChip(t.frequency, ChipTone.MUTED))
+        if (lateChip != null && !done) add(RowChip(lateChip, ChipTone.RED))
         // The note shows only when the card is open; this chip says there is one.
         if (t.note.isNotBlank()) add(RowChip("📝 note", ChipTone.MUTED))
         when {
@@ -1237,7 +1253,8 @@ private fun WhyNotSheet(t: DossierTask, day: LocalDate, rec: DossierRecord?, onD
                 }
             }
             Text(
-                "Saved in this task's History. You can change it until 3:00 AM. If you tick the task later, the reason is removed.",
+                (if (TeamDossier.isTeam(ctx, t.id)) "It goes to ${TeamRepo.me.value?.managers?.firstOrNull()?.let { TeamRepo.member(it)?.first } ?: TeamDossier.ownerFirst()}, who accepts it (not counted) or rejects it (Not done). " else "") +
+                    "Saved in this task's History. You can change it until the task locks. If you tick the task later, the reason is removed.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1245,6 +1262,7 @@ private fun WhyNotSheet(t: DossierTask, day: LocalDate, rec: DossierRecord?, onD
                 Button(
                     onClick = {
                         if (!DossierStore.tick(t.id, day)) TeamDossier.lockedToast(ctx)
+                        else if (rec?.reason.orEmpty().isNotBlank() && TeamDossier.isTeam(ctx, t.id)) DossierReasons.send(ctx, t, day, "")
                         onDismiss()
                     },
                     modifier = Modifier.weight(1f).height(48.dp),
@@ -1259,6 +1277,9 @@ private fun WhyNotSheet(t: DossierTask, day: LocalDate, rec: DossierRecord?, onD
                     onClick = {
                         if (!DossierStore.setReason(t.id, day, reason)) {
                             TeamDossier.lockedToast(ctx)
+                        } else if (TeamDossier.isTeam(ctx, t.id)) {
+                            // DG-P4 The reason goes to the person he reports to, who accepts or rejects it.
+                            DossierReasons.send(ctx, t, day, reason)
                         }
                         onDismiss()
                     },
