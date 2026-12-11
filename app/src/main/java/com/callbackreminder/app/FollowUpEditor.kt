@@ -541,7 +541,7 @@ internal fun ArrowCard(icon: @Composable () -> Unit, title: String, subtitle: St
  * task being moved here: it leaves My tasks on Save. [onMoveToMyTasks] and [extras] are kept for the callers.
  */
 @Composable
-fun FollowUpDialog(
+internal fun FollowUpDialog(
     onDismiss: () -> Unit,
     linkId: Long = 0L,
     item: ToScheduleItem? = null,
