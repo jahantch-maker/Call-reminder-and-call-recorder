@@ -37,7 +37,7 @@ internal fun FollowUpCardSheet(isCall: Boolean, id: Long, now: Long, onDismiss: 
         Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 24.dp + navBarMissing())) {
             onShowInList?.let { Box(Modifier.padding(bottom = 8.dp)) { ShowInListLink("Follow-ups", it) } }
             if (e == null) LaunchedEffect(Unit) { onDismiss() } else fu.Card(e, RowPos.SINGLE, now, e.call?.starred ?: false)
-            SnackbarHost(snack)
+            SwipeSnackbarHost(snack)
         }
     }
     fu.Sheets()
@@ -71,7 +71,7 @@ internal fun CalMyTaskSheet(taskId: Long, now: Long, onDismiss: () -> Unit, onSh
                 onMoveToFollowUps = { my.moveFor = t },
                 onDelete = { my.delete(t); onDismiss() },
             )
-            SnackbarHost(snack)
+            SwipeSnackbarHost(snack)
         }
     }
     my.Sheets()

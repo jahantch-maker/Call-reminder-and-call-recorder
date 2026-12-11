@@ -432,7 +432,7 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = { SnackbarHost(snack) },
+        snackbarHost = { SwipeSnackbarHost(snack) },
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { newKind = sub },
@@ -1837,7 +1837,7 @@ fun DossierReviewScreen(
     val callsOverdue = calls.count { !it.done && it.dueAt <= now }
     val textsToReview = texts.count { !it.done && it.review != null }
 
-    Scaffold(containerColor = MaterialTheme.colorScheme.background, snackbarHost = { SnackbarHost(snack) }) { padding ->
+    Scaffold(containerColor = MaterialTheme.colorScheme.background, snackbarHost = { SwipeSnackbarHost(snack) }) { padding ->
         LazyColumn(
             contentPadding = PaddingValues(
                 start = 16.dp,

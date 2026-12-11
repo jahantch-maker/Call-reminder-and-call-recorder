@@ -620,6 +620,8 @@ internal fun MyTaskDialog(
     /** A new task's note to start with ("What's left?" of a next part). */
     initialNote: String = "",
     @Suppress("UNUSED_PARAMETER") extras: TaskExtras? = null,
+    /** 11 Dec (PHONE12) Photos / voice notes shared from WhatsApp: each new batch joins Details. */
+    incoming: List<WindowMedia> = emptyList(),
 ) {
     val ctx = LocalContext.current
     val savedOutside = LocalSavedOutside.current
@@ -635,6 +637,7 @@ internal fun MyTaskDialog(
     var note by remember { mutableStateOf(existing?.note ?: initialNote) }
     var writeOpen by remember { mutableStateOf(note.isNotBlank()) }
     var media by remember { mutableStateOf(oldMedia) }
+    LaunchedEffect(incoming) { if (incoming.isNotEmpty()) media = media + incoming.filter { it !in media } }
     var due by remember { mutableLongStateOf(existing?.dueAt ?: initialDue) }
     var length by remember { mutableIntStateOf(existing?.durationMin ?: initialLength) }
     var whenOpen by remember { mutableStateOf(due <= 0L) }

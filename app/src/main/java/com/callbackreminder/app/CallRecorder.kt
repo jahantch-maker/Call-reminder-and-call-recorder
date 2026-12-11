@@ -278,7 +278,10 @@ object CallRecorder {
             }
             return true
         }
-        if (!test && !enabled(app, whatsApp)) return false
+        if (!test && !enabled(app, whatsApp)) {
+            if (!TeamAccess.recordingAllowed()) note(app, "Not recorded: call recording is turned off by the office.")
+            return false
+        }
         if (ContextCompat.checkSelfPermission(app, Manifest.permission.RECORD_AUDIO) !=
             PackageManager.PERMISSION_GRANTED
         ) {

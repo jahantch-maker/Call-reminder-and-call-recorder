@@ -139,6 +139,7 @@ internal class FuController(
     fun removeTime(e: FuEntry) {
         val undo = undoFor(e)
         val item = FollowUps.removeTime(ctx, e.call, e.text)
+        TeamLinks.timeOff(ctx, item.linkId)
         openKey = null
         scope.offerUndo(snack, "Time removed · texts paused · now No date") {
             ToScheduleStore.remove(item.id)

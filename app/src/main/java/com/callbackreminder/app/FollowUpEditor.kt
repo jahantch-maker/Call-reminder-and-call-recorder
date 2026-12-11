@@ -541,7 +541,7 @@ internal fun ArrowCard(icon: @Composable () -> Unit, title: String, subtitle: St
  * task being moved here: it leaves My tasks on Save. [onMoveToMyTasks] and [extras] are kept for the callers.
  */
 @Composable
-fun FollowUpDialog(
+internal fun FollowUpDialog(
     onDismiss: () -> Unit,
     linkId: Long = 0L,
     item: ToScheduleItem? = null,
@@ -559,6 +559,8 @@ fun FollowUpDialog(
     nextPartOf: TeamTask? = null,
     nextPartLeft: String = "",
     onNextPartDone: () -> Unit = {},
+    /** 11 Dec (PHONE12) Photos / voice notes shared from WhatsApp: each new batch joins Details. */
+    incoming: List<WindowMedia> = emptyList(),
 ) {
     val ctx = LocalContext.current
     val savedOutside = LocalSavedOutside.current
@@ -660,6 +662,7 @@ fun FollowUpDialog(
             .map { WindowMedia(it.kind, null, it.durMs, it.at) } else emptyList()
     }
     var media by remember { mutableStateOf(oldMedia) }
+    LaunchedEffect(incoming) { if (incoming.isNotEmpty()) media = media + incoming.filter { it !in media } }
     var sentMedia by remember { mutableStateOf<List<WindowMedia>>(emptyList()) }
     if (timelineTask != null) androidx.compose.runtime.DisposableEffect(timelineTask.id) {
         val reg = TeamRepo.watchMsgs(timelineTask.id) { msgs ->

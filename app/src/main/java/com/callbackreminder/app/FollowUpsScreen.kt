@@ -445,7 +445,7 @@ private fun FollowUpsAll(
 
     Scaffold(
         containerColor = cs.background,
-        snackbarHost = { SnackbarHost(snack) },
+        snackbarHost = { SwipeSnackbarHost(snack) },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { showNew = true },
@@ -824,7 +824,7 @@ internal fun FollowUpCard(
                 }
                 add(RowLink("Edit", onClick = onEdit))
                 if (e.inReview) add(RowLink("Review later", onClick = onReviewLater))
-                if (!e.inReview && teamTask == null) add(RowLink("Remove time", onClick = onRemoveTime))
+                if (!e.inReview && (teamTask == null || giver)) add(RowLink("Remove time", onClick = onRemoveTime))
                 if (teamTask == null) add(RowLink("Move to My tasks", onClick = onMove))
                 if (text != null && WebRules.smsOn(ctx)) add(RowLink("Texts", onClick = { onTexts(text) }))
                 add(RowLink("Delete", danger = true, onClick = delete))

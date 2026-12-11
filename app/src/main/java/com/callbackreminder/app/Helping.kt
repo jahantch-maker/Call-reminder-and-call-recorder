@@ -170,10 +170,16 @@ object HelpRepo {
             _seen.value = p.all.mapNotNull { (k, v) -> (v as? Long)?.let { k to it } }.toMap()
         }
         _threads.value = list
+        // 11 Dec (PHONE14) What was already announced is kept on the phone, so an ask that came while the app was closed
+        // still notifies at the next start (the first-ever start only remembers, so old talks don't all ring at once).
+        val toldP = c.applicationContext.getSharedPreferences("help_told", Context.MODE_PRIVATE)
+        val fresh = toldP.all.isEmpty()
+        if (first) toldP.all.forEach { (k, v) -> (v as? Long)?.let { told[k] = it } }
         for (t in list) {
             val prev = told[t.id]
             told[t.id] = t.lastMsgAt
-            if (first || prev == null && t.lastMsgAt == 0L) continue
+            if (fresh || prev == null && t.lastMsgAt == 0L) continue
+            if (prev == null && t.lastMsgAt <= (_seen.value[t.id] ?: 0L)) continue
             if (t.lastMsgAt <= (prev ?: 0L) || t.lastMsgBy == me || t.lastMsgBy.isEmpty()) continue
             if (HelpUi.openThread.value == t.id) continue
             val mineAsHelper = t.helper(me)
@@ -185,6 +191,7 @@ object HelpRepo {
             )
         }
         first = false
+        toldP.edit().apply { putLong("_init", 1L); list.forEach { putLong(it.id, it.lastMsgAt) } }.apply()
         watchHelped(c, list, me)
         if (!started) {
             started = true

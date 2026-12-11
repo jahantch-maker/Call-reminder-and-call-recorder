@@ -419,7 +419,7 @@ fun CalendarScreen(resumeKey: Int, onOpenSearch: () -> Unit, onOpenSettings: () 
                     onChange = { bestFit = it },
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp)
                 )
-                SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(bottom = ToggleSpace))
+                SwipeSnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(bottom = ToggleSpace))
             }
         }
     }

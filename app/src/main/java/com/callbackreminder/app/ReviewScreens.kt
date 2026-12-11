@@ -737,6 +737,7 @@ fun ReviewSessionScreen(resumeKey: Int, onBack: () -> Unit) {
                     val c = call ?: link.takeIf { it != 0L }?.let { FollowUps.call(it) }
                     val t = text ?: link.takeIf { it != 0L }?.let { FollowUps.text(it) }
                     val parked = FollowUps.removeTime(ctx, c, t)
+                    TeamLinks.timeOff(ctx, parked.linkId)
                     val f: () -> Unit = { ToScheduleStore.remove(parked.id) }
                     f
                 }
@@ -802,7 +803,7 @@ fun ReviewSessionScreen(resumeKey: Int, onBack: () -> Unit) {
                 ReviewSession.Status.ENDED -> SessionSummary(
                     s,
                     offerUndo = { msg, undo -> scope.offerUndo(snack, msg, undo) },
-                    snackHost = { SnackbarHost(snack) },
+                    snackHost = { SwipeSnackbarHost(snack) },
                     onClose = { ReviewSession.clear(ctx); onBack() },
                     modifier = Modifier.weight(1f),
                 )
@@ -877,7 +878,7 @@ fun ReviewSessionScreen(resumeKey: Int, onBack: () -> Unit) {
                             }
                         }
                     }
-                    SnackbarHost(snack)
+                    SwipeSnackbarHost(snack)
                     Button(
                         onClick = { ReviewSession.skipGroup(ctx); tick++ },
                         modifier = Modifier.fillMaxWidth().height(48.dp),
@@ -901,7 +902,7 @@ fun ReviewSessionScreen(resumeKey: Int, onBack: () -> Unit) {
                         }
                     }
                     // Undo shows here, above the card, never over it.
-                    SnackbarHost(snack)
+                    SwipeSnackbarHost(snack)
                     SessionCard(
                         item = item,
                         awaiting = s.awaiting == item.key,
@@ -1122,11 +1123,14 @@ private fun timeIconsOf(n: ReviewItem) = when (n.kind) {
     else -> TimeIcons.NONE
 }
 
-/** ⊘ Remove time on the session card: a timed My task, or a late follow-up of your own (not a team task). */
+/**
+ * ⊘ Remove time on the session card: a timed My task, or a late follow-up of your own. 11 Dec (PHONE9) also one you
+ * gave someone: only your call-back goes to No date, his deadline stays. Not a task passed down to you.
+ */
 private fun canRemoveTime(ctx: android.content.Context, item: ReviewItem): Boolean = when (item.kind) {
     ReviewItem.Kind.MY_TASK -> true
     ReviewItem.Kind.CALL, ReviewItem.Kind.TEXT ->
-        !(TeamRepo.activeNow && reviewTeamTask(ctx, item, TeamRepo.tasks.value) != null)
+        !TeamRepo.activeNow || reviewTeamTask(ctx, item, TeamRepo.tasks.value).let { it == null || it.fromUid == TeamRepo.uid }
     else -> false
 }
 

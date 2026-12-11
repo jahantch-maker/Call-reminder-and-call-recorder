@@ -236,7 +236,9 @@ object TeamMedia {
         try {
             // Notes from v0.42 on are ADTS AAC (they can be paused and continued), older ones MP4.
             val adts = bytes.size > 1 && bytes[0] == 0xFF.toByte() && (bytes[1].toInt() and 0xF0) == 0xF0
-            val f = File(dir(c), if (adts) "play.aac" else "play.m4a")
+            // 11 Dec (PHONE12) WhatsApp voice notes shared in are Ogg Opus.
+            val ogg = bytes.size > 3 && bytes[0] == 'O'.code.toByte() && bytes[1] == 'g'.code.toByte() && bytes[2] == 'g'.code.toByte() && bytes[3] == 'S'.code.toByte()
+            val f = File(dir(c), if (adts) "play.aac" else if (ogg) "play.ogg" else "play.m4a")
             f.writeBytes(bytes)
             val p = MediaPlayer()
             p.setDataSource(f.absolutePath)

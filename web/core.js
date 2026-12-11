@@ -66,7 +66,7 @@
     ["giveAll", "Give tasks to everyone", "Every seat, owners too", false],
     ["giveDown", "Give tasks down his branch", "", true],
     ["giveSide", "Give tasks sideways", "Colleagues with the same head", true],
-    ["callRec", "Call recording", "Stays on his phone", false],
+    ["callRec", "Call recording", "Stays on his phone", true],   // 11 Dec (PHONE16) on for everyone unless switched off
     ["sms", "Text messages", "His own SMS follow-ups on the phone", false],
     ["fuBefore", "Remind before his deadline", "Follow-ups to a team member", true],
     ["fuFree", "See team member's free slots", "Under “I pick” on a follow-up", false],
@@ -108,7 +108,7 @@
     { name: "Store Keeper", app: {}, portal: {} },
   ];
   /** "Owner" is a normal designation (for the company's owners); the app owner is a separate role on a seat. */
-  const OWNER_DESIG = (() => { const app = {}; RB.APP_SW.forEach((x) => (app[x[0]] = x[0] !== "callRec")); return { name: "Owner", app, portal: { app: "view", appScope: "all", meetings: "edit", team: "edit", docs: "edit", settings: "edit", settingsTabs: RB.SET_TABS.map((t) => t[0]) } }; })();
+  const OWNER_DESIG = (() => { const app = {}; RB.APP_SW.forEach((x) => (app[x[0]] = true)); return { name: "Owner", app, portal: { app: "view", appScope: "all", meetings: "edit", team: "edit", docs: "edit", settings: "edit", settingsTabs: RB.SET_TABS.map((t) => t[0]) } }; })();
   RB.desigList = () => { const l = D.desig && D.desig.list && D.desig.list.length ? D.desig.list : SEED_DESIG; return l.some((d) => d.name === "Owner") ? l : l.concat([OWNER_DESIG]); };
   /** v0.49.4 Departments come from one list (no typing per seat). Until it is saved, the ones already typed on seats. */
   RB.deptList = () => {
@@ -130,7 +130,7 @@
     const set = Object.assign({}, DEF_SET, ds.set || {}, ov.set || {});
     // 28 Nov (B5) Which phone settings the office locks (🔒) or leaves as his choice (📱).
     const lock = Object.assign({}, RB.DEF_LOCK || {}, ds.lock || {}, ov.lock || {});
-    if (owner) { Object.keys(app).forEach((k) => (app[k] = k === "callRec" ? false : true)); RB.SECTIONS.forEach(([k]) => (portal[k] = k === "app" ? "view" : "edit")); portal.appScope = "all"; portal.teamTabs = RB.TEAM_TABS.map((t) => t[0]); portal.settingsTabs = RB.SET_TABS.map((t) => t[0]); }
+    if (owner) { Object.keys(app).forEach((k) => (app[k] = true)); RB.SECTIONS.forEach(([k]) => (portal[k] = k === "app" ? "view" : "edit")); portal.appScope = "all"; portal.teamTabs = RB.TEAM_TABS.map((t) => t[0]); portal.settingsTabs = RB.SET_TABS.map((t) => t[0]); }
     const changed = {};
     Object.keys(ov.app || {}).forEach((k) => { if ((ov.app[k]) !== (Object.assign({}, DEF_APP, ds.app || {})[k])) changed["app." + k] = 1; });
     Object.keys(ov.portal || {}).forEach((k) => { if (JSON.stringify(ov.portal[k]) !== JSON.stringify(Object.assign({}, DEF_PORTAL, ds.portal || {})[k])) changed["portal." + k] = 1; });

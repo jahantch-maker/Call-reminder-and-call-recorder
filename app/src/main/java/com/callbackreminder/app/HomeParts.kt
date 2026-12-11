@@ -127,7 +127,7 @@ internal fun NoticeBody(n: HomeNotice, modifier: Modifier, onLater: () -> Unit) 
     ) {
         Column {
             Text(n.title, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
-            if (n.sub.isNotBlank()) Text(n.sub, fontSize = 12.5.sp, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+            if (n.sub.isNotBlank()) Text(n.sub, fontSize = 12.5.sp, color = cs.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
             n.progress?.let { p ->
                 Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(cs.onSurface.copy(alpha = 0.06f))) {
                     Box(Modifier.fillMaxWidth(p.coerceIn(0f, 1f)).fillMaxHeight().background(Color(0xFFE5484D)))
@@ -459,7 +459,7 @@ fun DaysScreen(resumeKey: Int, onBack: () -> Unit, onOpenItem: (WorkItem) -> Uni
         if (page == 2) { kotlinx.coroutines.delay(150L); lists[2].revealKey("d-$d") }
     }
     val cs = MaterialTheme.colorScheme
-    Scaffold(containerColor = cs.background, snackbarHost = { SnackbarHost(snack) }) { padding ->
+    Scaffold(containerColor = cs.background, snackbarHost = { SwipeSnackbarHost(snack) }) { padding ->
         Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding())) {
             Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }

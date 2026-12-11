@@ -370,7 +370,7 @@ fun PersonScreen(resumeKey: Int, onBack: () -> Unit, onOpenItem: (WorkItem) -> U
     val personSnack = remember { androidx.compose.material3.SnackbarHostState() }
     val schedActions = remember(personSnack) { SchedActions(personScope, personSnack) }
 
-    Scaffold(containerColor = MaterialTheme.colorScheme.background, snackbarHost = { androidx.compose.material3.SnackbarHost(personSnack) }) { padding ->
+    Scaffold(containerColor = MaterialTheme.colorScheme.background, snackbarHost = { SwipeSnackbarHost(personSnack) }) { padding ->
         LazyColumn(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 32.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)

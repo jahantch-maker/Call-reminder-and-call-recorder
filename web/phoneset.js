@@ -81,7 +81,7 @@
       ["Hold to call", [{ id: "hold", t: "Hold to call", c: "sel", o: [[0, "Off"], [500, "0.5s"], [1000, "1s"], [1500, "1.5s"]], n: (v) => (v > 0 && v < 10 ? Math.min(v * 1000, 1500) : v), d: "“Call again” on the popups calls only when he holds it." }]],
       ["Try it out", [po("See the popup")]] ] },
     { id: "rec", title: "Call recording", grp: "CALLS & TEXTS", ic: "mic", tone: "#E5566A", desc: "Recording his calls. Recordings never leave his phone.", cards: [
-      ["Allowed", [{ id: "callRec", g: "app", t: "Call recording allowed", c: "sw", k: "web", d: "On: call recording is allowed; he still has to turn it on in his own phone. Off: no call recording." }]],
+      ["Allowed", [{ id: "callRec", g: "app", t: "Call recording allowed", c: "sw", k: "web", d: "On: call recording is allowed; he still has to turn it on in his own phone. Off: no call recording, and his phone says “Turned off by the office”. Starts on for everyone, the app owner always on (11 Dec)." }]],
       ["Permissions", [po("Microphone"), po("Accessibility service")]],
       ["Using a bank app?", [po("Switch off for banking")]],
       ["Recording", [{ id: "recPhone", t: "Record phone calls", c: "sw" }, { id: "recWa", t: "Record WhatsApp calls", c: "sw" },

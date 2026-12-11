@@ -74,7 +74,7 @@ data class TeamMember(
     val signedOut: Boolean = false,
 ) {
     /** One app switch from the portal's Access page; [legacy] is what applies until the portal has set any. */
-    fun can(key: String, legacy: Boolean): Boolean = if (role == Team.OWNER && key != "callRec") true else appPerms?.get(key) ?: legacy
+    fun can(key: String, legacy: Boolean): Boolean = if (role == Team.OWNER) true else appPerms?.get(key) ?: legacy
 
     /** Every number of his, Main first: any of them is him. */
     val numbers: List<String> get() = (listOf(phone) + more).filter { it.isNotBlank() }.distinctBy { it.filter(Char::isDigit).takeLast(9) }
@@ -598,15 +598,15 @@ object TeamRepo {
                 val fromServer = !s.metadata.isFromCache
                 scope.launch { CrashLog.guard(appCtx, "Team sync") { TeamSync.apply(appCtx, list, foreground, complete = fromServer) } }
             },
-            // v0.53 Tasks he asks help for or helps with. An error (rules not updated yet) is ignored: it must never restart the rest.
-            team.collection("helps").whereArrayContains("viewers", me).addSnapshotListener { s, e ->
-                if (e != null || s == null) return@addSnapshotListener
+            // v0.53 Tasks he asks help for or helps with. An error never restarts the rest; 11 Dec (PHONE14) this one attaches again by itself.
+            team.collection("helps").whereArrayContains("viewers", me).healingListener { s, e ->
+                if (e != null || s == null) return@healingListener
                 scope.launch { CrashLog.guard(appCtx, "Help sync") { HelpRepo.onSnapshot(appCtx, s.documents) } }
             },
             // His Dossier, as the Owner set it.
-            team.collection("dossier").document(me).addSnapshotListener { s, _ ->
+            team.collection("dossier").document(me).healingListener { s, _ ->
                 // No document yet: from the server it means he has no blocks (update day still clears his own tasks).
-                if (s == null || (!s.exists() && s.metadata.isFromCache)) return@addSnapshotListener
+                if (s == null || (!s.exists() && s.metadata.isFromCache)) return@healingListener
                 val blocks = (s.get("blocks") as? List<*>)?.mapNotNull { (it as? Map<*, *>)?.let(TeamBlock::of) } ?: emptyList()
                 scope.launch { CrashLog.guard(appCtx, "Team dossier") { TeamDossier.apply(appCtx, blocks) } }
             },
@@ -1659,7 +1659,7 @@ object TeamRepo {
     /** 6 Dec A task you help on (not in your own list): read straight from its document. */
     fun watchTask(taskId: String, onChange: (TeamTask?) -> Unit): ListenerRegistration? {
         if (teamId == null) return null
-        return tasksRef().document(taskId).addSnapshotListener { s, _ -> onChange(s?.takeIf { it.exists() }?.let { taskOf(it) }) }
+        return tasksRef().document(taskId).healingListener { s, _ -> onChange(s?.takeIf { it.exists() }?.let { taskOf(it) }) }
     }
 
     /** [all]: every message (a helper is not on each message's viewers list; the rules let him read them all). */

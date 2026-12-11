@@ -33,11 +33,11 @@ object DossierLate {
     /** config/meeting › perf.extra, written by the website. */
     fun listen(c: Context, team: DocumentReference): ListenerRegistration {
         val ctx = c.applicationContext
-        return team.collection("config").document("meeting").addSnapshotListener { s, _ ->
-            val m = ((s?.get("perf") as? Map<*, *>)?.get("extra") as? Map<*, *>) ?: return@addSnapshotListener
+        return team.collection("config").document("meeting").healingListener { s, _ ->
+            val m = ((s?.get("perf") as? Map<*, *>)?.get("extra") as? Map<*, *>) ?: return@healingListener
             fun n(k: String, d: Int) = ((m[k] as? Number)?.toInt() ?: d).coerceIn(0, 10)
             val e = Extra(n("w", 4), n("w2", 4), n("w34", 4), n("m", 5))
-            if (e == extra.value) return@addSnapshotListener
+            if (e == extra.value) return@healingListener
             extra.value = e
             p(ctx).edit().putString("extra", JSONObject(mapOf("w" to e.w, "w2" to e.w2, "w34" to e.w34, "m" to e.m)).toString()).apply()
             DossierStore.tasks.value.forEach { TaskAlarms.scheduleDossier(ctx, it) }
@@ -141,12 +141,12 @@ object DossierReasons {
     )
 
     fun listen(team: DocumentReference, me: String): List<ListenerRegistration> = listOf(
-        team.collection("dosReasons").whereEqualTo("uid", me).addSnapshotListener { s, _ ->
-            s ?: return@addSnapshotListener
+        team.collection("dosReasons").whereEqualTo("uid", me).healingListener { s, _ ->
+            s ?: return@healingListener
             mine.value = s.documents.associate { "${it.getString("block")}|${it.getString("date")}" to it.getString("state").orEmpty() }
         },
-        team.collection("dosReasons").whereEqualTo("to", me).addSnapshotListener { s, _ ->
-            s ?: return@addSnapshotListener
+        team.collection("dosReasons").whereEqualTo("to", me).healingListener { s, _ ->
+            s ?: return@healingListener
             toMe.value = s.documents.map(::of).filter { it.state.isEmpty() && it.reason.isNotBlank() && it.uid != me }.sortedBy { it.date + it.minute }
         },
     )

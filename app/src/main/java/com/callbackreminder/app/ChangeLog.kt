@@ -29,6 +29,22 @@ object ChangeLog {
 
     val entries = listOf(
         Entry(
+            "0.72.0", "11 Dec",
+            new = listOf(
+                "Share photos or voice notes to RB360 and start a new task or follow-up with them already attached; share more into the same task before saving",
+                "Swipe the Saved and Undo bars away to the left or right",
+                "Remove time also works on a follow-up for a task you gave someone (only your call-back moves to No date)",
+                "When a task you passed on comes back done, it goes up only after you press Received ✓",
+            ),
+            fixed = listOf(
+                "A task sent back with Not done yet no longer comes back as Done by itself a few minutes later",
+                "Help asks (@mentions) arrive again without closing the app",
+                "Searching the team list shows each person's own photo",
+                "Call recording works again when the office allows it, and says so when it doesn't",
+                "Home notices show their full text",
+            ),
+        ),
+        Entry(
             "0.71.1", "10 Dec",
             new = emptyList(),
             fixed = listOf(
