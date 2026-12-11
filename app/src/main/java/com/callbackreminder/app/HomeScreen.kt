@@ -170,16 +170,16 @@ fun HomeScreen(
             progress = (4 - status.missingRequired) / 4f, hide = false))
         newerVersion?.let { v -> add(HomeNotice("update-${v.name}", "⬆️ Update ready", v.name, HomeNotice.AMBER, "Update now", onOpenUpdate)) }
         if (status.requiredOk && (!status.callPhone || !status.notificationAccess) && AppSettings.get(ctx, SetupBannerUi.SHOW_CALL_DIRECT))
-            add(HomeNotice("tip-call", "📞 New: call directly + WhatsApp calls", "", HomeNotice.BLUE, "Open setup", onOpenSetup))
+            add(HomeNotice("tip-call", "📞 New: call directly + WhatsApp calls", "Calls start in one tap. After a WhatsApp call, you get the call-back popup.", HomeNotice.BLUE, "Open setup", onOpenSetup))
         if (status.requiredOk && !status.recordingReady && AppSettings.get(ctx, AppSettings.REC_PHONE))
-            add(HomeNotice("tip-rec", "🎙️ New: call recording", "", HomeNotice.BLUE, "Set up", onOpenRecordingSettings))
+            add(HomeNotice("tip-rec", "🎙️ New: call recording", "Record your calls and play them later in Recordings.", HomeNotice.BLUE, "Set up", onOpenRecordingSettings))
     }
     val snack = remember { SnackbarHostState() }
 
     PullRefresh(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = { SnackbarHost(snack) },
+        snackbarHost = { SwipeSnackbarHost(snack) },
     ) { padding ->
         LazyColumn(
             contentPadding = PaddingValues(

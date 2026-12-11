@@ -76,7 +76,7 @@ object MeetingPoints {
 
     /** His own points still waiting for a meeting, newest first. */
     fun listen(uid: String, onChange: (List<Point>) -> Unit): ListenerRegistration? =
-        coll()?.whereEqualTo("by", uid)?.addSnapshotListener { s, _ ->
+        coll()?.whereEqualTo("by", uid)?.healingListener { s, _ ->
             onChange(s?.documents.orEmpty().filter { it.getString("status") == "open" }
                 .map { Point(it.id, it.getString("text").orEmpty(), it.getLong("at") ?: 0L) }.sortedByDescending { it.at })
         }

@@ -12,10 +12,10 @@ object TeamAccess {
         return if (me == null || !me.active) legacy else me.can(key, legacy)
     }
 
-    /** "Call recording": OFF for Rafiq Builders members unless the portal turns it on; individual users record as before. */
+    /** "Call recording": 11 Dec (PHONE16) on for everyone unless the portal switches it off; individual users record as before. */
     fun recordingAllowed(): Boolean {
         val me = TeamRepo.me.value ?: return true
         if (!me.active || me.seatId.isBlank()) return true
-        return me.can("callRec", false)
+        return me.can("callRec", true)
     }
 }

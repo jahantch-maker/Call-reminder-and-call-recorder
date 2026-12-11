@@ -174,7 +174,12 @@ fun SavedChipHost(outside: Boolean = false, onGone: () -> Unit = {}) {
                 .offset(y = -lift)
                 .width(w)
                 .height(h)
-                .graphicsLayer { alpha = fade.value },
+                .graphicsLayer { alpha = fade.value }
+                // 11 Dec (PHONE11) Swipe it away left or right; over another app the popup closes with it.
+                .swipeAway {
+                    if (SavedChip.shown.value?.stamp == saved.stamp) SavedChip.shown.value = null
+                    if (outside) onGone()
+                },
         ) {
             Row(
                 Modifier.padding(start = 10.dp, end = 4.dp).graphicsLayer { alpha = ((p - 0.55f) / 0.45f).coerceIn(0f, 1f) },

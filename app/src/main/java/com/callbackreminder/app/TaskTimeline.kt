@@ -263,7 +263,7 @@ fun TaskTimelineWindow(
                     }
                     FloatingDayChip(list, rows, Modifier.align(Alignment.TopCenter))
                 }
-                androidx.compose.material3.SnackbarHost(snack, Modifier.padding(horizontal = 12.dp))
+                SwipeSnackbarHost(snack, Modifier.padding(horizontal = 12.dp))
                 // The same message bar as the team Timeline and the Help chat (WhatsApp style, one slim row).
                 Column(Modifier.fillMaxWidth().background(cs.surface)) {
                     MentionPanel(launcher, draft) { draft = it }
@@ -277,13 +277,16 @@ fun TaskTimelineWindow(
                         ChatAttachButton(Icons.Rounded.PhotoCamera, "Add a photo", pickPhoto)
                         Spacer(Modifier.width(6.dp))
                         if (draft.text.isNotBlank()) ChatSendButton(onClick = {
-                            // Tagged people are asked to help and get the message; it stays in this Timeline too.
+                            // Tagged people are asked to help and get the message; it shows in this Timeline as the help
+                            // message. 11 Dec (PHONE14) Not also saved as a note, which showed it twice.
                             val body = draft.text.trim()
-                            launcher?.sendTagged(ctx, body)
-                            val n = TaskNote(System.currentTimeMillis(), TaskNotes.TEXT, body)
-                            TaskNotes.add(ctx, noteKey, n)
                             draft = androidx.compose.ui.text.input.TextFieldValue()
-                            added(n)
+                            if (launcher?.sendTagged(ctx, body) == true) tick++
+                            else {
+                                val n = TaskNote(System.currentTimeMillis(), TaskNotes.TEXT, body)
+                                TaskNotes.add(ctx, noteKey, n)
+                                added(n)
+                            }
                         }) else TeamHoldToRecord(onState = { recording = it }, onRecorded = { b, d ->
                             val n = TaskNote(System.currentTimeMillis(), TaskNotes.VOICE, durMs = d, wave = TeamMedia.waveFor(d))
                             TaskNotes.add(ctx, noteKey, n, b)

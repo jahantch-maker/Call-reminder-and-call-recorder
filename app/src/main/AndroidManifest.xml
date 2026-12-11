@@ -236,7 +236,8 @@
             android:exported="true"
             android:label="RB360"
             android:excludeFromRecents="true"
-            android:taskAffinity=""
+            android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.share"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

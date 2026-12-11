@@ -747,6 +747,9 @@ fun RecordingSettingsScreen(resumeKey: Int, onBack: () -> Unit, onOpenRecordings
         }
 
         SectionCard(title = "Recording", subtitle = "Records your calls and keeps them in the Recordings screen.") {
+            // 11 Dec (PHONE16) The office switched it off on the website: say so, never look on while nothing records.
+            if (!TeamAccess.recordingAllowed()) Text("⛔ Turned off by the office. Calls are not recorded, even with these switches on.",
+                color = MaterialTheme.colorScheme.error, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 6.dp))
             SwitchRow("Record phone calls", recPhone, lock = "recPhone") {
                 recPhone = it; AppSettings.set(ctx, AppSettings.REC_PHONE, it)
             }

@@ -46,21 +46,21 @@ object Seats {
     fun listen(c: Context, team: DocumentReference, changed: () -> Unit): List<ListenerRegistration> {
         val ctx = c.applicationContext
         return listOf(
-            team.collection("seats").addSnapshotListener { s, _ ->
-                s ?: return@addSnapshotListener
+            team.collection("seats").healingListener { s, _ ->
+                s ?: return@healingListener
                 _seats.value = s.documents.map(::seatOf)
                 seatsIn = true
                 changed()
             },
-            team.collection("config").document("designations").addSnapshotListener { s, _ ->
-                s ?: return@addSnapshotListener
+            team.collection("config").document("designations").healingListener { s, _ ->
+                s ?: return@healingListener
                 _timetables.value = (s.get("timetables") as? List<*>).orEmpty().mapNotNull { (it as? Map<*, *>)?.let(::timetableOf) }
                 _desigs.value = (s.get("list") as? List<*>).orEmpty().mapNotNull { ((it as? Map<*, *>)?.get("name") as? String) }
                 desigIn = true
                 changed()
             },
-            team.collection("config").document("holidays").addSnapshotListener { s, _ ->
-                s ?: return@addSnapshotListener
+            team.collection("config").document("holidays").healingListener { s, _ ->
+                s ?: return@healingListener
                 val days = (s.get("dates") as? List<*>).orEmpty().mapNotNull { ((it as? Map<*, *>)?.get("d") as? String) }.toSet()
                 holidays = days
                 p(ctx).edit().putString("holidays", days.joinToString(",")).apply()

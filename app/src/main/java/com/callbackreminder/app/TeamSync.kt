@@ -46,6 +46,9 @@ object TeamLinks {
     fun set(c: Context, key: String): MutableSet<String> = p(c).getStringSet(key, emptySet())!!.toMutableSet()
     fun putSet(c: Context, key: String, s: Set<String>) = p(c).edit().putStringSet(key, s).apply()
 
+    /** 11 Dec (PHONE9) He took the time off his own call-back for a task he gave: it stays in No date until the deadline changes. */
+    fun timeOff(c: Context, link: Long) { if (link != 0L) putSet(c, "timeOff", set(c, "timeOff") + link.toString()) }
+
     /** The team task a My task came from (null for your own tasks). */
     fun teamTaskOfMyTask(c: Context, myTaskId: Long): String? =
         map(c, "recv").entries.firstOrNull { it.value == myTaskId.toString() }?.key
@@ -177,6 +180,7 @@ object TeamSync {
             val given = TeamLinks.map(c, "given")
             // Plot files: staff never open the New plot file screen, so the SOP is read here once a plot step reaches the phone.
             if (PlotFiles.sop.value == null && tasks.any { it.plot && it.toUid == me }) TeamRepo.scope.launch { PlotFiles.loadSop() }
+            cutPassedInTeam(tasks, recvFu, given)
             for (t in tasks) {
                 val before = last[t.id]
                 // Plot files: the step's due time follows the doer's own working hours and off day.
@@ -354,7 +358,7 @@ object TeamSync {
                     // Waiting in To schedule (his date, or after Not done yet): it follows his deadline now.
                     // Only when his deadline is new, so a time you took away yourself stays away.
                     if (pending == null) {
-                        if (before == null || dueOf(before) != t.due || calls.isEmpty())
+                        if (before == null || dueOf(before) != t.due || (calls.isEmpty() && link.toString() !in TeamLinks.set(c, "timeOff")))
                             ToScheduleStore.items.value.firstOrNull { it.linkId == link }?.let { FollowUps.setTime(c, it, t.due) }
                     } else if (pending != null && pending.dueAt != t.due && (before == null || dueOf(before) != t.due)) {
                         ReminderStore.reschedule(pending.id, t.due, "${t.toFirst}'s date:")
@@ -575,6 +579,36 @@ object TeamSync {
         else ReminderStore.get(last.id)?.let { FollowUps.removeTime(c, it, null, "Not done yet · ${t.fromFirst}: pick a new date") }
     }
 
+    /** The team task he gave on [link] (his follow-up when he passed a task he got to a team member), or null. */
+    private fun subOf(link: String, given: Map<String, String>, tasks: List<TeamTask>): TeamTask? =
+        given.entries.firstOrNull { it.value == link }?.key?.let { id -> tasks.firstOrNull { it.id == id } }
+
+    /**
+     * 11 Dec (PHONE10) A task he got and passed on to a team member: his follow-up link is also that person's task. Once he
+     * presses Received ✓ on the person's part, the part is finished and leaves the task (its history stays): his Done goes
+     * up then, and a later Not done yet comes back to him alone as a plain My task, so he can pick anyone again. Before,
+     * the finished part kept closing his reopened call, and the task came back "Done by him" within minutes.
+     */
+    private fun cutPassedInTeam(tasks: List<TeamTask>, recvFu: MutableMap<String, String>, given: Map<String, String>) {
+        val byId = tasks.associateBy { it.id }
+        recvFu.entries.toList().forEach { (aId, link) ->
+            val sub = subOf(link, given, tasks)?.takeIf { it.status == Team.CHECKED } ?: return@forEach
+            val a = byId[aId] ?: return@forEach
+            if (a.open && reopenedAt(a) <= sub.checkedAt) {
+                // Received ✓ on the part, and nothing sent back since: his Done goes up; the cut follows next sync.
+                markDoneOnce(a)
+                return@forEach
+            }
+            if (a.open) {
+                // Sent back after the part was finished: his old call with that person goes; the task comes as a My task.
+                val l = link.toLongOrNull() ?: 0L
+                ReminderStore.items.value.filter { it.linkId == l && !it.done }.forEach { ReminderStore.markDone(it.id, linked = false) }
+                ToScheduleStore.items.value.filter { it.linkId == l }.forEach { ToScheduleStore.remove(it.id) }
+            }
+            recvFu.remove(aId)
+        }
+    }
+
     /** When the task was last sent back with "Not done yet" (0 if never). */
     private fun reopenedAt(t: TeamTask): Long =
         if (t.status != Team.REOPENED) 0L else t.events.filter { it.text.contains("Not done yet") }.maxOfOrNull { it.at } ?: 0L
@@ -658,7 +692,10 @@ object TeamSync {
                                 recvFu.remove(t.id)
                                 changed = true
                             }
-                        } else markDoneOnce(t)
+                        } else if (subOf(passed.toString(), given, TeamRepo.tasks.value).let { it == null || it.status == Team.CHECKED }) {
+                            // PHONE10 Passed to a team member: Done goes up only once he pressed Received ✓ on that part.
+                            markDoneOnce(t)
+                        }
                     }
                     continue
                 }

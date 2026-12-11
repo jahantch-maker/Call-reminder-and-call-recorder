@@ -40,6 +40,8 @@ private val photoCache = mutableMapOf<String, androidx.compose.ui.graphics.Image
 fun Avatar(text: String, size: Dp = 44.dp, photo: String = "") {
     val initial = text.trim().firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "#"
     val img by androidx.compose.runtime.produceState(photoCache[photo], photo) {
+        // 11 Dec (PHONE13) A row reused for another person (search, filter): show his photo, never the last one's.
+        value = photoCache[photo]
         if (photo.startsWith("https://") && !photoCache.containsKey(photo)) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             runCatching { java.net.URL(photo).openStream().use { android.graphics.BitmapFactory.decodeStream(it) }?.asImageBitmap() }.getOrNull()
         }.also { photoCache[photo] = it }

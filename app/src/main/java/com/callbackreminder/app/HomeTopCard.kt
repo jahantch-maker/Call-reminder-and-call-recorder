@@ -82,16 +82,16 @@ internal object HomeTop {
     fun listen(c: Context, team: DocumentReference, me: String): List<ListenerRegistration> {
         val ctx = c.applicationContext
         return listOf(
-            team.collection("config").document("home").addSnapshotListener { s, _ ->
-                s ?: return@addSnapshotListener
+            team.collection("config").document("home").healingListener { s, _ ->
+                s ?: return@healingListener
                 val order = (s.get("order") as? List<*>).orEmpty().mapNotNull { it as? String }.filter { it in setOf("an", "tp", "nt") }
                 cfg.value = HomeCfg(
                     an = s.getBoolean("an") ?: true, tp = s.getBoolean("tp") ?: true, nt = s.getBoolean("nt") ?: true,
                     order = (order + listOf("an", "tp", "nt")).distinct(), secs = ((s.getLong("secs") ?: 3L).toInt()).coerceIn(2, 60),
                 )
             },
-            team.collection("config").document("top3").addSnapshotListener { s, _ ->
-                s ?: return@addSnapshotListener
+            team.collection("config").document("top3").healingListener { s, _ ->
+                s ?: return@healingListener
                 fun people(k: String) = (s.get(k) as? List<*>).orEmpty().mapNotNull { (it as? Map<*, *>)?.let { m ->
                     TopPerson(m["uid"] as? String ?: "", m["name"] as? String ?: "", m["photo"] as? String ?: "", (m["rank"] as? Number)?.toInt() ?: 0)
                 } }.sortedBy { it.rank }
@@ -100,8 +100,8 @@ internal object HomeTop {
                 val week = 7 * 24 * 3600_000L
                 top.value = if (from == 0L) null else (s.getLong("showAt") ?: 0L) to (TopWeek(from, to, people("list")) to TopWeek(from - week, from, people("prev")))
             },
-            team.collection("announce").whereGreaterThan("till", System.currentTimeMillis() - 24 * 3600_000L).addSnapshotListener { s, e ->
-                if (e != null || s == null) return@addSnapshotListener
+            team.collection("announce").whereGreaterThan("till", System.currentTimeMillis() - 24 * 3600_000L).healingListener { s, e ->
+                if (e != null || s == null) return@healingListener
                 anns.value = s.documents.map { d ->
                     Announcement(
                         d.id, d.getString("title").orEmpty(), d.getString("body").orEmpty(), (d.get("photo") as? Blob)?.toBytes(),

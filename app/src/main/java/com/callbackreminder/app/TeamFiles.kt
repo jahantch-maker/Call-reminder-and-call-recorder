@@ -240,52 +240,193 @@ private fun AttachButton(icon: androidx.compose.ui.graphics.vector.ImageVector, 
 
 /**
  * N4 RB360 in Android's Share menu. Started from a task's "From WhatsApp": straight into that task. Otherwise a
- * searchable list of his open tasks (team and plot) to pick from.
+ * searchable list of his open tasks (team and plot) to pick from, newest first. 11 Dec (PHONE12) On top: ＋ New My task
+ * and ＋ New follow-up open the normal window with the shared photos and voice notes already in Details. The window stays
+ * open while he goes back to WhatsApp; the next share offers "✏️ Add to the task you're writing" as its first row.
  */
 class ShareActivity : ComponentActivity() {
+    /** What was just shared, waiting for a pick. */
+    private class Incoming(val uris: List<Uri>, val type: String?, val text: String, val fromWa: Boolean)
+
+    private var incoming by mutableStateOf<Incoming?>(null)
+    /** The new-task window open now: "mine" or "fu" (null: none). */
+    private var writing by mutableStateOf<String?>(null)
+    private var firstText by mutableStateOf("")
+    /** The latest batch of shared items for the open window (a new list each time, so each batch is added once). */
+    private var batch by mutableStateOf<List<WindowMedia>>(emptyList())
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         CrashLog.guard(this, "Team") { TeamRepo.start(this) }
-        val i = intent
+        if (!take(intent)) { finish(); return }
+        setContent {
+            CallbackTheme {
+                androidx.compose.runtime.CompositionLocalProvider(LocalSavedOutside provides true) {
+                    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+                        when (writing) {
+                            "mine" -> MyTaskDialog(existing = null, onDismiss = { closeWindow() }, onSwitchKind = null, initialTitle = firstText, incoming = batch)
+                            "fu" -> FollowUpDialog(onDismiss = { closeWindow() }, initialTask = firstText, incoming = batch)
+                        }
+                        incoming?.let { inc ->
+                            val picker: @Composable () -> Unit = {
+                                SharePicker(
+                                    shared = sharedLabel(inc), writing = writing,
+                                    onBack = { incoming = null; if (writing == null) finish() },
+                                    onPick = { send(inc, it) },
+                                    onNew = { kind -> openWindow(kind, inc) },
+                                    onAddToWriting = { addToWindow(inc) },
+                                )
+                            }
+                            // Over an open window the list is its own full-screen window, so the task being written stays as it is.
+                            if (writing != null) androidx.compose.ui.window.Dialog(
+                                onDismissRequest = { incoming = null },
+                                properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+                            ) { picker() } else picker()
+                        }
+                        SavedChipHost(outside = true, onGone = { finish() })
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (!take(intent) && writing == null) finish()
+    }
+
+    /** Reads a share. False when there is nothing in it. */
+    private fun take(i: Intent): Boolean {
         val uris: List<Uri> = when (i.action) {
             Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(i, Intent.EXTRA_STREAM, Uri::class.java))
             Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(i, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
             else -> emptyList()
         }
         val text = i.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
-        if (uris.isEmpty() && text.isBlank()) { finish(); return }
-        val fromWa = (referrer?.host ?: "").startsWith("com.whatsapp")
-        fun send(t: TeamTask) {
-            val via = if (fromWa || TeamFiles.target(this) == t.id) "whatsapp" else ""
-            val problems = uris.mapNotNull { TeamFiles.attach(this, t, it, if (uris.size == 1) i.type else null, via) }
-            if (uris.isEmpty()) TeamRepo.send(t, Team.TEXT, text, extra = if (via.isNotEmpty()) mapOf("via" to via) else emptyMap())
-            TeamFiles.clearTarget(this)
-            Toast.makeText(this, problems.firstOrNull() ?: "Added to “${t.title.take(40)}”", Toast.LENGTH_LONG).show()
-            finish()
-        }
-        TeamFiles.target(this)?.let { id -> TeamRepo.tasks.value.firstOrNull { it.id == id }?.let { send(it); return } }
-        setContent {
-            CallbackTheme { SharePicker(onBack = { finish() }, onPick = { send(it) }) }
-        }
+        if (uris.isEmpty() && text.isBlank()) return false
+        val inc = Incoming(uris, if (uris.size == 1) i.type else null, text, (referrer?.host ?: "").startsWith("com.whatsapp"))
+        // Started from a task's "From WhatsApp" (and no new task being written): straight into that task.
+        if (writing == null) TeamFiles.target(this)?.let { id -> TeamRepo.tasks.value.firstOrNull { it.id == id }?.let { send(inc, it); return true } }
+        incoming = inc
+        return true
     }
+
+    private fun send(inc: Incoming, t: TeamTask) {
+        val via = if (inc.fromWa || TeamFiles.target(this) == t.id) "whatsapp" else ""
+        val problems = inc.uris.mapNotNull { TeamFiles.attach(this, t, it, inc.type, via) }
+        if (inc.uris.isEmpty()) TeamRepo.send(t, Team.TEXT, inc.text, extra = if (via.isNotEmpty()) mapOf("via" to via) else emptyMap())
+        TeamFiles.clearTarget(this)
+        Toast.makeText(this, problems.firstOrNull() ?: "Added to “${t.title.take(40)}”", Toast.LENGTH_LONG).show()
+        incoming = null
+        if (writing == null) finish()
+    }
+
+    private fun openWindow(kind: String, inc: Incoming) {
+        firstText = if (inc.uris.isEmpty()) inc.text.trim() else ""
+        batch = media(inc)
+        incoming = null
+        writing = kind
+    }
+
+    private fun addToWindow(inc: Incoming) {
+        val m = media(inc)
+        if (m.isNotEmpty()) batch = m
+        incoming = null
+    }
+
+    private fun closeWindow() {
+        writing = null
+        batch = emptyList()
+        // A saved task shrinks into "✓ Saved" first; Cancel just closes.
+        if (!holdForSavedChip() && incoming == null) finish()
+    }
+
+    /** "📷 2 photos · 🎤 1 voice note" (or the text) for the strip on top. */
+    private fun sharedLabel(inc: Incoming): String {
+        if (inc.uris.isEmpty()) return "💬 " + inc.text.trim().take(60)
+        val kinds = inc.uris.map { (if (inc.uris.size == 1) inc.type else null) ?: contentResolver.getType(it).orEmpty() }
+        val photos = kinds.count { it.startsWith("image/") }
+        val voices = kinds.count { it.startsWith("audio/") }
+        val other = kinds.size - photos - voices
+        return listOfNotNull(
+            photos.takeIf { it > 0 }?.let { "📷 $it photo" + if (it > 1) "s" else "" },
+            voices.takeIf { it > 0 }?.let { "🎤 $it voice note" + if (it > 1) "s" else "" },
+            other.takeIf { it > 0 }?.let { "📎 $it file" + if (it > 1) "s" else "" },
+        ).joinToString(" · ")
+    }
+
+    /** The shared photos (shrunk) and voice notes, ready for the window's Details. Other files can only go to a task. */
+    private fun media(inc: Incoming): List<WindowMedia> {
+        var skipped = 0
+        val out = inc.uris.mapNotNull { u ->
+            val mime = ((if (inc.uris.size == 1) inc.type else null) ?: contentResolver.getType(u)).orEmpty()
+            when {
+                mime.startsWith("image/") -> TeamMedia.shrink(this, u)?.let { WindowMedia(TaskNotes.PHOTO, it) }
+                mime.startsWith("audio/") -> runCatching {
+                    val bytes = contentResolver.openInputStream(u)!!.use { it.readBytes() }
+                    if (bytes.size > 700_000) null else WindowMedia(TaskNotes.VOICE, bytes, audioMs(bytes))
+                }.getOrNull()
+                else -> null
+            } ?: run { skipped++; null }
+        }
+        if (skipped > 0) Toast.makeText(this, "Only photos and short voice notes go into a new task ($skipped left out)", Toast.LENGTH_LONG).show()
+        return out
+    }
+
+    private fun audioMs(bytes: ByteArray): Long = runCatching {
+        val f = java.io.File(cacheDir, "share_voice")
+        f.writeBytes(bytes)
+        val r = android.media.MediaMetadataRetriever()
+        try { r.setDataSource(f.path); r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLong() ?: 0L } finally { r.release(); f.delete() }
+    }.getOrDefault(0L)
 }
 
 @Composable
-private fun SharePicker(onBack: () -> Unit, onPick: (TeamTask) -> Unit) {
+private fun SharePicker(
+    shared: String,
+    writing: String?,
+    onBack: () -> Unit,
+    onPick: (TeamTask) -> Unit,
+    onNew: (String) -> Unit,
+    onAddToWriting: () -> Unit,
+) {
     val cs = MaterialTheme.colorScheme
     val tasks by TeamRepo.tasks.collectAsState()
     val me = TeamRepo.me.collectAsState().value?.uid
     var q by remember { mutableStateOf("") }
+    // 11 Dec (PHONE12) Newest first: the task made last is on top (not the one with the latest message).
     val open = tasks.filter { it.open && (it.toUid == me || it.fromUid == me) }
         .filter { q.isBlank() || (it.title + " " + it.plotNo + " " + it.toName + " " + it.fromName).contains(q.trim(), ignoreCase = true) }
-        .sortedByDescending { it.lastMsgAt.coerceAtLeast(it.createdAt) }
+        .sortedByDescending { it.createdAt }
     Surface(color = cs.background, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.statusBarsPadding()) {
             Row(Modifier.padding(start = 4.dp, end = 12.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
                 Text("Add to which task?", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
+            Surface(shape = RoundedCornerShape(14.dp), color = cs.surface, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                Text(shared, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp))
+            }
+            if (writing != null) {
+                Surface(shape = RoundedCornerShape(14.dp), color = cs.secondaryContainer,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clickable(onClick = onAddToWriting)) {
+                    Text("✏️ Add to the task you're writing · " + if (writing == "mine") "New My task" else "New follow-up",
+                        fontSize = 15.sp, fontWeight = FontWeight.Bold, color = cs.onSecondaryContainer, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp))
+                }
+            } else Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                androidx.compose.material3.Button(onClick = { onNew("mine") }, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f).height(52.dp)) {
+                    Text("＋ New My task", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                androidx.compose.material3.FilledTonalButton(onClick = { onNew("fu") }, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f).height(52.dp)) {
+                    Text("＋ New follow-up", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Text("OR ADD TO A TASK YOU HAVE", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant,
+                modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 2.dp))
             OutlinedTextField(q, { q = it }, placeholder = { Text("Search tasks") }, singleLine = true,
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) }, shape = RoundedCornerShape(28.dp),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))

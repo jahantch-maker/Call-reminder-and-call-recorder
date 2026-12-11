@@ -189,7 +189,7 @@ fun ToScheduleScreen(onBack: () -> Unit, only: Int? = null) {
     }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { ToScheduleUi.show.value = null } }
 
-    Scaffold(containerColor = MaterialTheme.colorScheme.background, snackbarHost = { SnackbarHost(snack) }) { padding ->
+    Scaffold(containerColor = MaterialTheme.colorScheme.background, snackbarHost = { SwipeSnackbarHost(snack) }) { padding ->
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(
@@ -252,7 +252,7 @@ fun OverdueScreen(resumeKey: Int, onBack: () -> Unit) {
     val fu = rememberFuController(snack)
     val my = remember { MyCardActions(scope, snack) }
 
-    Scaffold(containerColor = MaterialTheme.colorScheme.background, snackbarHost = { SnackbarHost(snack) }) { padding ->
+    Scaffold(containerColor = MaterialTheme.colorScheme.background, snackbarHost = { SwipeSnackbarHost(snack) }) { padding ->
         LazyColumn(
             contentPadding = PaddingValues(
                 start = 16.dp,

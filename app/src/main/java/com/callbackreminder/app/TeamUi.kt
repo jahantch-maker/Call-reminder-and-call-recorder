@@ -1462,9 +1462,9 @@ fun TeamPickDialog(onDismiss: () -> Unit, onPick: (TeamMember) -> Unit) {
                 if (list.size > 6) OutlinedTextField(q, { q = it }, placeholder = { Text("Search team") }, singleLine = true,
                     modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp))
                 if (list.isEmpty()) Text("Nobody else in the team yet.")
-                list.filter { q.isBlank() || it.name.contains(q, ignoreCase = true) }.forEach { m ->
+                list.filter { q.isBlank() || it.name.contains(q, ignoreCase = true) }.forEach { m -> androidx.compose.runtime.key(m.uid) {
                     TeamPickRow(m, tasks.count { it.toUid == m.uid && it.fromUid == TeamRepo.uid && it.open }) { onPick(m) }
-                }
+                } }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
