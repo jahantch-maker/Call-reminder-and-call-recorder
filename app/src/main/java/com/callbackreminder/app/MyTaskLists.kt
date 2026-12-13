@@ -304,6 +304,8 @@ internal fun MyTaskCard(
     val teamTask = remember(t.id, teamTasks, teamV) { if (inTeam) TeamUi.taskOfMyTask(ctx, t.id, teamTasks) else null }
     val isPriv = remember(t.id, teamV) { inTeam && TeamLinks.isPrivate(ctx, t.id) }
     val teamBanner = remember(teamTask, teamV) { teamTask?.let { TeamUi.banner(ctx, it, TeamRepo.uid) } }
+    // 13 Dec (PHONE21) Back from this task's Timeline: the card lights up for 1 s, so the eye finds it.
+    val backFlash = TeamUi.rememberBackFlash(teamTask?.id)
     var history by remember { mutableStateOf(false) }
     // Outlined after "Show in My tasks ›" or search: say it is on screen and bring all of it into view.
     val bring = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
@@ -318,7 +320,7 @@ internal fun MyTaskCard(
     // Plot files: a plot step has its own card (sand tint, checklist, Done · Return · Waiting · Call · WhatsApp).
     if (teamTask?.plot == true) {
         Box(Modifier.bringIntoViewRequester(bring)) {
-            PlotTaskCard(t, teamTask, now, listName, highlighted, finishing, pos, expanded, onToggle, onTick, onStar)
+            PlotTaskCard(t, teamTask, now, listName, highlighted || backFlash, finishing, pos, expanded, onToggle, onTick, onStar)
         }
         return
     }
@@ -355,7 +357,7 @@ internal fun MyTaskCard(
             }) else null,
             expanded = expanded,
             onClick = onToggle,
-            highlighted = highlighted,
+            highlighted = highlighted || backFlash,
             handle = handle,
             pos = pos,
         ) {
@@ -865,7 +867,7 @@ internal fun MyTaskDialog(
 /** Overdue, Today, This week, Later and No time yet, for the All tab. */
 internal fun allGroups(all: List<MyTask>, now: Long): List<Pair<String, List<MyTask>>> {
     // 3 Dec (P2-Q2) 🔴 Urgent, then ⭐ pinned ones on top; then day blocks like Follow-ups: Overdue, Today, Tomorrow,
-    // then each date. 6 Dec (ND2) Tasks with no date come right after Urgent / Pinned, like Follow-ups, so none is missed.
+    // then each date. 12 Dec (PHONE18, his order for every list): Overdue, then the dated groups, then No date LAST.
     val pinned = pinFirst(all.filter { !it.done && (it.urgent || it.starred) })
     val tasks = all - pinned.toSet()
     val zone = ZoneId.systemDefault()
@@ -876,7 +878,7 @@ internal fun allGroups(all: List<MyTask>, now: Long): List<Pair<String, List<MyT
         .groupBy { Instant.ofEpochMilli(it.dueAt).atZone(zone).toLocalDate() }
         .toSortedMap()
         .map { (day, list) -> (if (day == today) "Today" else RowFmt.dayTitle(day)) to list }
-    return (listOf(PINNED to pinned, "No date" to tasks.filter { !it.timed }.sortedBy { it.createdAt }, "Overdue" to overdue) + days)
+    return (listOf(PINNED to pinned, "Overdue" to overdue) + days + listOf("No date" to tasks.filter { !it.timed }.sortedBy { it.createdAt }))
         .filter { it.second.isNotEmpty() }
 }
 

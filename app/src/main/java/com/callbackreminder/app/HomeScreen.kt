@@ -135,12 +135,12 @@ fun HomeScreen(
 
     val open = Work.open(now, calls, texts, myTasks, dossier, records)
     val startOfToday = today.atStartOfDay(zone).toInstant().toEpochMilli()
-    // The rings: what was done today out of what was due today (late ones still count as due).
+    // The rings: what was done today out of what is due today. 13 Dec (PHONE17) Overdue from earlier days is not
+    // counted here (it lives in Review › Overdue); anything finished today counts as done. Your days › Today lists
+    // exactly these: today's open tasks, then DONE TODAY.
     val fuEntries = entries(calls, texts)
     val fuDone = fuEntries.count { !it.open && !it.moved && it.finishedAt >= startOfToday }
-    val fuLeft = fuEntries.count { it.open && !it.hidden && !it.inReview && it.at < endOfToday }
-    val myDone = myTasks.count { it.done && it.doneAt >= startOfToday }
-    val myLeft = myTasks.count { !it.done && it.timed && it.dueAt < endOfToday }
+    val fuLeft = fuEntries.count { it.open && !it.hidden && !it.inReview && it.at in startOfToday until endOfToday }
 
     val teamTasks by TeamRepo.tasks.collectAsState()
     val assigned = remember(myTasks, teamTasks) {
@@ -149,7 +149,7 @@ fun HomeScreen(
     fun myCount(a: Boolean): Pair<Int, Int> {
         val l = myTasks.filter { (it.id in assigned) == a }
         val done = l.count { it.done && it.doneAt >= startOfToday }
-        return done to done + l.count { !it.done && it.timed && it.dueAt < endOfToday }
+        return done to done + l.count { !it.done && it.timed && it.dueAt in startOfToday until endOfToday }
     }
     val dosMissed = dossierToday.count { records[DossierStore.key(it.id, dossierDay)]?.done != true && it.dueAt(dossierDay) < now }
     val todayCounts = TodayCounts(myCount(false), fuDone to fuDone + fuLeft, myCount(true), dossierDone to dossierToday.size, dosMissed)

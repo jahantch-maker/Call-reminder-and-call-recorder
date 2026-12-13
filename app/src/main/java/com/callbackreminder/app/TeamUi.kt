@@ -122,6 +122,26 @@ object TeamUi {
         request.value = TIMELINE
     }
 
+    /** 13 Dec (PHONE21) The Timeline just closed (task id, when): its card lights up once its list shows again. */
+    val backTo = MutableStateFlow<Pair<String, Long>?>(null)
+
+    /** True for 1 s on the card of [teamId] right after its Timeline was closed with Back. */
+    @androidx.compose.runtime.Composable
+    fun rememberBackFlash(teamId: String?): Boolean {
+        val back by backTo.collectAsState()
+        var on by remember { mutableStateOf(false) }
+        val b = back
+        val hit = teamId != null && b != null && b.first == teamId && System.currentTimeMillis() - b.second < 3_000L
+        androidx.compose.runtime.LaunchedEffect(hit) {
+            if (!hit) return@LaunchedEffect
+            on = true
+            kotlinx.coroutines.delay(1_000L)
+            on = false
+            if (backTo.value?.first == teamId) backTo.value = null
+        }
+        return on
+    }
+
     /** Home's "❓ n questions waiting ›": Follow-ups, scrolled to this card. */
     fun showGiven(c: Context, t: TeamTask) {
         val link = TeamLinks.map(c, "given")[t.id]?.toLongOrNull()
@@ -273,9 +293,15 @@ object TeamUi {
     private fun ewPrefs(c: Context) = c.applicationContext.getSharedPreferences("team_ext_seen", Context.MODE_PRIVATE)
 
     /** v0.51 You answered his extension request at [count] extensions: the warning waits for the next one. */
-    fun extensionSeen(c: Context, taskId: String, count: Int) = ewPrefs(c).edit().putInt(taskId, count).apply()
+    fun extensionSeen(c: Context, taskId: String, count: Int) {
+        ewPrefs(c).edit().putInt(taskId, count).apply()
+        ewVersion.value++
+    }
 
-    private fun extensionSeenAt(c: Context, taskId: String): Int = ewPrefs(c).getInt(taskId, 0)
+    /** 13 Dec (PHONE25) Counts up when a warning is answered or ✓ Noted, so Needs you lists build again. */
+    val ewVersion = MutableStateFlow(0)
+
+    fun extensionSeenAt(c: Context, taskId: String): Int = ewPrefs(c).getInt(taskId, 0)
 
     /** "Timeline · 📷 2 · 🎤 1": the link with what it holds. */
     fun timelineLabel(t: TeamTask): String =
@@ -730,7 +756,7 @@ fun TeamNumbersEditor(name: String, nums: MemberNumbers, editing: Boolean = fals
         onChange(nums.plus(rows))
     }
     val pick = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { result ->
-        val uri = result.data?.data ?: return@rememberLauncherForActivityResult
+        val uri = result.data?.data ?: return@rememberLauncherForActivityResult ContactPick.noContact(ctx)
         runCatching {
             ctx.contentResolver.query(uri, arrayOf(android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
                 android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)?.use { c ->

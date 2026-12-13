@@ -116,6 +116,11 @@ fun TeamTimelineScreen(onBack: () -> Unit) {
     val taskId by TeamUi.timelineOf.collectAsState()
     val tasks by TeamRepo.tasks.collectAsState()
     val me = TeamRepo.uid
+    // 13 Dec (PHONE21) Leaving the Timeline: the list below lights up this task's card for 1 s.
+    DisposableEffect(taskId) {
+        val id = taskId
+        onDispose { if (id != null) TeamUi.backTo.value = id to System.currentTimeMillis() }
+    }
     // 6 Dec Help on the task's own Timeline: a task you were @mentioned on is not in your list; it is read straight from the cloud.
     val listed = tasks.firstOrNull { it.id == taskId }
     var helped by remember(taskId) { mutableStateOf<TeamTask?>(null) }

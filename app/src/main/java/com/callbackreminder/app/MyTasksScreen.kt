@@ -133,6 +133,9 @@ object MyTasksUi {
     const val NEED_DEADLINE = 0
     const val NEED_SENT_BACK = 1
 
+    /** 13 Dec (PHONE23) Home's "📥 New task given to you": Assigned to me, scrolled to New, new ones outlined. */
+    val showNew = MutableStateFlow(false)
+
     /** N17 You left the tab (Home or another tab): next visit lands on All, with no Needs you filter. */
     val leftTab = MutableStateFlow(false)
 }
@@ -178,9 +181,12 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
 
     val left by MyTasksUi.leftTab.collectAsState()
+    // 13 Dec (PHONE21) Lists keep their spot under a Timeline; coming back from another tab starts them at the top.
+    var fresh by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(left) {
         if (!left) return@LaunchedEffect
         MyTasksUi.leftTab.value = false
+        fresh++
         // 6 Dec (ND3) Everything resets, so a task can't hide behind a filter: All, ☆ off, Tasks (not Dossier).
         sub = MyTasksUi.ONE_TIME
         listSel = ALL_LISTS
@@ -199,6 +205,8 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
         delay(2_000L)
         needFlash = false
     }
+    val showNewReq by MyTasksUi.showNew.collectAsState()
+    var newFlash by remember { mutableStateOf(false) }
     val tabRequest by MyTasksUi.tabRequest.collectAsState()
     LaunchedEffect(tabRequest) {
         val t = tabRequest ?: return@LaunchedEffect
@@ -300,6 +308,17 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
     var stickyNew by remember(listSel) { mutableStateOf(setOf<Long>()) }
     LaunchedEffect(liveNew, listSel) { if (!liveNew.all { it in stickyNew }) stickyNew = stickyNew + liveNew }
     val newIds = liveNew + stickyNew.filter { id -> teamOf[id]?.open == true }
+    LaunchedEffect(showNewReq) {
+        if (!showNewReq) return@LaunchedEffect
+        sub = MyTasksUi.ONE_TIME
+        listSel = ASSIGNED_LIST
+        fromSel = null
+        starredOnly = false
+        // The top new task: the list scrolls to the New group (PHONE22 way), then all new ones are outlined.
+        highlightId = liveNew.maxOrNull()
+        newFlash = true
+        try { delay(3_000L) } finally { newFlash = false; MyTasksUi.showNew.value = false }
+    }
     // N14 Live: a task leaves the moment it no longer fits (deadline set) and a new one joins.
     fun fitsNeed(t: MyTask): Boolean = teamOf[t.id]?.let { tt ->
         when (needKind) {
@@ -359,6 +378,7 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
         scope.offerUndo(snack, "Deleted · ${t.title}") { Arrivals.arrive("mt-${t.id}"); MyTaskStore.restore(t) }
     }
     fun dossierTick(t: DossierTask, day: LocalDate) {
+        if (!TapGuard.ok("dos:${t.id}:$day")) return
         val rec = records[DossierStore.key(t.id, day)]
         val wasDone = rec?.done == true
         val ok = if (wasDone) DossierStore.untick(t.id, day) else DossierStore.tick(t.id, day)
@@ -410,7 +430,7 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
                     finishing = t.id in ticking,
                     now = now,
                     listName = if (showList) MyTaskStore.realListName(t.listId) else null,
-                    highlighted = t.id == highlightId || (needFlash && needKind != null),
+                    highlighted = t.id == highlightId || (needFlash && needKind != null) || (newFlash && t.id in newIds),
                     handle = handle,
                     expanded = openTask == t.id,
                     onToggle = { openTask = if (openTask == t.id) null else t.id },
@@ -451,7 +471,7 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
             needKind != null -> listOf(selKey)
             else -> tabs.map { it.key }
         }
-        val pages = remember { PageLists() }
+        val pages = rememberPageLists(fresh)
         val pager = rememberTabPager(keys, selKey) { k ->
             if (k in DOS_KEYS) dosTab = DOS_KEYS.indexOf(k) else { listSel = k.toLong(); completedOpen = false }
         }
@@ -485,8 +505,6 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
                         else -> "${pending.size} to do"
                     },
                     red = overdue.isNotEmpty(),
-                    noTime = tasks.count { !it.done && !it.timed },
-                    onNoTime = onOpenToSchedule,
                 )
                 // New or changed by the owner on the website: stays until he taps OK (locked 25 Nov).
                 if (dossierNews.isNotEmpty()) DossierNewsCard(dossierNews) { TeamDossier.ack(ctx) }
@@ -725,11 +743,14 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
                 if (shown.isEmpty() && shownDossier.isNotEmpty()) item(key = "empty-tab") {
                     HintText(if (key == DOS_KEYS[0]) "Nothing in your dossier today." else "No dossier tasks here.")
                 }
+                // 13 Dec (PHONE28) Ticks only in Today; the other tabs show the plan (schedule, next date, Timeline).
+                val inToday = key == DOS_KEYS[0]
+                if (!inToday && shown.isNotEmpty()) item(key = "tick-hint") { HintText("Tick your tasks in the Today tab") }
                 items(shown, key = { "d${it.id}" }) { t ->
                     // A missed copy in its Extra days: the same task on its own day, with a red late chip.
-                    val late = lateOf[t.id]
+                    val late = lateOf[t.id]?.takeIf { inToday }
                     val rowDay = late?.date ?: day
-                    val isToday = t.isOn(day) || late != null
+                    val isToday = inToday && (t.isOn(day) || late != null)
                     Box(Modifier.animateItem()) {
                     DossierRow(
                         t = t,
@@ -739,6 +760,7 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
                         showScore = true,
                         today = isToday,
                         lateChip = late?.chip,
+                        showTick = inToday,
                         onTick = { if (isToday) dossierTick(t, rowDay) },
                         onWhy = { if (isToday) whyFor = t to rowDay },
                         onOpen = { historyFor = t },
@@ -874,7 +896,19 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
 private fun MenuLabel(text: String) =
     ChipHeading(text.uppercase(), modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
 
+/** 13 Dec (PHONE28) A second tap on the same tick circle within 1 s is ignored (a double tap ticked, unticked, ticked). */
+internal object TapGuard {
+    private val last = HashMap<String, Long>()
+    fun ok(key: String): Boolean {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - (last[key] ?: 0L) < 1_000L) return false
+        last[key] = now
+        return true
+    }
+}
+
 private fun tickOrUntick(ctx: android.content.Context, t: DossierTask, day: LocalDate, rec: DossierRecord?) {
+    if (!TapGuard.ok("dos:${t.id}:$day")) return
     val ok = if (rec?.done == true) DossierStore.untick(t.id, day) else DossierStore.tick(t.id, day)
     if (!ok) TeamDossier.lockedToast(ctx)
 }
@@ -1091,6 +1125,7 @@ private fun DossierRow(
     highlighted: Boolean = false,
     /** 10 Dec (DG3) "1 day late" / "2 days late" / "Last day": a missed copy in its Extra days to finish. */
     lateChip: String? = null,
+    showTick: Boolean = true,
 ) {
     var open by remember { mutableStateOf(false) }
     val done = rec?.done == true
@@ -1104,6 +1139,8 @@ private fun DossierRow(
     val chips = buildList {
         add(RowChip(t.frequency, ChipTone.MUTED))
         if (lateChip != null && !done) add(RowChip(lateChip, ChipTone.RED))
+        // 13 Dec (PHONE29) A monthly / every-N-weeks task whose day was an off day or a holiday.
+        if (today) t.movedFrom(day)?.let { add(RowChip("moved from ${it.format(dayFmt)}", ChipTone.MUTED)) }
         // The note shows only when the card is open; this chip says there is one.
         if (t.note.isNotBlank()) add(RowChip("📝 note", ChipTone.MUTED))
         when {
@@ -1126,6 +1163,7 @@ private fun DossierRow(
         done = done,
         onTick = onTick,
         tickEnabled = today,
+        showTick = showTick,
         time = t.timeLabel + " – " + Dossier.timeLabel(t.endMinute % (24 * 60)),
         late = wasDue,
         chips = chips,

@@ -93,6 +93,24 @@ object TaskAlarms {
             Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN, MainActivity.OPEN_MY_TASKS).putExtra(MainActivity.EXTRA_TASK, t.id),
             due = "Due ${Fmt.dueLabel(t.dueAt)}", fallback = b, req = req)
 
+    /** 13 Dec (PHONE24) "My task due" (web Settings › Notifications, Locked / His choice): full, normal or off. */
+    fun myDueStyle(c: Context): String =
+        AppSettings.getString(c, MY_DUE, WebRules.FULL).takeIf { it == WebRules.FULL || it == WebRules.NORMAL || it == WebRules.OFF } ?: WebRules.FULL
+    fun setMyDueStyle(c: Context, v: String) = AppSettings.setString(c, MY_DUE, v)
+    private const val MY_DUE = "my_due_style"
+
+    private fun myPopup(ctx: Context, t: MyTask, b: NotificationCompat.Builder?, req: Int) =
+        TaskAlertActivity.show(ctx, "My task due", t.title,
+            Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN, MainActivity.OPEN_MY_TASKS).putExtra(MainActivity.EXTRA_TASK, t.id),
+            due = "Due ${Fmt.dueLabel(t.dueAt)}", pill = if (t.hasPerson) t.personTitle else "", call = t.number.takeIf { t.hasPerson },
+            openLabel = "Open", fallback = b, req = req, myTask = t.id)
+
+    /** 13 Dec (PHONE24) Snooze on the popup: it rings again at [at]; the task's own time stays as it is. */
+    fun snoozeTask(ctx: Context, id: Long, at: Long) {
+        cancelTaskNotification(ctx, id)
+        setAlarm(ctx, at, taskAlarm(ctx, id, at), MainActivity.OPEN_MY_TASKS)
+    }
+
     fun cancelTask(ctx: Context, id: Long) = am(ctx).cancel(taskAlarm(ctx, id))
 
     // ---- N6 Plot owner said he would come: a reminder on this phone (works offline) ----
@@ -164,10 +182,16 @@ object TaskAlarms {
     fun showTask(ctx: Context, t: MyTask) {
         // 27 Nov (S2.1) A plot file step that is due follows the office's "Step due": Full screen (default) = the ringing
         // popup with its notification, Normal = the notification, Off = nothing.
-        val style = if (plot(ctx, t)) WebRules.style(ctx, WebRules.N_PLOT_DUE) else WebRules.NORMAL
+        // 13 Dec (PHONE24) Every other My task (own + Assigned to me) follows "My task due": Full screen (default) rings
+        // the popup like a follow-up (✓ Done · Snooze · Open, Call if it has a person), Normal = the notification, Off = nothing.
+        val isPlot = plot(ctx, t)
+        val style = if (isPlot) WebRules.style(ctx, WebRules.N_PLOT_DUE) else myDueStyle(ctx)
         if (style == WebRules.OFF) return
+        val popup = { b: NotificationCompat.Builder?, req: Int ->
+            if (isPlot) plotPopup(ctx, t, "Plot file step due", b, req) else myPopup(ctx, t, b, req)
+        }
         if (!Notifier.canNotify(ctx)) {
-            if (style == WebRules.FULL) plotPopup(ctx, t, "Plot file step due", null, 0)
+            if (style == WebRules.FULL) popup(null, 0)
             return
         }
         NotificationManagerCompat.from(ctx).cancel(NotifIds.taskBefore(t.id))
@@ -206,7 +230,7 @@ object TaskAlarms {
             b.addAction(0, "Call ${t.personTitle}", call)
         }
         b.addAction(0, "Done", done)
-        if (style == WebRules.FULL) plotPopup(ctx, t, "Plot file step due", b, TASK_BASE + 70_000 + t.id.toInt())
+        if (style == WebRules.FULL) popup(b, TASK_BASE + 70_000 + t.id.toInt())
         Notify.post(ctx, NotifType.MY_TASK, NotifIds.task(t.id), b)
     }
 

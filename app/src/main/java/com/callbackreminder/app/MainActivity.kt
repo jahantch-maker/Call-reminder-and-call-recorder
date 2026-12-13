@@ -593,6 +593,7 @@ private fun AppRoot(
     }
     // 📷 a team Dossier block ticked anywhere asks for its photo here.
     TeamDossierProofHost()
+    ReopenGivenHost()
     // Deleting a task you gave, from any screen: "Delete for you and Basharat?"
     TeamDeleteHost()
     // 🤝 A help thread asked for from a notification, Needs you or the Helping list.

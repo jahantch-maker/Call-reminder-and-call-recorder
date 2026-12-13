@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -100,6 +101,20 @@ fun NotificationSettingsScreen(onBack: () -> Unit) {
                                 color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 13.sp
                             )
                         } }
+                    }
+                }
+            }
+        }
+        // 13 Dec (PHONE24) My task due: Full screen rings like a follow-up; the office can lock it (web Settings › Notifications).
+        var myDue by remember { mutableStateOf(TaskAlarms.myDueStyle(ctx)) }
+        val myDueLocked = rememberLocked("myDue")
+        val webV by WebRules.version.collectAsState()
+        LaunchedEffect(webV) { myDue = TaskAlarms.myDueStyle(ctx) }
+        SectionCard(title = "My task due", subtitle = "When a My task's time comes (Remind me before stays a normal notification)") {
+            LockArea(myDueLocked) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(WebRules.FULL to "Full screen", WebRules.NORMAL to "Normal", WebRules.OFF to "Off").forEach { (v, l) ->
+                        FilterChip(selected = myDue == v, onClick = { if (!myDueLocked) { myDue = v; TaskAlarms.setMyDueStyle(ctx, v) } }, label = { Text(l) })
                     }
                 }
             }

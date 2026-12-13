@@ -469,6 +469,7 @@ class DossierTickAction : ActionCallback {
         WidgetData.ensure(context)
         val id = parameters[KEY_ID] ?: return
         val date = parameters[KEY_DATE]?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return
+        if (!TapGuard.ok("dos:$id:$date")) return
         if (DossierStore.record(id, date)?.done == true) DossierStore.untick(id, date) else DossierStore.tick(id, date)
         WidgetSync.refresh(context)
     }

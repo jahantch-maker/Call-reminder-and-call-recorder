@@ -222,6 +222,7 @@ private fun needColors(sec: ReviewSection): Color = when (sec) {
     ReviewSection.STUCK -> Color(0xFFE5484D)
     ReviewSection.MORE_TIME -> Color(0xFFD98A0B)
     ReviewSection.MY_DEADLINE -> Color(0xFFE07A1F)
+    ReviewSection.NEW_GIVEN -> Color(0xFF5046E5)
     ReviewSection.SENT_BACK -> Color(0xFFD6457A)
     ReviewSection.REPLIED -> Color(0xFF0E9F87)
     else -> Color(0xFF3B6FD9)
@@ -249,7 +250,8 @@ internal fun ReviewCard(
     val mine by MyTaskStore.items.collectAsState()
     val teamTasks by TeamRepo.tasks.collectAsState()
     LaunchedEffect(resumeKey) { ReviewSession.init(ctx) }
-    val data = remember(calls, texts, sched, mine, teamTasks, resumeKey) { ReviewData.build(ctx) }
+    val ewV by TeamUi.ewVersion.collectAsState()
+    val data = remember(calls, texts, sched, mine, teamTasks, resumeKey, ewV) { ReviewData.build(ctx) }
     val total = remember(data) { ReviewData.queue(ctx, ReviewSession.MODE_ALL).size }
     val needs = ReviewSection.NEEDS_YOU.map { it to data[it].orEmpty() }.filter { it.second.isNotEmpty() }
     // 5 Dec (his choice 1a) 💬 Mentioned you: someone @mentioned you on a Timeline and you haven't opened it since.
@@ -281,7 +283,10 @@ internal fun ReviewCard(
             val bg = if (dark) bar.copy(alpha = 0.16f) else lerp(bar, Color.White, 0.9f)
             val fg = if (dark) lerp(bar, Color.White, 0.45f) else lerp(bar, Color.Black, 0.45f)
             val label = "${sec.emoji} ${sec.title}" + if (sec == ReviewSection.STUCK) list.first().chips.firstOrNull()?.let { " · $it needs help" }.orEmpty() else ""
-            NeedRow(label, list.size, bar, bg, fg) { onOpen(1, sec.key) }
+            // 13 Dec (PHONE23) New tasks open My tasks › Assigned to me at the New group.
+            NeedRow(label, list.size, bar, bg, fg) {
+                if (sec == ReviewSection.NEW_GIVEN) { MyTasksUi.showNew.value = true; TeamUi.request.value = TeamUi.MY_TASKS } else onOpen(1, sec.key)
+            }
         }
         if (dosReasons.isNotEmpty()) {
             val bar = if (dark) Color(0xFFFFB066) else Color(0xFFC2660A)
@@ -441,22 +446,38 @@ fun DaysScreen(resumeKey: Int, onBack: () -> Unit, onOpenItem: (WorkItem) -> Uni
     }
     fun dayOf(w: WorkItem) = Instant.ofEpochMilli(w.at).atZone(zone).toLocalDate()
     val todayList = open.filter { dayOf(it) == today }
+    // 13 Dec (PHONE17) DONE TODAY: what the Home ring counts as done (My tasks, follow-ups, dossier ticked today),
+    // so the ring and this tab always match.
+    val doneToday = remember(calls, texts, myTasks, dossier, records, now) {
+        val start = startOf(today)
+        val dDay = Dossier.openDay(now)
+        myTasks.filter { it.done && it.doneAt >= start }.map { m ->
+            WorkItem(WorkItem.Kind.MY_TASK, m.id, m.doneAt, m.createdAt, m.title, "", "", m.name, m.number, false)
+        } + entries(calls, texts).filter { !it.open && !it.moved && it.finishedAt >= start }.map { e ->
+            if (e.call != null) WorkItem(WorkItem.Kind.CALL, e.call.id, e.finishedAt, e.createdAt, e.person, "", "", e.name, e.number, false)
+            else WorkItem(WorkItem.Kind.TEXT, e.text!!.id, e.finishedAt, e.createdAt, e.person, "", "", e.name, e.number, false)
+        } + dossier.filter { it.isOn(dDay) && records[DossierStore.key(it.id, dDay)]?.done == true }.map { d ->
+            WorkItem(WorkItem.Kind.DOSSIER, d.id, records[DossierStore.key(d.id, dDay)]?.doneAt ?: 0L, d.createdAt, d.title, "", "", "", "", false)
+        }.sortedByDescending { it.at }
+    }
     val tomorrowList = open.filter { dayOf(it) == today.plusDays(1) }
     val later = open.filter { dayOf(it) > today.plusDays(1) }.groupBy { dayOf(it) }.toSortedMap()
     val snack = remember { SnackbarHostState() }
     val pager = rememberPagerState { 3 }
     val scope = rememberCoroutineScope()
-    val lists = remember { List(3) { LazyListState() } }
+    val lists = List(3) { rememberKeptList() }
     var hlDay by remember { mutableStateOf<LocalDate?>(null) }
     val asked by DaysUi.day.collectAsState()
     LaunchedEffect(asked) {
         val i = asked ?: return@LaunchedEffect
-        DaysUi.day.value = null
         val d = today.plusDays(i.toLong())
         hlDay = d
         val page = i.coerceAtMost(2)
-        pager.scrollToPage(page)
-        if (page == 2) { kotlinx.coroutines.delay(150L); lists[2].revealKey("d-$d") }
+        // 13 Dec (PHONE22) Cleared only at the end, so the scroll to the day is not cancelled.
+        try {
+            pager.scrollToPage(page)
+            if (page == 2) { kotlinx.coroutines.delay(150L); lists[2].revealKey("d-$d") }
+        } finally { DaysUi.day.value = null }
     }
     val cs = MaterialTheme.colorScheme
     Scaffold(containerColor = cs.background, snackbarHost = { SwipeSnackbarHost(snack) }) { padding ->
@@ -484,10 +505,18 @@ fun DaysScreen(resumeKey: Int, onBack: () -> Unit, onOpenItem: (WorkItem) -> Uni
                         0, 1 -> {
                             val d = today.plusDays(page.toLong())
                             val l = if (page == 0) todayList else tomorrowList
-                            if (l.isEmpty()) empty()
-                            else item(key = "list") {
+                            val done = if (page == 0) doneToday else emptyList()
+                            if (l.isEmpty() && done.isEmpty()) empty()
+                            if (l.isNotEmpty()) item(key = "list") {
                                 WorkBlock(l, now, showPerson = true, onOpen = onOpenItem, snack = snack,
                                     highlight = if (hlDay == d) l.map { it.key }.toSet() else emptySet())
+                            }
+                            if (done.isNotEmpty()) {
+                                item(key = "done-h") {
+                                    Text("DONE TODAY · ${done.size}", fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1, color = cs.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp, top = 6.dp))
+                                }
+                                item(key = "done") { WorkBlock(done, now, showPerson = true, onOpen = onOpenItem, snack = snack) }
                             }
                         }
                         else -> {
