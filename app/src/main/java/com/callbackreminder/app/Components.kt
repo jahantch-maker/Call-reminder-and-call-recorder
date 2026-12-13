@@ -251,7 +251,7 @@ fun DayClearedOverlay() {
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun PageTitleRow(title: String, status: String, red: Boolean, noTime: Int = 0, onNoTime: (() -> Unit)? = null) {
+fun PageTitleRow(title: String, status: String, red: Boolean) {
     val cs = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         // What doesn't fit beside the title moves to the line under it, never cut.
@@ -261,10 +261,6 @@ fun PageTitleRow(title: String, status: String, red: Boolean, noTime: Int = 0, o
             Text(
                 status, fontSize = 13.sp, color = if (red) cs.error else cs.onSurfaceVariant, maxLines = 1,
                 modifier = Modifier.align(Alignment.Bottom).padding(bottom = 3.dp)
-            )
-            if (noTime > 0 && onNoTime != null) Text(
-                " · ⏱ $noTime no date ›", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = NeedOrange, maxLines = 1,
-                modifier = Modifier.align(Alignment.Bottom).padding(bottom = 3.dp).clickable(onClick = onNoTime)
             )
         }
         TopActions()

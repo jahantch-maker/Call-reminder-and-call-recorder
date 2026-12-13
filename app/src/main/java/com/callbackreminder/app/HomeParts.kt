@@ -441,22 +441,38 @@ fun DaysScreen(resumeKey: Int, onBack: () -> Unit, onOpenItem: (WorkItem) -> Uni
     }
     fun dayOf(w: WorkItem) = Instant.ofEpochMilli(w.at).atZone(zone).toLocalDate()
     val todayList = open.filter { dayOf(it) == today }
+    // 13 Dec (PHONE17) DONE TODAY: what the Home ring counts as done (My tasks, follow-ups, dossier ticked today),
+    // so the ring and this tab always match.
+    val doneToday = remember(calls, texts, myTasks, dossier, records, now) {
+        val start = startOf(today)
+        val dDay = Dossier.openDay(now)
+        myTasks.filter { it.done && it.doneAt >= start }.map { m ->
+            WorkItem(WorkItem.Kind.MY_TASK, m.id, m.doneAt, m.createdAt, m.title, "", "", m.name, m.number, false)
+        } + entries(calls, texts).filter { !it.open && !it.moved && it.finishedAt >= start }.map { e ->
+            if (e.call != null) WorkItem(WorkItem.Kind.CALL, e.call.id, e.finishedAt, e.createdAt, e.person, "", "", e.name, e.number, false)
+            else WorkItem(WorkItem.Kind.TEXT, e.text!!.id, e.finishedAt, e.createdAt, e.person, "", "", e.name, e.number, false)
+        } + dossier.filter { it.isOn(dDay) && records[DossierStore.key(it.id, dDay)]?.done == true }.map { d ->
+            WorkItem(WorkItem.Kind.DOSSIER, d.id, records[DossierStore.key(d.id, dDay)]?.doneAt ?: 0L, d.createdAt, d.title, "", "", "", "", false)
+        }.sortedByDescending { it.at }
+    }
     val tomorrowList = open.filter { dayOf(it) == today.plusDays(1) }
     val later = open.filter { dayOf(it) > today.plusDays(1) }.groupBy { dayOf(it) }.toSortedMap()
     val snack = remember { SnackbarHostState() }
     val pager = rememberPagerState { 3 }
     val scope = rememberCoroutineScope()
-    val lists = remember { List(3) { LazyListState() } }
+    val lists = List(3) { rememberKeptList() }
     var hlDay by remember { mutableStateOf<LocalDate?>(null) }
     val asked by DaysUi.day.collectAsState()
     LaunchedEffect(asked) {
         val i = asked ?: return@LaunchedEffect
-        DaysUi.day.value = null
         val d = today.plusDays(i.toLong())
         hlDay = d
         val page = i.coerceAtMost(2)
-        pager.scrollToPage(page)
-        if (page == 2) { kotlinx.coroutines.delay(150L); lists[2].revealKey("d-$d") }
+        // 13 Dec (PHONE22) Cleared only at the end, so the scroll to the day is not cancelled.
+        try {
+            pager.scrollToPage(page)
+            if (page == 2) { kotlinx.coroutines.delay(150L); lists[2].revealKey("d-$d") }
+        } finally { DaysUi.day.value = null }
     }
     val cs = MaterialTheme.colorScheme
     Scaffold(containerColor = cs.background, snackbarHost = { SwipeSnackbarHost(snack) }) { padding ->
@@ -484,10 +500,18 @@ fun DaysScreen(resumeKey: Int, onBack: () -> Unit, onOpenItem: (WorkItem) -> Uni
                         0, 1 -> {
                             val d = today.plusDays(page.toLong())
                             val l = if (page == 0) todayList else tomorrowList
-                            if (l.isEmpty()) empty()
-                            else item(key = "list") {
+                            val done = if (page == 0) doneToday else emptyList()
+                            if (l.isEmpty() && done.isEmpty()) empty()
+                            if (l.isNotEmpty()) item(key = "list") {
                                 WorkBlock(l, now, showPerson = true, onOpen = onOpenItem, snack = snack,
                                     highlight = if (hlDay == d) l.map { it.key }.toSet() else emptySet())
+                            }
+                            if (done.isNotEmpty()) {
+                                item(key = "done-h") {
+                                    Text("DONE TODAY · ${done.size}", fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1, color = cs.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp, top = 6.dp))
+                                }
+                                item(key = "done") { WorkBlock(done, now, showPerson = true, onOpen = onOpenItem, snack = snack) }
                             }
                         }
                         else -> {

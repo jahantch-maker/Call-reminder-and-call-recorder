@@ -243,7 +243,8 @@ fun ReviewPage(resumeKey: Int, onBack: () -> Unit, onOpenSettings: () -> Unit, o
         tab = i
         scope.launch { if (animate) pager.animateScrollToPage(i) else pager.scrollToPage(i) }
     }
-    val lists = remember { List(tabCount) { androidx.compose.foundation.lazy.LazyListState() } }
+    // 13 Dec (PHONE21) Kept while a Timeline is open on top: Back lands on the same task.
+    val lists = List(tabCount) { rememberKeptList() }
     var highlight by remember { mutableStateOf<Set<String>>(emptySet()) }
     var newTimeFor by remember { mutableStateOf<ReviewItem?>(null) }
     var editFor by remember { mutableStateOf<ToScheduleItem?>(null) }
@@ -251,17 +252,22 @@ fun ReviewPage(resumeKey: Int, onBack: () -> Unit, onOpenSettings: () -> Unit, o
     // A tab asked from Home (Overdue, No date) or a notification; a Needs you row also names its part.
     LaunchedEffect(asked, askedGroup) {
         val t = asked ?: return@LaunchedEffect
-        ReviewUi.tab.value = null
         val g = askedGroup
-        ReviewUi.group.value = null
         goTab(t, animate = false)
-        if (g != null) {
-            if (byPerson) { byPerson = false; ReviewSession.setByPerson(ctx, false) }
-            val sec = ReviewSection.values().firstOrNull { it.key == g }
-            highlight = data[sec].orEmpty().map { it.key }.toSet()
-            kotlinx.coroutines.delay(150L)
-            lists[t].revealKey("h-$t-$g")
-        } else highlight = emptySet()
+        // 13 Dec (PHONE22) The request is cleared only at the END: clearing it first restarted this effect, which
+        // cancelled the scroll (the tasks were highlighted but the list stayed at the top).
+        try {
+            if (g != null) {
+                if (byPerson) { byPerson = false; ReviewSession.setByPerson(ctx, false) }
+                val sec = ReviewSection.values().firstOrNull { it.key == g }
+                highlight = data[sec].orEmpty().map { it.key }.toSet()
+                kotlinx.coroutines.delay(150L)
+                lists[t].revealKey("h-$t-$g")
+            } else highlight = emptySet()
+        } finally {
+            ReviewUi.tab.value = null
+            ReviewUi.group.value = null
+        }
     }
     val showAsked by ReviewUi.show.collectAsState()
     LaunchedEffect(showAsked) {
@@ -547,7 +553,7 @@ private fun ReviewRow(
         corner = tt?.takeIf { giver }?.let { t -> { TeamTicks(t) } },
         banner = banner,
         urgent = tt?.let { it.urgent && it.open } == true,
-        highlighted = highlighted,
+        highlighted = highlighted || TeamUi.rememberBackFlash(tt?.id),
     ) {
         if (his != null) {
             TeamReceiverPanel(his, myTaskId = item.id, onDone = onDone, onReminder = onNewTime, onMove = null)
@@ -714,7 +720,7 @@ fun ReviewSessionScreen(resumeKey: Int, onBack: () -> Unit) {
     fun reopen(item: ReviewItem) {
         val undo = ReviewActions.snapshot(item)
         when (item.kind) {
-            ReviewItem.Kind.CALL -> Reopen.call(ctx, item.id, null)
+            ReviewItem.Kind.CALL -> if (!Reopen.call(ctx, item.id, null)) return
             ReviewItem.Kind.TEXT, ReviewItem.Kind.TEXT_REVIEW -> Reopen.text(item.id)
             ReviewItem.Kind.MY_TASK, ReviewItem.Kind.SCHED_MY -> if (Reopen.allowed(ctx, item.id)) Reopen.myTask(ctx, item.id, null) else return
             else -> return

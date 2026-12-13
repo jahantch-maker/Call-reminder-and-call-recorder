@@ -127,7 +127,8 @@ internal class FuController(
     fun moveBack(e: FuEntry) {
         val undo = undoFor(e)
         when {
-            e.call != null -> Reopen.call(ctx, e.call.id, null)
+            // A task you gave that is done: the Not done yet window opens instead (PHONE19).
+            e.call != null -> if (!Reopen.call(ctx, e.call.id, null)) return
             e.text != null -> Reopen.text(e.text.id)
         }
         close(e)

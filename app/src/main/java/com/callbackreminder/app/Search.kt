@@ -287,6 +287,29 @@ fun SearchScreen(
     val recordings by RecordingStore.items.collectAsState()
     // Finished over 90 days ago: read only when you search.
     val archive = remember { Triple(ReminderStore.archived(), SmsStore.archived(), MyTaskStore.archived()) }
+    // 13 Dec (PHONE20) RECENT shows each task as it is NOW (done = struck through), not the line saved when it was
+    // opened. A task that no longer exists drops off. People keep their saved line.
+    fun live(r: SearchRecent.Entry): Hit? {
+        val id = r.key.substringAfter(':').toLongOrNull()
+        val icon = SearchRecent.icon(r.key)
+        val open = { openRecent(r.key) }
+        return when (r.key.substringBefore(':')) {
+            "call" -> calls.firstOrNull { it.id == id }?.let { c ->
+                Hit(c.headline(), listOf(c.title, if (c.done) "done ${Fmt.dueLabel(c.doneAt)}" else Fmt.dueLabel(c.dueAt)).joinToString(" · "),
+                    c.done && !c.review, icon, open = open)
+            }
+            "text" -> texts.firstOrNull { it.id == id }?.let { t ->
+                Hit(t.message, listOf(t.title, if (t.done) "done" else Fmt.dueLabel(t.alarmAt)).joinToString(" · "), t.done, icon, open = open)
+            }
+            "sched" -> waiting.firstOrNull { it.id == id }?.let { t -> Hit(t.headline, "no date", false, icon, open = open) }
+            "task" -> myTasks.firstOrNull { it.id == id }?.let { m ->
+                Hit(m.title, listOfNotNull(if (m.timed) Fmt.dueLabel(m.dueAt) else "no date", m.personTitle.takeIf { m.hasPerson },
+                    OnTime.doneText(ctx, m)).joinToString(" · "), m.done, icon, open = open)
+            }
+            "dossier" -> dossier.firstOrNull { it.id == id }?.let { d -> Hit(d.title, "${d.frequency} · ${d.timeLabel}", false, icon, open = open) }
+            else -> Hit(r.title, r.sub, false, icon, open = open)
+        }
+    }
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(Unit) {
@@ -316,10 +339,12 @@ fun SearchScreen(
             val done = r.done && !r.review
             Hit(r.headline(), listOf(r.title, if (r.done) "done ${Fmt.dueLabel(r.doneAt)}" else Fmt.dueLabel(r.dueAt)).joinToString(" · "), done, Icons.Rounded.Call, rk = "call:${r.id}",
                 reopen = if (!done) null else ({
-                    if (Reopen.needsTime(r.dueAt)) {
-                        reopenAsk = r.headline() to { ms: Long -> Reopen.call(ctx, r.id, ms); reopened(r.headline()) }
+                    // A done task you gave: Reopen opens the Not done yet window instead (PHONE19).
+                    if (Reopen.givenClosed(ctx, r.id) != null) Reopen.call(ctx, r.id, null)
+                    else if (Reopen.needsTime(r.dueAt)) {
+                        reopenAsk = r.headline() to { ms: Long -> if (Reopen.call(ctx, r.id, ms)) reopened(r.headline()) }
                     } else {
-                        Reopen.call(ctx, r.id, null); reopened(r.headline())
+                        if (Reopen.call(ctx, r.id, null)) reopened(r.headline())
                     }
                 })) {
                 CallsUi.showRequest.value = r.id
@@ -411,17 +436,18 @@ fun SearchScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (q.isEmpty() && recent.isNotEmpty()) {
+            val recentHits = recent.mapNotNull { r -> live(r)?.let { r to it } }
+            if (q.isEmpty() && recentHits.isNotEmpty()) {
                 // v0.44 RECENT: the last 5 tasks or people opened from search; ✕ takes one off.
                 item(key = "recent") {
                     Column {
                         ChipHeading("RECENT", modifier = Modifier.padding(top = 8.dp, start = 4.dp, bottom = 4.dp))
                         TaskGroup {
-                            recent.forEachIndexed { i, r ->
+                            recentHits.forEachIndexed { i, (r, h) ->
                                 if (i > 0) HorizontalDivider(Modifier.padding(start = 56.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(Modifier.weight(1f)) {
-                                        HitRow(Hit(r.title, r.sub, false, SearchRecent.icon(r.key)) { openRecent(r.key) })
+                                        HitRow(h)
                                     }
                                     IconButton(onClick = { SearchRecent.remove(ctx, r.key); recent = SearchRecent.load(ctx) }) {
                                         Icon(Icons.Rounded.Close, contentDescription = "Remove")

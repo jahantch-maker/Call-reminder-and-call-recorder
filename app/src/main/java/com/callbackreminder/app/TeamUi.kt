@@ -122,6 +122,26 @@ object TeamUi {
         request.value = TIMELINE
     }
 
+    /** 13 Dec (PHONE21) The Timeline just closed (task id, when): its card lights up once its list shows again. */
+    val backTo = MutableStateFlow<Pair<String, Long>?>(null)
+
+    /** True for 1 s on the card of [teamId] right after its Timeline was closed with Back. */
+    @androidx.compose.runtime.Composable
+    fun rememberBackFlash(teamId: String?): Boolean {
+        val back by backTo.collectAsState()
+        var on by remember { mutableStateOf(false) }
+        val b = back
+        val hit = teamId != null && b != null && b.first == teamId && System.currentTimeMillis() - b.second < 3_000L
+        androidx.compose.runtime.LaunchedEffect(hit) {
+            if (!hit) return@LaunchedEffect
+            on = true
+            kotlinx.coroutines.delay(1_000L)
+            on = false
+            if (backTo.value?.first == teamId) backTo.value = null
+        }
+        return on
+    }
+
     /** Home's "❓ n questions waiting ›": Follow-ups, scrolled to this card. */
     fun showGiven(c: Context, t: TeamTask) {
         val link = TeamLinks.map(c, "given")[t.id]?.toLongOrNull()

@@ -137,9 +137,12 @@ fun FollowUpsScreen(resumeKey: Int, onOpenTextSettings: () -> Unit, onOpenToSche
     // N17 Leaving the tab (Home or any tab) and coming back lands on All; a Timeline opened and closed keeps it.
     // 6 Dec (ND3) Everything resets, so nothing hides behind a filter: All people, ☆ off, open ones (not Done).
     val left by FollowUpsUi.leftTab.collectAsState()
+    // 13 Dec (PHONE21) Lists keep their spot under a Timeline; coming back from another tab starts them at the top.
+    var fresh by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(left) {
         if (!left) return@LaunchedEffect
         FollowUpsUi.leftTab.value = false
+        fresh++
         personKey = null
         starredOnly = false
         done = false
@@ -216,6 +219,7 @@ fun FollowUpsScreen(resumeKey: Int, onOpenTextSettings: () -> Unit, onOpenToSche
         onRevealed = { reveal = null },
         editLink = editLink,
         onEditLink = { editLink = it },
+        fresh = fresh,
     )
 }
 
@@ -338,6 +342,7 @@ private fun FollowUpsAll(
     onRevealed: () -> Unit = {},
     editLink: Long?,
     onEditLink: (Long?) -> Unit,
+    fresh: Int = 0,
 ) {
     val ctx = LocalContext.current
     val calls by ReminderStore.items.collectAsState()
@@ -373,16 +378,24 @@ private fun FollowUpsAll(
     // ties A-Z, "No person" last; 6 Dec team members first (green counts), then a thin line, then everyone else; the picked one stays picked when the order changes.
     val keyOf = remember(every) { every.associate { it.key to FollowUpsUi.personKey(it.number, it.person) } }
     val inTab = every.filter { (!starredOnly || starred(it)) && if (showDone) !it.open else it.open && !it.hidden }
-    val people = remember(inTab, personKey) {
+    // 12 Dec (PHONE18) Follow-ups with no date count too, so a person whose only follow-up has no date still gets a tab.
+    val schedIn = if (showDone) emptyList() else toSchedule.filter { !starredOnly || it.starred }
+    val people = remember(inTab, schedIn, personKey) {
         val groups = inTab.groupBy { keyOf[it.key] ?: FollowUpsUi.NO_PERSON }.toMutableMap()
+        val sched = schedIn.groupBy { FollowUpsUi.personKey(it.number, it.name) }
+        sched.keys.forEach { k -> if (k !in groups) groups[k] = emptyList() }
         if (personKey != null && personKey !in groups) groups[personKey] = emptyList()
         val named = groups.filterKeys { it != FollowUpsUi.NO_PERSON }.map { (k, l) ->
             val any = l.firstOrNull() ?: every.firstOrNull { keyOf[it.key] == k }
-            val member = any?.let { TeamRepo.memberByNumber(it.number) }
-            val label = member?.first ?: any?.let { e -> Names.first(e.person) ?: e.person.ifBlank { e.number } } ?: "?"
-            UTab(k, label, l.size, team = member != null)
+            val s0 = sched[k]?.firstOrNull()
+            val number = any?.number ?: s0?.number.orEmpty()
+            val member = number.takeIf { it.isNotBlank() }?.let { TeamRepo.memberByNumber(it) }
+            val label = member?.first ?: any?.let { e -> Names.first(e.person) ?: e.person.ifBlank { e.number } }
+                ?: s0?.let { Names.first(it.name) ?: it.name.ifBlank { it.number } } ?: "?"
+            UTab(k, label, l.size + (sched[k]?.size ?: 0), team = member != null)
         }.sortedWith(compareBy({ !it.team }, { -it.badge }, { it.label.lowercase() }))
-        listOf(UTab("all", "All", inTab.size)) + named + listOfNotNull(groups[FollowUpsUi.NO_PERSON]?.let { UTab(FollowUpsUi.NO_PERSON, "No person", it.size) })
+        val noPerson = (groups[FollowUpsUi.NO_PERSON]?.size ?: -1).let { n -> if (n < 0 && sched[FollowUpsUi.NO_PERSON] == null) null else n.coerceAtLeast(0) + (sched[FollowUpsUi.NO_PERSON]?.size ?: 0) }
+        listOf(UTab("all", "All", inTab.size + schedIn.size)) + named + listOfNotNull(noPerson?.let { UTab(FollowUpsUi.NO_PERSON, "No person", it) })
     }
     val personIndex = people.indexOfFirst { it.key == (personKey ?: "all") }.coerceAtLeast(0)
     val shown = every.filter {
@@ -436,10 +449,9 @@ private fun FollowUpsAll(
     val overdue = open.filter { it.callPending && it.at <= now }
     val ahead = open.filter { !(it.callPending && it.at <= now) }
     val finished = shown.filter { !it.open }.sortedByDescending { it.finishedAt }
-    val waiting = toSchedule.size
-    // Filtered to one person: that person's follow-ups with no time yet show on top (they have no place on the time list).
-    val noTimeHere = if (personKey == null || showDone) emptyList() else
-        toSchedule.filter { (!starredOnly || it.starred) && FollowUpsUi.personKey(it.number, it.name) == personKey }.sortedBy { it.createdAt }
+    // 12 Dec (PHONE18) Follow-ups with no date: the last group, on All and on each person's page.
+    val noTimeHere = if (showDone) emptyList() else
+        schedIn.filter { personKey == null || FollowUpsUi.personKey(it.number, it.name) == personKey }.sortedBy { it.createdAt }
     val today = LocalDate.now(ZoneId.systemDefault())
     val cs = MaterialTheme.colorScheme
 
@@ -460,7 +472,7 @@ private fun FollowUpsAll(
         // N18 The people slide like Google Tasks: one page per person, the header above them.
         val selKey = personKey ?: "all"
         val keys = if (needKind == null) people.map { it.key } else listOf(selKey)
-        val pages = remember { PageLists() }
+        val pages = rememberPageLists(fresh)
         val pager = rememberTabPager(keys, selKey) { k -> onPerson(k.takeIf { it != "all" }) }
         val pagerScope = androidx.compose.runtime.rememberCoroutineScope()
         val listState = pages.of(selKey)
@@ -485,12 +497,10 @@ private fun FollowUpsAll(
                         overdue.isNotEmpty() && review.isNotEmpty() -> "${overdue.size} overdue · ${review.size} to review"
                         overdue.isNotEmpty() -> "${overdue.size} overdue"
                         review.isNotEmpty() -> "${review.size} to review"
-                        open.isEmpty() -> "All caught up"
-                        else -> "${open.size} open"
+                        open.isEmpty() && noTimeHere.isEmpty() -> "All caught up"
+                        else -> "${open.size + noTimeHere.size} open"
                     },
                     red = overdue.isNotEmpty() || review.isNotEmpty(),
-                    noTime = waiting,
-                    onNoTime = onOpenToSchedule,
                 )
                 val swiping = keys.size > 1
                 FollowUpsBar(
@@ -524,8 +534,9 @@ private fun FollowUpsAll(
         val overdue = open.filter { it.callPending && it.at <= now }
         val ahead = open.filter { !(it.callPending && it.at <= now) }
         val finished = shown.filter { !it.open }.sortedByDescending { it.finishedAt }
-        val noTimeHere = if (pk == null || showDone) emptyList() else
-            toSchedule.filter { (!starredOnly || it.starred) && FollowUpsUi.personKey(it.number, it.name) == pk }.sortedBy { it.createdAt }
+        // 12 Dec (PHONE18) No date follow-ups on All and on every person's page, as the LAST group (like My tasks).
+        val noTimeHere = if (showDone || needKind != null) emptyList() else
+            schedIn.filter { pk == null || FollowUpsUi.personKey(it.number, it.name) == pk }.sortedBy { it.createdAt }
         LazyColumn(
             state = state,
             modifier = Modifier.fillMaxSize(),
@@ -565,12 +576,8 @@ private fun FollowUpsAll(
                         }
                     }
                 }
-                if (noTimeHere.isNotEmpty()) {
-                    item(key = "group-notime") { Box(Modifier.animateItem()) { DayHeader("No date", "${noTimeHere.size}", Tones.amber.fg) } }
-                    itemsIndexed(noTimeHere, key = { _, t -> "fu-${t.id}" }) { i, t ->
-                        Box(Modifier.animateItem()) { sched.Card(t, rowPos(i, noTimeHere.size)) }
-                    }
-                }
+                // 12 Dec (PHONE18) Order everywhere: Needs you (WAITING ON YOU) → Plot files CC → Overdue → days → No date.
+                block("waiting", "WAITING ON YOU", "${pinned.size}", cs.error, pinned)
                 // Plot files: steps you are CC on (start / done / late), read-only.
                 val ccRows = if (needKind != null || pk != null || starredOnly) emptyList() else teamTasks.mapNotNull { t ->
                     TeamRepo.uid?.let { me -> PlotUi.ccStatus(t, me, now) }?.let { t to it }
@@ -581,7 +588,6 @@ private fun FollowUpsAll(
                         Box(Modifier.animateItem()) { PlotCcCard(r.first, r.second, now, rowPos(i, ccRows.size)) }
                     }
                 }
-                block("waiting", "WAITING ON YOU", "${pinned.size}", cs.error, pinned)
                 if (all.isEmpty() && noTimeHere.isEmpty()) {
                     item(key = "empty") {
                         EmptyPicture(
@@ -613,6 +619,12 @@ private fun FollowUpsAll(
                             block("day-$day", RowFmt.dayTitle(day), if (day == today) "${list.size} left" else "${list.size}",
                                 if (day == today) cs.primary else cs.onSurfaceVariant, list)
                         }
+                    }
+                }
+                if (noTimeHere.isNotEmpty()) {
+                    item(key = "group-notime") { Box(Modifier.animateItem()) { DayHeader("No date", "${noTimeHere.size}", Tones.amber.fg) } }
+                    itemsIndexed(noTimeHere, key = { _, t -> "fu-${t.id}" }) { i, t ->
+                        Box(Modifier.animateItem()) { sched.Card(t, rowPos(i, noTimeHere.size)) }
                     }
                 }
             }
@@ -790,7 +802,7 @@ internal fun FollowUpCard(
         expanded = expanded,
         onClick = onToggle,
         pos = pos,
-        highlighted = highlighted,
+        highlighted = highlighted || TeamUi.rememberBackFlash((teamTask ?: handed)?.id),
         corner = teamTask?.takeIf { giver }?.let { tt -> { TeamTicks(tt) } },
         banner = teamBanner,
         urgent = teamTask?.let { it.urgent && it.open } == true,

@@ -45,11 +45,31 @@ fun rememberTabPager(keys: List<String>, selected: String, onSelect: (String) ->
     return pager
 }
 
-/** Each page's own list position, kept while you move between tabs. */
-class PageLists {
-    private val m = HashMap<String, LazyListState>()
+/**
+ * Each page's own list position, kept while you move between tabs. 13 Dec (PHONE21) Kept also while a page opens on
+ * top (a Timeline), so Back lands where you were: make it with [rememberPageLists].
+ */
+class PageLists(start: Map<String, LazyListState> = emptyMap()) {
+    private val m = HashMap(start)
     fun of(key: String): LazyListState = m.getOrPut(key) { LazyListState() }
+
+    companion object {
+        val Saver = androidx.compose.runtime.saveable.listSaver<PageLists, Any>(
+            save = { p -> p.m.flatMap { (k, st) -> listOf(k, st.firstVisibleItemIndex, st.firstVisibleItemScrollOffset) } },
+            restore = { l -> PageLists(l.chunked(3).associate { (k, i, o) -> k as String to LazyListState(i as Int, o as Int) }) },
+        )
+    }
 }
+
+/** [PageLists] that survive a page opened on top; a new [fresh] value starts them all at the top again. */
+@Composable
+fun rememberPageLists(fresh: Int = 0): PageLists =
+    androidx.compose.runtime.saveable.rememberSaveable(fresh, saver = PageLists.Saver) { PageLists() }
+
+/** One list position that survives a page opened on top (Back lands where you were). */
+@Composable
+fun rememberKeptList(): LazyListState =
+    androidx.compose.runtime.saveable.rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
 
 /**
  * The header (title, switch, tab row) over the sliding pages. Each page starts with a gap the header's height

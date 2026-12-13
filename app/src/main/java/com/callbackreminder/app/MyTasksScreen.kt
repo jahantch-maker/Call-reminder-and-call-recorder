@@ -178,9 +178,12 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
 
     val left by MyTasksUi.leftTab.collectAsState()
+    // 13 Dec (PHONE21) Lists keep their spot under a Timeline; coming back from another tab starts them at the top.
+    var fresh by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(left) {
         if (!left) return@LaunchedEffect
         MyTasksUi.leftTab.value = false
+        fresh++
         // 6 Dec (ND3) Everything resets, so a task can't hide behind a filter: All, ☆ off, Tasks (not Dossier).
         sub = MyTasksUi.ONE_TIME
         listSel = ALL_LISTS
@@ -451,7 +454,7 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
             needKind != null -> listOf(selKey)
             else -> tabs.map { it.key }
         }
-        val pages = remember { PageLists() }
+        val pages = rememberPageLists(fresh)
         val pager = rememberTabPager(keys, selKey) { k ->
             if (k in DOS_KEYS) dosTab = DOS_KEYS.indexOf(k) else { listSel = k.toLong(); completedOpen = false }
         }
@@ -485,8 +488,6 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
                         else -> "${pending.size} to do"
                     },
                     red = overdue.isNotEmpty(),
-                    noTime = tasks.count { !it.done && !it.timed },
-                    onNoTime = onOpenToSchedule,
                 )
                 // New or changed by the owner on the website: stays until he taps OK (locked 25 Nov).
                 if (dossierNews.isNotEmpty()) DossierNewsCard(dossierNews) { TeamDossier.ack(ctx) }
