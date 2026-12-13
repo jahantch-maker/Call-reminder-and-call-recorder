@@ -378,6 +378,7 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
         scope.offerUndo(snack, "Deleted · ${t.title}") { Arrivals.arrive("mt-${t.id}"); MyTaskStore.restore(t) }
     }
     fun dossierTick(t: DossierTask, day: LocalDate) {
+        if (!TapGuard.ok("dos:${t.id}:$day")) return
         val rec = records[DossierStore.key(t.id, day)]
         val wasDone = rec?.done == true
         val ok = if (wasDone) DossierStore.untick(t.id, day) else DossierStore.tick(t.id, day)
@@ -742,11 +743,14 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
                 if (shown.isEmpty() && shownDossier.isNotEmpty()) item(key = "empty-tab") {
                     HintText(if (key == DOS_KEYS[0]) "Nothing in your dossier today." else "No dossier tasks here.")
                 }
+                // 13 Dec (PHONE28) Ticks only in Today; the other tabs show the plan (schedule, next date, Timeline).
+                val inToday = key == DOS_KEYS[0]
+                if (!inToday && shown.isNotEmpty()) item(key = "tick-hint") { HintText("Tick your tasks in the Today tab") }
                 items(shown, key = { "d${it.id}" }) { t ->
                     // A missed copy in its Extra days: the same task on its own day, with a red late chip.
-                    val late = lateOf[t.id]
+                    val late = lateOf[t.id]?.takeIf { inToday }
                     val rowDay = late?.date ?: day
-                    val isToday = t.isOn(day) || late != null
+                    val isToday = inToday && (t.isOn(day) || late != null)
                     Box(Modifier.animateItem()) {
                     DossierRow(
                         t = t,
@@ -756,6 +760,7 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
                         showScore = true,
                         today = isToday,
                         lateChip = late?.chip,
+                        showTick = inToday,
                         onTick = { if (isToday) dossierTick(t, rowDay) },
                         onWhy = { if (isToday) whyFor = t to rowDay },
                         onOpen = { historyFor = t },
@@ -891,7 +896,19 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
 private fun MenuLabel(text: String) =
     ChipHeading(text.uppercase(), modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
 
+/** 13 Dec (PHONE28) A second tap on the same tick circle within 1 s is ignored (a double tap ticked, unticked, ticked). */
+internal object TapGuard {
+    private val last = HashMap<String, Long>()
+    fun ok(key: String): Boolean {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - (last[key] ?: 0L) < 1_000L) return false
+        last[key] = now
+        return true
+    }
+}
+
 private fun tickOrUntick(ctx: android.content.Context, t: DossierTask, day: LocalDate, rec: DossierRecord?) {
+    if (!TapGuard.ok("dos:${t.id}:$day")) return
     val ok = if (rec?.done == true) DossierStore.untick(t.id, day) else DossierStore.tick(t.id, day)
     if (!ok) TeamDossier.lockedToast(ctx)
 }
@@ -1108,6 +1125,7 @@ private fun DossierRow(
     highlighted: Boolean = false,
     /** 10 Dec (DG3) "1 day late" / "2 days late" / "Last day": a missed copy in its Extra days to finish. */
     lateChip: String? = null,
+    showTick: Boolean = true,
 ) {
     var open by remember { mutableStateOf(false) }
     val done = rec?.done == true
@@ -1121,6 +1139,8 @@ private fun DossierRow(
     val chips = buildList {
         add(RowChip(t.frequency, ChipTone.MUTED))
         if (lateChip != null && !done) add(RowChip(lateChip, ChipTone.RED))
+        // 13 Dec (PHONE29) A monthly / every-N-weeks task whose day was an off day or a holiday.
+        if (today) t.movedFrom(day)?.let { add(RowChip("moved from ${it.format(dayFmt)}", ChipTone.MUTED)) }
         // The note shows only when the card is open; this chip says there is one.
         if (t.note.isNotBlank()) add(RowChip("📝 note", ChipTone.MUTED))
         when {
@@ -1143,6 +1163,7 @@ private fun DossierRow(
         done = done,
         onTick = onTick,
         tickEnabled = today,
+        showTick = showTick,
         time = t.timeLabel + " – " + Dossier.timeLabel(t.endMinute % (24 * 60)),
         late = wasDue,
         chips = chips,

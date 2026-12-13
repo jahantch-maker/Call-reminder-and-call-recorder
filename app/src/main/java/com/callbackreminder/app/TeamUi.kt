@@ -756,7 +756,7 @@ fun TeamNumbersEditor(name: String, nums: MemberNumbers, editing: Boolean = fals
         onChange(nums.plus(rows))
     }
     val pick = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { result ->
-        val uri = result.data?.data ?: return@rememberLauncherForActivityResult
+        val uri = result.data?.data ?: return@rememberLauncherForActivityResult ContactPick.noContact(ctx)
         runCatching {
             ctx.contentResolver.query(uri, arrayOf(android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
                 android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)?.use { c ->

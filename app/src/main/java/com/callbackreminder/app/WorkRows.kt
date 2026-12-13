@@ -108,8 +108,10 @@ internal fun WorkBlock(
                             title = t.title,
                             done = done,
                             onTick = {
-                                val ok = if (done) DossierStore.untick(t.id, day) else DossierStore.tick(t.id, day)
-                                if (!ok) TeamDossier.lockedToast(ctx)
+                                if (TapGuard.ok("dos:${t.id}:$day")) {
+                                    val ok = if (done) DossierStore.untick(t.id, day) else DossierStore.tick(t.id, day)
+                                    if (!ok) TeamDossier.lockedToast(ctx)
+                                }
                             },
                             time = Fmt.dueLabel(w.at),
                             late = w.overdue && !done,

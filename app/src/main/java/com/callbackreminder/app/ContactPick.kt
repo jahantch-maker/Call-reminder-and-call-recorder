@@ -38,12 +38,18 @@ object ContactPick {
     private fun base() = Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
     private fun prefs(c: Context) = c.getSharedPreferences("contact_pick", Context.MODE_PRIVATE)
 
-    /** Phone contacts apps that can pick a number: (package, name). */
+    /**
+     * Phone contacts apps that can pick a number: (package, name). 13 Dec (PHONE26) only real contacts apps: they must
+     * also open contacts (a Contacts launcher or the contacts list). MIUI's File Manager answers PICK too and was listed.
+     */
     fun apps(c: Context): List<Pair<String, String>> = runCatching {
         val pm = c.packageManager
         val sys = ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP
+        val real = (pm.queryIntentActivities(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CONTACTS), 0) +
+            pm.queryIntentActivities(Intent(Intent.ACTION_VIEW, ContactsContract.Contacts.CONTENT_URI), 0))
+            .map { it.activityInfo.packageName }.toSet()
         pm.queryIntentActivities(base(), 0)
-            .filter { (it.activityInfo.applicationInfo.flags and sys) != 0 || it.activityInfo.packageName in KNOWN }
+            .filter { it.activityInfo.packageName in KNOWN || ((it.activityInfo.applicationInfo.flags and sys) != 0 && it.activityInfo.packageName in real) }
             .distinctBy { it.activityInfo.packageName }
             .map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
             .sortedBy { (p, _) -> KNOWN.indexOf(p).let { i -> if (i < 0) 99 else i } }
@@ -55,9 +61,13 @@ object ContactPick {
 
     fun keep(c: Context, pkg: String) = prefs(c).edit().putString("app", pkg).apply()
 
+    /** 13 Dec (PHONE26) The remembered app gave back no contact: forget it, so next time asks again. */
+    fun noContact(c: Context) = prefs(c).edit().remove("app").apply()
+
     /** Opens contacts; returns the apps to choose from when there are several and none is known yet. */
     fun launch(c: Context, launcher: ActivityResultLauncher<Intent>, choose: ((List<Pair<String, String>>) -> Unit)? = null) {
-        prefs(c).getString("app", null)?.let { if (tryOpen(launcher, it)) return else prefs(c).edit().remove("app").apply() }
+        // A remembered app that is no longer a real contacts app (PHONE26) is forgotten.
+        prefs(c).getString("app", null)?.let { if (it in apps(c).map { a -> a.first } && tryOpen(launcher, it)) return else noContact(c) }
         val apps = apps(c)
         val names = apps.map { it.first }
         if ((SAMSUNG in names || names.isEmpty()) && tryOpen(launcher, SAMSUNG)) return

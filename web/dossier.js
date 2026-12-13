@@ -245,10 +245,23 @@
    * not on a skipped day or after "until"; Monthly on its date (the last day in shorter months); Weekly on its days,
    * every N weeks counted in Sat–Fri weeks from weekOf (else the week it was last set on the web). */
   function onDay(uid, b, t) {
+    if (offFor(uid, b, t)) return false;
+    return planned(uid, b, t) || !!movedFrom(uid, b, t);
+  }
+  const offFor = (uid, b, t) => !b.onOffDay && (isOffDay(uid, t) || holOf(t));
+  /** 13 Dec (PHONE29) Monthly and every 2/3/4 weeks: a day that falls on his off day or a holiday moves to the next
+   * working day (Fri 1 Jan → Sat 2 Jan). Daily and weekly still skip it. The day it moved from, or 0. Same as the phone's isOn. */
+  function movedFrom(uid, b, t) {
+    if (!(b.monthDay > 0 || (b.everyWeeks || 1) > 1)) return 0;
+    for (let d = addD(t, -1), i = 0; i < 14 && offFor(uid, b, d); i++, d = addD(d, -1)) if (planned(uid, b, d)) return d;
+    return 0;
+  }
+  RB.dosMoved = movedFrom;
+  /** The plan alone, before off days and holidays. */
+  function planned(uid, b, t) {
     const iso = isoOf(t), d = new Date(t);
     if (b.until && iso > b.until) return false;
     if ((b.skip || []).includes(iso)) return false;
-    if (!b.onOffDay && (isOffDay(uid, t) || holOf(t))) return false;
     if (b.monthDay > 0) return d.getDate() === Math.min(b.monthDay, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate());
     if (!(b.days & dowBit(t))) return false;
     const n = b.everyWeeks || 1; if (n <= 1) return true;

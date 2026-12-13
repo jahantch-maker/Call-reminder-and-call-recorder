@@ -58,6 +58,11 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.APP_CONTACTS" />
         </intent>
+        <!-- 13 Dec PHONE26 only real contacts apps (they open the contacts list) are offered -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="vnd.android.cursor.dir/contact" />
+        </intent>
     </queries>
 
     <application

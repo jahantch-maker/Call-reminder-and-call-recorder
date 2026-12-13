@@ -102,12 +102,34 @@ data class DossierTask(
     val lengthMin: Int get() = (if (endMinute > minute) endMinute - minute else 24 * 60 - minute).coerceAtLeast(5)
 
     fun isOn(date: LocalDate): Boolean {
+        // Weekly off day and (30 Nov) company holidays: the task doesn't come up, so it is never Missed (unless it's set to).
+        if (offFor(date)) return false
+        return planned(date) || movedFrom(date) != null
+    }
+
+    private fun offFor(date: LocalDate) = !onOffDay && (OffDays.isOff(date) || DossierStore.isHoliday(date))
+
+    /**
+     * 13 Dec (PHONE29) Monthly and every 2/3/4 weeks: a day on the off day or a holiday moves to the next working day
+     * ("moved from Fri 1 Jan"); daily and weekly still skip it. The day it moved from, or null. Same as web RB.dosOn.
+     */
+    fun movedFrom(date: LocalDate): LocalDate? {
+        if (monthDay <= 0 && everyWeeks <= 1) return null
+        var d = date.minusDays(1)
+        repeat(14) {
+            if (!offFor(d)) return null
+            if (planned(d)) return d
+            d = d.minusDays(1)
+        }
+        return null
+    }
+
+    /** The plan alone, before off days and holidays. */
+    private fun planned(date: LocalDate): Boolean {
         if (date.isBefore(start)) return false
         val iso = date.toString()
         if (until.isNotBlank() && iso > until) return false
         if (iso in skip) return false
-        // Weekly off day and (30 Nov) company holidays: the task doesn't come up, so it is never Missed (unless it's set to).
-        if (!onOffDay && (OffDays.isOff(date) || DossierStore.isHoliday(date))) return false
         return if (monthDay > 0) {
             date.dayOfMonth == minOf(monthDay, YearMonth.from(date).lengthOfMonth())
         } else {

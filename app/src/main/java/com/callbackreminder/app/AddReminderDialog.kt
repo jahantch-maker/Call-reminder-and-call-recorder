@@ -216,6 +216,7 @@ internal fun PersonPicker(prompt: String?, onPicked: (name: String, number: Stri
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         val uri = result.data?.data
+        if (uri == null) ContactPick.noContact(ctx)
         if (uri != null) {
             try {
                 ctx.contentResolver.query(

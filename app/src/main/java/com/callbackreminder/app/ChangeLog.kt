@@ -29,6 +29,27 @@ object ChangeLog {
 
     val entries = listOf(
         Entry(
+            "0.73.0", "13 Dec",
+            new = listOf(
+                "My task due rings full screen like a follow-up, with Done, Snooze and Open (Settings › Notifications › My task due)",
+                "Home › Needs you shows “📥 New task given to you” until you open it",
+                "Your days › Today shows what you finished today; the Today ring counts only today's tasks",
+                "Follow-ups shows a No date group on every list, after the dated ones",
+                "“⏳ Waiting on your team” (was Team waiting on you); ✓ Noted hides an Extended card until it is extended again",
+                "Monthly and every 2, 3 or 4 weeks dossier tasks on an off day or holiday move to the next working day",
+                "Dossier tasks are ticked in the Today tab only",
+            ),
+            fixed = listOf(
+                "Back from a Timeline lands on the same task, outlined for a moment",
+                "Needs you and This week scroll to their tasks again",
+                "Reopen on a done task you gave opens the Not done yet window",
+                "Search › Recent shows each task as it is now",
+                "Voice typing stops when you send, so sent words don't come back",
+                "The Contacts button opens only contacts apps",
+                "A quick double tap on a dossier tick no longer unticks it",
+            ),
+        ),
+        Entry(
             "0.72.0", "11 Dec",
             new = listOf(
                 "Share photos or voice notes to RB360 and start a new task or follow-up with them already attached; share more into the same task before saving",
