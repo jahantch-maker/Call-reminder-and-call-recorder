@@ -117,6 +117,8 @@
       ["Plot files", [N("n_plotNew", "New plot step"), N("n_plotDue", "Step due"), off("n_plotHeads"), { id: "plotHeadsMin", t: "Heads-up · how long before", c: "sel", k: "web", o: [15, 30, 60, 120, 240, 1440].map((m) => [m, (m >= 1440 ? "1 day" : m >= 60 ? m / 60 + " hour" + (m > 60 ? "s" : "") : m + " min") + " before"]) }, N("n_plotWait", "Waiting for plot owner"), N("n_plotFollow", "Updates on plots you follow")]],
       ["Team tasks", [N("n_newTask", "New task for you"), N("n_doneCheck", "Done, check it"), N("n_extend", "Asks to extend"), N("n_noDate", "No date / not seen nudges"), N("n_timeline", "Timeline messages"), N("n_mention", "@mentions")]],
       ["Dossier", [N("n_dossier", "New dossier task")]],
+      // 13 Dec (PHONE24) My task due: Locked / His choice, mirrored in his phone's Settings › Notifications › My task due.
+      ["My tasks", [{ id: "myDue", t: "My task due", c: "seg", o: STY, d: "When the time of one of his My tasks comes (his own, or one given to him). Full screen: his phone rings a full-screen popup like a follow-up, with ✓ Done, Snooze and Open (and Call when the task has a person). Normal: only a notification. Off: nothing. “Remind me before” always stays a normal notification; plot file steps follow “Step due” above. Example: task “Send rate list” at 3 PM, Full screen = the phone rings at 3 PM even if it is locked." }]],
       ["Each category", KINDS.map(([n, t]) => ({ id: "nk_" + n, t, c: "seg", o: LVL }))],
     ].concat(typeCards) },
     { id: "backup", title: "Backup", grp: "PHONE", ic: "backup", tone: "#4F8DFF", desc: "Backups of his phone's data.", cards: [

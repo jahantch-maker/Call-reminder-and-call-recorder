@@ -133,6 +133,9 @@ object MyTasksUi {
     const val NEED_DEADLINE = 0
     const val NEED_SENT_BACK = 1
 
+    /** 13 Dec (PHONE23) Home's "📥 New task given to you": Assigned to me, scrolled to New, new ones outlined. */
+    val showNew = MutableStateFlow(false)
+
     /** N17 You left the tab (Home or another tab): next visit lands on All, with no Needs you filter. */
     val leftTab = MutableStateFlow(false)
 }
@@ -202,6 +205,8 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
         delay(2_000L)
         needFlash = false
     }
+    val showNewReq by MyTasksUi.showNew.collectAsState()
+    var newFlash by remember { mutableStateOf(false) }
     val tabRequest by MyTasksUi.tabRequest.collectAsState()
     LaunchedEffect(tabRequest) {
         val t = tabRequest ?: return@LaunchedEffect
@@ -303,6 +308,17 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
     var stickyNew by remember(listSel) { mutableStateOf(setOf<Long>()) }
     LaunchedEffect(liveNew, listSel) { if (!liveNew.all { it in stickyNew }) stickyNew = stickyNew + liveNew }
     val newIds = liveNew + stickyNew.filter { id -> teamOf[id]?.open == true }
+    LaunchedEffect(showNewReq) {
+        if (!showNewReq) return@LaunchedEffect
+        sub = MyTasksUi.ONE_TIME
+        listSel = ASSIGNED_LIST
+        fromSel = null
+        starredOnly = false
+        // The top new task: the list scrolls to the New group (PHONE22 way), then all new ones are outlined.
+        highlightId = liveNew.maxOrNull()
+        newFlash = true
+        try { delay(3_000L) } finally { newFlash = false; MyTasksUi.showNew.value = false }
+    }
     // N14 Live: a task leaves the moment it no longer fits (deadline set) and a new one joins.
     fun fitsNeed(t: MyTask): Boolean = teamOf[t.id]?.let { tt ->
         when (needKind) {
@@ -413,7 +429,7 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
                     finishing = t.id in ticking,
                     now = now,
                     listName = if (showList) MyTaskStore.realListName(t.listId) else null,
-                    highlighted = t.id == highlightId || (needFlash && needKind != null),
+                    highlighted = t.id == highlightId || (needFlash && needKind != null) || (newFlash && t.id in newIds),
                     handle = handle,
                     expanded = openTask == t.id,
                     onToggle = { openTask = if (openTask == t.id) null else t.id },

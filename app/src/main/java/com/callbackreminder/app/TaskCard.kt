@@ -220,7 +220,7 @@ fun TaskCard(
  * The thin line on top of a card: what waits on it, in its colour. v0.44: tapping it does what tapping the card does
  * (opens it in place); it never calls or jumps away. [onClick] and [action] are kept for older callers but unused.
  */
-data class CardBanner(val text: String, val tone: ChipTone, val onClick: (() -> Unit)? = null, val action: String? = null)
+data class CardBanner(val text: String, val tone: ChipTone, val onClick: (() -> Unit)? = null, val action: String? = null, val onAction: (() -> Unit)? = null)
 
 @Composable
 private fun CardBannerLine(banner: CardBanner?, onCardClick: () -> Unit) {
@@ -244,6 +244,11 @@ private fun CardBannerLine(banner: CardBanner?, onCardClick: () -> Unit) {
         ) {
             Text(b.text, color = bfg, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f))
+            // 13 Dec (PHONE25) a small button at the end of the line, e.g. "✓ Noted".
+            val act = b.onAction
+            if (b.action != null && act != null) Text(b.action, color = bfg, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
+                modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, bfg.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                    .clickable(onClick = act).padding(horizontal = 8.dp, vertical = 2.dp))
         }
     }
 }

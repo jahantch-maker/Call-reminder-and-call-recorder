@@ -293,9 +293,15 @@ object TeamUi {
     private fun ewPrefs(c: Context) = c.applicationContext.getSharedPreferences("team_ext_seen", Context.MODE_PRIVATE)
 
     /** v0.51 You answered his extension request at [count] extensions: the warning waits for the next one. */
-    fun extensionSeen(c: Context, taskId: String, count: Int) = ewPrefs(c).edit().putInt(taskId, count).apply()
+    fun extensionSeen(c: Context, taskId: String, count: Int) {
+        ewPrefs(c).edit().putInt(taskId, count).apply()
+        ewVersion.value++
+    }
 
-    private fun extensionSeenAt(c: Context, taskId: String): Int = ewPrefs(c).getInt(taskId, 0)
+    /** 13 Dec (PHONE25) Counts up when a warning is answered or ✓ Noted, so Needs you lists build again. */
+    val ewVersion = MutableStateFlow(0)
+
+    fun extensionSeenAt(c: Context, taskId: String): Int = ewPrefs(c).getInt(taskId, 0)
 
     /** "Timeline · 📷 2 · 🎤 1": the link with what it holds. */
     fun timelineLabel(t: TeamTask): String =

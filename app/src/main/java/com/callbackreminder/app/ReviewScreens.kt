@@ -230,7 +230,9 @@ fun ReviewPage(resumeKey: Int, onBack: () -> Unit, onOpenSettings: () -> Unit, o
     val teamTasks by TeamRepo.tasks.collectAsState()
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(resumeKey) { now = System.currentTimeMillis(); ReviewSession.init(ctx) }
-    val data = remember(calls, texts, sched, mine, teamTasks, now) { ReviewData.build(ctx, now) }
+    val ewV by TeamUi.ewVersion.collectAsState()
+    val data = remember(calls, texts, sched, mine, teamTasks, now, ewV) { ReviewData.build(ctx, now) }
+    val snack = remember { SnackbarHostState() }
     val tabCount = ReviewData.TABS.size
     fun itemsOf(i: Int) = ReviewData.tabSections(i).flatMap { data[it].orEmpty() }.distinctBy { it.key }
     val asked by ReviewUi.tab.collectAsState()
@@ -292,7 +294,7 @@ fun ReviewPage(resumeKey: Int, onBack: () -> Unit, onOpenSettings: () -> Unit, o
     }
     val cs = MaterialTheme.colorScheme
 
-    Scaffold(containerColor = cs.background) { padding ->
+    Scaffold(containerColor = cs.background, snackbarHost = { SwipeSnackbarHost(snack) }) { padding ->
         Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding())) {
             Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
@@ -362,6 +364,7 @@ fun ReviewPage(resumeKey: Int, onBack: () -> Unit, onOpenSettings: () -> Unit, o
                                 onNewTime = { newTimeFor = item },
                                 onDetails = { editFor = ToScheduleStore.items.value.firstOrNull { it.id == item.id } },
                                 highlighted = item.key in highlight,
+                                onNoted = { t -> noted(ctx, scope, snack, t) },
                             )
                         }
                     }
@@ -489,6 +492,13 @@ private fun SessionBanner(s: ReviewSession.State, onResume: () -> Unit, onEnd: (
     }
 }
 
+/** 13 Dec (PHONE25) ✓ Noted on "📅 Extended 3×": the card leaves Waiting on your team until he extends again. */
+private fun noted(ctx: android.content.Context, scope: kotlinx.coroutines.CoroutineScope, snack: SnackbarHostState, t: TeamTask) {
+    val before = TeamUi.extensionSeenAt(ctx, t.id)
+    TeamUi.extensionSeen(ctx, t.id, t.extCount)
+    scope.offerUndo(snack, "✓ Noted · ${t.title}") { TeamUi.extensionSeen(ctx, t.id, before) }
+}
+
 /** One item on the Review page: THE card, shut; tap to open its ✓ Done · 🕘 New time · 📞 · WA bar. */
 @Composable
 private fun ReviewRow(
@@ -501,6 +511,7 @@ private fun ReviewRow(
     startOpen: Boolean = false,
     onNotDoneSent: () -> Unit = {},
     highlighted: Boolean = false,
+    onNoted: ((TeamTask) -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     var open by remember { mutableStateOf(startOpen) }
@@ -519,7 +530,9 @@ private fun ReviewRow(
             TeamUi.banner(ctx, t, TeamRepo.uid)
                 // Needs you › Team: the grey early warning. Calls only come from 📞.
                 ?: TeamUi.earlyWarning(ctx, t)?.takeIf { item.section == ReviewSection.TEAM }
-                    ?.let { CardBanner(it, ChipTone.MUTED) }
+                    // 13 Dec (PHONE25) 📅 Extended gets ✓ Noted: hidden until he extends again. 👁 Not seen has none.
+                    ?.let { w -> CardBanner(w, ChipTone.MUTED, action = if (w.startsWith("📅") && onNoted != null) "✓ Noted" else null,
+                        onAction = onNoted?.let { n -> { n(t) } }) }
         }
     }
     // His Done waits for your check: ✓ Received, thanks · ↩ Not done yet, the same on every card.

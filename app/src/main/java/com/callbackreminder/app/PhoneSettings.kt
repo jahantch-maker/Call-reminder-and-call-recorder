@@ -64,6 +64,8 @@ object PhoneSettings {
         i("msDays", MorningSummary::days, MorningSummary::setDays),
         b("msFull", MorningSummary::fullScreen, MorningSummary::setFullScreen),
         b("msSkip", MorningSummary::skipEmpty, MorningSummary::setSkipEmpty),
+        // Notifications › My tasks (13 Dec, PHONE24)
+        s("myDue", TaskAlarms::myDueStyle, TaskAlarms::setMyDueStyle),
         // Daily list
         il("dlTimes", DailyList::times, DailyList::setTimes),
         i("dlDays", DailyList::days, DailyList::setDays),

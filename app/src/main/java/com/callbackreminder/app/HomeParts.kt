@@ -222,6 +222,7 @@ private fun needColors(sec: ReviewSection): Color = when (sec) {
     ReviewSection.STUCK -> Color(0xFFE5484D)
     ReviewSection.MORE_TIME -> Color(0xFFD98A0B)
     ReviewSection.MY_DEADLINE -> Color(0xFFE07A1F)
+    ReviewSection.NEW_GIVEN -> Color(0xFF5046E5)
     ReviewSection.SENT_BACK -> Color(0xFFD6457A)
     ReviewSection.REPLIED -> Color(0xFF0E9F87)
     else -> Color(0xFF3B6FD9)
@@ -249,7 +250,8 @@ internal fun ReviewCard(
     val mine by MyTaskStore.items.collectAsState()
     val teamTasks by TeamRepo.tasks.collectAsState()
     LaunchedEffect(resumeKey) { ReviewSession.init(ctx) }
-    val data = remember(calls, texts, sched, mine, teamTasks, resumeKey) { ReviewData.build(ctx) }
+    val ewV by TeamUi.ewVersion.collectAsState()
+    val data = remember(calls, texts, sched, mine, teamTasks, resumeKey, ewV) { ReviewData.build(ctx) }
     val total = remember(data) { ReviewData.queue(ctx, ReviewSession.MODE_ALL).size }
     val needs = ReviewSection.NEEDS_YOU.map { it to data[it].orEmpty() }.filter { it.second.isNotEmpty() }
     // 5 Dec (his choice 1a) 💬 Mentioned you: someone @mentioned you on a Timeline and you haven't opened it since.
@@ -281,7 +283,10 @@ internal fun ReviewCard(
             val bg = if (dark) bar.copy(alpha = 0.16f) else lerp(bar, Color.White, 0.9f)
             val fg = if (dark) lerp(bar, Color.White, 0.45f) else lerp(bar, Color.Black, 0.45f)
             val label = "${sec.emoji} ${sec.title}" + if (sec == ReviewSection.STUCK) list.first().chips.firstOrNull()?.let { " · $it needs help" }.orEmpty() else ""
-            NeedRow(label, list.size, bar, bg, fg) { onOpen(1, sec.key) }
+            // 13 Dec (PHONE23) New tasks open My tasks › Assigned to me at the New group.
+            NeedRow(label, list.size, bar, bg, fg) {
+                if (sec == ReviewSection.NEW_GIVEN) { MyTasksUi.showNew.value = true; TeamUi.request.value = TeamUi.MY_TASKS } else onOpen(1, sec.key)
+            }
         }
         if (dosReasons.isNotEmpty()) {
             val bar = if (dark) Color(0xFFFFB066) else Color(0xFFC2660A)

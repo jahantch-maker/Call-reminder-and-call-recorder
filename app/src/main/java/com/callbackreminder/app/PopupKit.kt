@@ -53,6 +53,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -263,6 +266,9 @@ class TaskAlertActivity : SilenceActivity() {
                     call = i.getStringExtra(EXTRA_CALL).orEmpty(),
                     dossier = i.getBooleanExtra(EXTRA_DOSSIER, false),
                     plotRows = plotRows,
+                    myTask = i.getLongExtra(EXTRA_TASK, -1L) > 0L,
+                    onDone = { myDone(i.getLongExtra(EXTRA_TASK, -1L)) },
+                    onSnooze = { ms -> mySnooze(i.getLongExtra(EXTRA_TASK, -1L), ms) },
                     silenced = silenced.value,
                     onCall = {
                         dial(this, i.getStringExtra(EXTRA_CALL).orEmpty())
@@ -294,6 +300,23 @@ class TaskAlertActivity : SilenceActivity() {
         } else run()
     }
 
+    /** 13 Dec (PHONE24) ✓ Done on a My task popup: the same as Done on its notification. */
+    private fun myDone(id: Long) {
+        MyTaskStore.init(this)
+        MyTaskStore.setDone(id, true)
+        if (MyTaskStore.get(id)?.done == true) {
+            TaskAlarms.cancelTaskNotification(this, id)
+            android.widget.Toast.makeText(this, "Done ✓", android.widget.Toast.LENGTH_SHORT).show()
+        }
+        close()
+    }
+
+    private fun mySnooze(id: Long, ms: Long) {
+        TaskAlarms.snoozeTask(this, id, ms)
+        android.widget.Toast.makeText(this, "Rings again ${Fmt.dueLabel(ms)}", android.widget.Toast.LENGTH_SHORT).show()
+        close()
+    }
+
     /** Skip / Back: the popup goes, its notification stays. A dossier Skip is noted for the website (S4.6). */
     private fun skip() {
         if (intent.getBooleanExtra(EXTRA_DOSSIER, false)) runCatching { TeamRepo.logDossierSkip() }
@@ -321,6 +344,7 @@ class TaskAlertActivity : SilenceActivity() {
         private const val EXTRA_CALL = "call"
         private const val EXTRA_DOSSIER = "dossier"
         private const val EXTRA_PLOT = "plot"
+        private const val EXTRA_TASK = "my_task"
 
         /** 28 Nov A new plot file step: its own popup look, and steps that arrive together share one popup. */
         fun showPlot(ctx: Context, row: PlotRow, open: Intent, fallback: NotificationCompat.Builder?, req: Int) {
@@ -341,13 +365,13 @@ class TaskAlertActivity : SilenceActivity() {
         fun show(
             ctx: Context, head: String, title: String, open: Intent, due: String = "", pill: String = "",
             lines: List<String> = emptyList(), call: String? = null, openLabel: String? = null, dossier: Boolean = false,
-            fallback: NotificationCompat.Builder? = null, req: Int = 0,
+            fallback: NotificationCompat.Builder? = null, req: Int = 0, myTask: Long = -1L,
         ) {
             val i = Intent(ctx, TaskAlertActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 .putExtra(EXTRA_HEAD, head).putExtra(EXTRA_TITLE, title).putExtra(EXTRA_DUE, due).putExtra(EXTRA_PILL, pill)
                 .putExtra(EXTRA_LINES, lines.toTypedArray()).putExtra(EXTRA_OPEN, open).putExtra(EXTRA_CALL, call)
-                .putExtra(EXTRA_OPEN_LABEL, openLabel).putExtra(EXTRA_DOSSIER, dossier)
+                .putExtra(EXTRA_OPEN_LABEL, openLabel).putExtra(EXTRA_DOSSIER, dossier).putExtra(EXTRA_TASK, myTask)
             if (Settings.canDrawOverlays(ctx)) runCatching { ctx.startActivity(i) }
             else fallback?.setFullScreenIntent(
                 PendingIntent.getActivity(ctx, req, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT), true)
@@ -373,7 +397,14 @@ private fun outlined(label: String, onClick: () -> Unit, mod: Modifier) {
 private fun TaskAlertScreen(
     head: String, due: String, title: String, pill: String, lines: List<String>, openLabel: String, call: String,
     dossier: Boolean, plotRows: List<PlotRow> = emptyList(), silenced: Boolean, onCall: () -> Unit, onOpen: () -> Unit, onSkip: () -> Unit, onSilence: () -> Unit,
+    myTask: Boolean = false, onDone: () -> Unit = {}, onSnooze: (Long) -> Unit = {},
 ) {
+    var snoozeOpen by remember { mutableStateOf(false) }
+    var pickTime by remember { mutableStateOf(false) }
+    if (snoozeOpen) SnoozeSheet(heading = "Snooze", about = title, onPick = { snoozeOpen = false; onSnooze(it) },
+        onPickTime = { snoozeOpen = false; pickTime = true }, onDismiss = { snoozeOpen = false }, plusRow = true)
+    if (pickTime) DateTimePickerFlow(initialMs = System.currentTimeMillis() + 3_600_000L,
+        onPicked = { pickTime = false; onSnooze(it) }, onDismiss = { pickTime = false })
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF1B2A6B), Color(0xFF0B0E17))))) {
         // 10 Dec (PHONE8) Call / Open / Skip pinned at the bottom; the task above scrolls when it doesn't fit.
         PinnedPopup(content = {
@@ -429,7 +460,11 @@ private fun TaskAlertScreen(
                     ) { Text(if (dossier) "📋 Open dossier" else openLabel.trim(), fontSize = 18.sp, fontWeight = FontWeight.Bold) }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (call.isNotBlank()) outlined(openLabel, onOpen, Modifier.weight(1f))
-                        outlined("Skip", onSkip, Modifier.weight(1f))
+                        // 13 Dec (PHONE24) A My task: ✓ Done and Snooze like a follow-up's popup (Back still skips).
+                        if (myTask) {
+                            outlined("✓ Done", onDone, Modifier.weight(1f))
+                            outlined("Snooze", { snoozeOpen = true }, Modifier.weight(1f))
+                        } else outlined("Skip", onSkip, Modifier.weight(1f))
                     }
                     SilenceButton(silenced, onSilence)
                 }
