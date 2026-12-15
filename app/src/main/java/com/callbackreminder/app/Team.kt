@@ -1019,7 +1019,9 @@ object TeamRepo {
         val u = uid ?: return emptyList()
         // v0.49 the chart in the portal decides: down his branch, sideways, and the extra givers the owner added.
         val allowed = _me.value?.giveTo
-        return _members.value.filter { it.active && it.uid != u && (allowed == null || it.uid in allowed) }.sortedBy { if (u in it.managers) 0 else 1 }
+        return _members.value.filter { it.active && it.uid != u && (allowed == null || it.uid in allowed) }
+            // 14 Dec (PHONE30) plain A to Z by name.
+            .sortedBy { it.name.trim().lowercase() }
     }
 
     /** The team member with this phone number, if any. */

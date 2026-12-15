@@ -536,8 +536,8 @@ internal fun ArrowCard(icon: @Composable () -> Unit, title: String, subtitle: St
  * 3 Dec (pending-list P2) New follow-up, or Edit (with [linkId], or [item] for one waiting in To schedule): the same
  * window as New My task (TaskWindow.kt). Task, DETAILS (Write, Photo, Voice), PERSON (always open), WHEN (every
  * follow-up gives you a call reminder once it has a time: no switch), "Text <first name>" when the office allows
- * texts, and the marks ⭐ Pin · 🔴 Urgent · 📷 Photo needed (team member only). For a team member, 👤 He picks /
- * 🕒 I pick come first. Only the task is needed to save; with no time it waits in To schedule. [fromMyTask] is a My
+ * texts, and the marks ⭐ Pin · 🔴 Urgent · 📷 Photo needed (team member only). For a team member (15 Dec, PHONE32)
+ * a picked date is his deadline; no date = he picks his own. Only the task is needed to save; with no time it waits in To schedule. [fromMyTask] is a My
  * task being moved here: it leaves My tasks on Save. [onMoveToMyTasks] and [extras] are kept for the callers.
  */
 @Composable
@@ -611,13 +611,10 @@ internal fun FollowUpDialog(
     val noteFocus = remember { androidx.compose.ui.focus.FocusRequester() }
 
     val hasPerson = number.isNotBlank()
-    // A team member below you: the task goes to his app (He picks | I pick, no Text card).
+    // A team member: the task goes to his app (a date = his deadline, none = he picks; no Text card).
     val teamUsers by TeamRepo.members.collectAsState()
     val teamMember = remember(number, teamUsers) { if (editing) null else TeamRepo.memberByNumber(number) }
-    var myTime by remember { mutableStateOf(false) }
-    var deadline by remember { mutableLongStateOf(0L) }
     var photoProof by remember { mutableStateOf(false) }
-    var pickLatest by remember { mutableStateOf(false) }
     // A task your manager gave you, moved here (or passed on already): its title is locked, your photos / voice go
     // on its Timeline, and FOR <HIM> · PROMISE is your date for him.
     val teamTasks by TeamRepo.tasks.collectAsState()
@@ -677,11 +674,11 @@ internal fun FollowUpDialog(
     var dlBefore by remember { mutableStateOf(givenAny?.let { TeamSync.deadlineBefore(ctx, it.id) }.orEmpty()) }
     // 3 Dec (P2-Q26) His free slots under 🕒 I pick, from his own phone's calendar.
     var hisFree by remember { mutableStateOf<List<Long>>(emptyList()) }
-    LaunchedEffect(teamMember?.uid, myTime) {
-        hisFree = if (teamMember != null && myTime && WebRules.fuFree(ctx)) TeamRepo.freeOf(teamMember.uid).take(4) else emptyList()
+    LaunchedEffect(teamMember?.uid) {
+        hisFree = if (teamMember != null && WebRules.fuFree(ctx)) TeamRepo.freeOf(teamMember.uid).take(4) else emptyList()
     }
 
-    fun snapshot() = listOf(name, number, task, due, textOn, autopilot, starred, urgent, note, media.size, myTime, deadline, photoProof, dlBefore) + text.snapshot()
+    fun snapshot() = listOf(name, number, task, due, textOn, autopilot, starred, urgent, note, media.size, photoProof, dlBefore) + text.snapshot()
     val start = remember { snapshot() }
 
     fun setDue(ms: Long?) {
@@ -710,7 +707,6 @@ internal fun FollowUpDialog(
     val problem = when {
         nextPartOf != null && teamMember != null && teamMember.uid == nextPartOf.toUid -> "${teamMember.first} did this part: pick someone else"
         teamMember != null && task.isBlank() -> ""
-        teamMember != null && myTime && due == null -> "Pick your time, or tap He picks"
         taskRequired && !editing && item == null && task.isBlank() -> ""
         !hasPerson && anyTime -> "Pick a person or remove the time"
         textEff -> text.problem(task, needTimes = callEff && due != null)
@@ -758,7 +754,7 @@ internal fun FollowUpDialog(
         if (teamMember != null) {
             // Your written details go to him with the task, after it, like the photos and voice notes.
             val brief = fresh.map { TeamAttach(it.kind, it.data!!, it.durMs) } + listOfNotNull(words.takeIf { it.isNotBlank() }?.let { TeamAttach(Team.TEXT, ByteArray(0), caption = it) })
-            val link = TeamSync.giveFromDialog(ctx, teamMember, task, if (myTime) 0L else deadline, urgent, if (myTime) due else null, callOn = true,
+            val link = TeamSync.giveFromDialog(ctx, teamMember, task, 0L, urgent, due, callOn = true,
                 photoProof = photoProof, brief = brief, starred = starred, before = if (beforeOn) dlBefore else emptyList(),
                 parent = passTask.takeIf { fromMyTask != null })
             if (link == null) {
@@ -850,8 +846,8 @@ internal fun FollowUpDialog(
 
         PersonSection(
             name = name, number = number, alwaysOpen = true, locked = personLocked,
-            onPicked = { n, num -> name = n; number = num; myTime = false; deadline = 0L; photoProof = false },
-            onClear = { name = ""; number = ""; deadline = 0L; photoProof = false },
+            onPicked = { n, num -> name = n; number = num; photoProof = false },
+            onClear = { name = ""; number = ""; photoProof = false },
         ) {
             val line = when {
                 personLocked -> "To hand over, use ➜ Next part"
@@ -865,7 +861,7 @@ internal fun FollowUpDialog(
         if (passTask != null) Box(Modifier.padding(top = 8.dp)) { TeamPromiseBox(passTask, promise) { promise = it } }
 
         // WHEN: one blue box.
-        val whenDone = if (teamMember != null) (if (myTime) due != null else deadline > 0L) else due != null
+        val whenDone = due != null
         SectionHead("WHEN", done = whenDone)
         WhenBox {
             val headsUp: @Composable () -> Unit = {
@@ -873,7 +869,7 @@ internal fun FollowUpDialog(
                     BoxHead("REMIND ME BEFORE HIS DEADLINE")
                     // 5 Dec (Q6): the same editable set as My tasks; too-long ones (past his deadline or my time) hidden.
                     val target = when {
-                        teamMember != null -> if (myTime) due ?: 0L else deadline
+                        teamMember != null -> due ?: 0L
                         else -> givenAny?.let { it.due.takeIf { d -> d > 0L } ?: it.deadline } ?: 0L
                     }
                     RemindBeforeChips(target.takeIf { it > 0L } ?: Long.MAX_VALUE, dlBefore) { dlBefore = it }
@@ -882,51 +878,32 @@ internal fun FollowUpDialog(
             when {
                 !hasPerson -> Text("📞 Call reminder · pick a person first", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 teamMember != null && whenDone && !whenOpen -> {
-                    PickedBar(onOpen = { whenOpen = true }, onClear = { deadline = 0L; setDue(null); whenOpen = true }) {
-                        PickedText(if (myTime) "🕒 You set: ${Fmt.dueLabel(due!!)}" else "👤 ${teamMember.first} picks · by ${Fmt.dueLabel(deadline)}")
+                    PickedBar(onOpen = { whenOpen = true }, onClear = { setDue(null); whenOpen = true }) {
+                        PickedText("🕒 You set: ${Fmt.dueLabel(due!!)}")
                     }
-                    if (myTime) Text("📌 This becomes ${teamMember.first}'s date. He can only ask for more time.", fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp))
                     headsUp()
                 }
                 teamMember != null -> {
-                    TeamWhenBox(myTime = myTime, onChange = { mine -> myTime = mine; if (mine) deadline = 0L else setDue(null); whenOpen = true })
-                    if (!myTime) {
-                        BoxHead("${teamMember.first.uppercase()} MUST FINISH BY (LATEST)")
-                        Text("He picks his own deadline up to this date", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
-                        val opts = remember {
-                            val z = ZoneId.systemDefault()
-                            generateSequence(java.time.LocalDate.now(z)) { it.plusDays(1) }.take(10)
-                                .mapNotNull { d -> TeamRules.dutyEnd(ctx, d) }.filter { it > System.currentTimeMillis() + 3_600_000L }.take(3).toList()
-                        }
-                        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            opts.forEach { ms -> TwoLineChip(slotDay(ms), Fmt.timeOnly(ms), deadline == ms) { deadline = ms; whenOpen = false } }
-                            repeat(3 - opts.size) { Spacer(Modifier.weight(1f)) }
-                            PickChip(Modifier.weight(1f), compact = true) { pickLatest = true }
-                        }
-                        Text("No Latest: he picks any date", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
-                    } else {
-                        SetTimeBox(enabled = true, heading = "SET TIME · pick one" + (due?.let { " · now 🕒 ${Fmt.dueLabel(it)}" } ?: "")) {
-                            if (hisFree.isNotEmpty()) {
-                                BoxHead("${teamMember.first.uppercase()}'S FREE SLOTS")
-                                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    hisFree.forEach { ms ->
-                                        val on = due == ms
-                                        Column(
-                                            Modifier.weight(1f).chipHeight().clip(RoundedCornerShape(12.dp))
-                                                .background(if (on) FitGreen else FitGreenBg).border(1.5.dp, FitGreen, RoundedCornerShape(12.dp))
-                                                .clickable { setDue(ms) },
-                                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-                                        ) {
-                                            Text(slotDay(ms), fontSize = 9.5.sp, lineHeight = 1.15.em, color = if (on) Color.White else FitGreenInk.copy(alpha = 0.75f), maxLines = 1)
-                                            Text(Fmt.timeOnly(ms), fontSize = 12.sp, lineHeight = 1.15.em, fontWeight = FontWeight.Bold, color = if (on) Color.White else FitGreenInk, maxLines = 1)
-                                        }
+                    SetTimeBox(enabled = true, heading = "SET DEADLINE · pick one, or leave empty" + (due?.let { " · now 🕒 ${Fmt.dueLabel(it)}" } ?: "")) {
+                        if (hisFree.isNotEmpty()) {
+                            BoxHead("${teamMember.first.uppercase()}'S FREE SLOTS")
+                            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                hisFree.forEach { ms ->
+                                    val on = due == ms
+                                    Column(
+                                        Modifier.weight(1f).chipHeight().clip(RoundedCornerShape(12.dp))
+                                            .background(if (on) FitGreen else FitGreenBg).border(1.5.dp, FitGreen, RoundedCornerShape(12.dp))
+                                            .clickable { setDue(ms) },
+                                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                                    ) {
+                                        Text(slotDay(ms), fontSize = 9.5.sp, lineHeight = 1.15.em, color = if (on) Color.White else FitGreenInk.copy(alpha = 0.75f), maxLines = 1)
+                                        Text(Fmt.timeOnly(ms), fontSize = 12.sp, lineHeight = 1.15.em, fontWeight = FontWeight.Bold, color = if (on) Color.White else FitGreenInk, maxLines = 1)
                                     }
-                                    repeat(4 - hisFree.size) { Spacer(Modifier.weight(1f)) }
                                 }
+                                repeat(4 - hisFree.size) { Spacer(Modifier.weight(1f)) }
                             }
-                            ShortTimeRow(selected = due, onPick = { setDue(it) }, dialogTitle = "Pick the time", pickLabel = "📅 Pick", plusRow = true, compact = true, showSelected = false)
                         }
+                        ShortTimeRow(selected = due, onPick = { setDue(it) }, dialogTitle = "Pick the time", pickLabel = "📅 Pick", plusRow = true, compact = true, showSelected = false)
                     }
                 }
                 due != null && !whenOpen -> {
@@ -950,6 +927,13 @@ internal fun FollowUpDialog(
                     if (givenAny != null) headsUp()
                 }
             }
+        }
+        // 15 Dec (PHONE32) The line under WHEN always says what happens for a team member.
+        if (teamMember != null) Column(Modifier.padding(top = 6.dp)) {
+            Text(if (due != null) "📌 ${Fmt.dueLabel(due!!)} becomes ${teamMember.first}'s deadline." else "👤 No date: ${teamMember.first} picks his own deadline",
+                fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+            Text(if (due != null) "He can only ask for more time." else "Pick a date above to set it yourself",
+                fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (!whenDone && hasPerson && teamMember == null) Text("🕘 No date: it waits in the No date list", fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
@@ -1009,13 +993,6 @@ internal fun FollowUpDialog(
         }
     }
 
-    if (pickLatest) {
-        DateTimePickerFlow(
-            initialMs = deadline.takeIf { it > 0L } ?: TeamUi.endOfDayOf(System.currentTimeMillis() + 2 * 24 * 3_600_000L).minus(6 * 3_600_000L - 1),
-            onPicked = { deadline = it; pickLatest = false; whenOpen = false },
-            onDismiss = { pickLatest = false },
-        )
-    }
     if (upBlocked && passTask != null) UpChainDialog(passTask, onClose = { upBlocked = false }) { tag ->
         upBlocked = false
         TeamUi.startTag.value = tag
