@@ -69,7 +69,7 @@
     ["callRec", "Call recording", "Stays on his phone", true],   // 11 Dec (PHONE16) on for everyone unless switched off
     ["sms", "Text messages", "His own SMS follow-ups on the phone", false],
     ["fuBefore", "Remind before his deadline", "Follow-ups to a team member", true],
-    ["fuFree", "See team member's free slots", "Under “I pick” on a follow-up", false],
+    ["fuFree", "See team member's free slots", "When giving a follow-up", false],
     ["popupHours", "Can change after-call popup hours", "His “Only in duty hours” switch", true],
     ["quietHours", "Can change quiet hours", "His “Quiet hours” switch", true],
     ["openPlot", "New plot file button on his phone", "Shows “New plot file” in his phone", false],

@@ -655,7 +655,7 @@ fun TaskRulesScreen(onBack: () -> Unit) {
                 "On: a follow-up to a team member shows 1h · 3h · 1 day · 2 days chips, and you get a heads-up before his deadline.",
                 if (managed) null else "fuBefore") { WebRules.setOwn(ctx, "fuBefore", !fuBefore) }
             Rule("See his free slots", if (fuFree) "On" else "Off",
-                "On: under 🕒 I pick you see up to 4 free times from his own calendar. His private tasks count as busy, with no names.",
+                "On: when you give him a follow-up, you see up to 4 free times from his own calendar. His private tasks count as busy, with no names.",
                 if (managed) null else "fuFree") { WebRules.setOwn(ctx, "fuFree", !fuFree) }
         }
         TeamHeading("Tasks you get")
@@ -957,7 +957,7 @@ object TeamNext {
 
 /**
  * Not done yet: the New time sheet with WHY (a quick reason is needed; words or a voice note are extra) and NEW
- * DEADLINE: 👤 He picks (his task goes back to his To schedule with a red line) or 🕒 I pick (WHEN / IN / RECENT).
+ * DEADLINE (15 Dec, PHONE32): a time you pick is his new deadline; none = his task goes back to his No date and he picks.
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -967,10 +967,9 @@ fun TeamNotDoneSheet(t: TeamTask, onSent: () -> Unit = {}, onDismiss: () -> Unit
     var why by remember { mutableStateOf<String?>(null) }
     var more by remember { mutableStateOf("") }
     var extras by remember { mutableStateOf<List<TeamAttach>>(emptyList()) }
-    var iPick by remember { mutableStateOf(false) }
     var due by remember { mutableStateOf<Long?>(null) }
     val quick = remember { TeamRules.notDoneReasons(ctx) }
-    val ready = why != null && (!iPick || due != null)
+    val ready = why != null
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 20.dp + navBarMissing()),
@@ -986,32 +985,26 @@ fun TeamNotDoneSheet(t: TeamTask, onSent: () -> Unit = {}, onDismiss: () -> Unit
                 modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), maxLines = 3)
             TeamExtrasBlock(extras) { extras = it }
             ChipHeading("NEW DEADLINE", modifier = Modifier.padding(top = 4.dp))
-            TeamWhenBox(myTime = iPick, onChange = { iPick = it })
-            androidx.compose.animation.AnimatedVisibility(
-                visible = iPick,
-                enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(240)) + androidx.compose.animation.fadeIn(),
-                exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(200)) + androidx.compose.animation.fadeOut(),
-            ) {
-                ShortTimeRow(
-                    selected = due,
-                    onClear = if (due != null) ({ due = null }) else null,
-                    dialogTitle = "New deadline",
-                    plusRow = true,
-                    compact = true,
-                    leading = {
-                        ChipHeading("WHEN", modifier = Modifier.align(Alignment.CenterVertically))
-                        if (due == null) Text("Pick a time", fontSize = 13.sp, color = cs.outline, modifier = Modifier.align(Alignment.CenterVertically))
-                    },
-                    onPick = { due = it },
-                )
-            }
-            if (!iPick) Text("${t.toFirst}'s task goes back to his No date list; he picks a new deadline.", fontSize = 12.sp, color = cs.onSurfaceVariant)
+            ShortTimeRow(
+                selected = due,
+                onClear = if (due != null) ({ due = null }) else null,
+                dialogTitle = "New deadline",
+                plusRow = true,
+                compact = true,
+                leading = {
+                    ChipHeading("WHEN", modifier = Modifier.align(Alignment.CenterVertically))
+                    if (due == null) Text("Pick one, or leave empty", fontSize = 13.sp, color = cs.outline, modifier = Modifier.align(Alignment.CenterVertically))
+                },
+                onPick = { due = it },
+            )
+            Text(due?.let { "📌 ${Fmt.dueLabel(it)} becomes ${t.toFirst}'s new deadline." }
+                ?: "👤 No date: ${t.toFirst}'s task goes back to his No date list; he picks a new deadline.", fontSize = 12.sp, color = cs.onSurfaceVariant)
             Button(
                 onClick = {
                     val reason = listOfNotNull(why, more.trim().takeIf { it.isNotEmpty() }).joinToString(" · ")
-                    TeamRepo.notDoneYet(t, reason, if (iPick) due ?: 0L else 0L)
+                    TeamRepo.notDoneYet(t, reason, due ?: 0L)
                     sendExtras(t, extras)
-                    TeamSync.giverNotDone(ctx, t, if (iPick) due ?: 0L else 0L)
+                    TeamSync.giverNotDone(ctx, t, due ?: 0L)
                     onSent()
                     onDismiss()
                 },
@@ -1466,7 +1459,7 @@ internal fun TeamPickRow(m: TeamMember, open: Int, onClick: () -> Unit) {
     }
 }
 
-/** 👥 Team in the person picker: everyone in the team, the people below you first. */
+/** 👥 Team in the person picker: everyone you can give tasks to, A to Z. */
 @Composable
 fun TeamPickDialog(onDismiss: () -> Unit, onPick: (TeamMember) -> Unit) {
     val cs = MaterialTheme.colorScheme
@@ -1557,11 +1550,6 @@ internal fun TeamUi.endOfDayOf(ms: Long): Long {
     return d.plusDays(1).atStartOfDay(z).toInstant().toEpochMilli() - 1
 }
 
-/** 👤 He picks | 🕒 I pick: who sets the deadline (the Tasks | Dossier style box), everywhere. */
-@Composable
-fun TeamWhenBox(myTime: Boolean, onChange: (Boolean) -> Unit) {
-    BoxTabs(labels = listOf("👤 He picks", "🕒 I pick"), selected = if (myTime) 1 else 0, onSelect = { onChange(it == 1) })
-}
 
 /** In his Move to Follow-ups window: FOR <GIVER> · DEADLINE, his deadline for the giver (up to Latest; locked once set). */
 @Composable

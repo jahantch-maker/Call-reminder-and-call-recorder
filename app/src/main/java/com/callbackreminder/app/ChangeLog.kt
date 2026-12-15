@@ -29,6 +29,16 @@ object ChangeLog {
 
     val entries = listOf(
         Entry(
+            "0.74.0", "15 Dec",
+            new = listOf(
+                "Giving a follow-up to a team member: pick a date and it is his deadline, or leave it empty and he picks his own (no He picks / I pick switch)",
+                "The Team list shows everyone in A to Z order",
+            ),
+            fixed = listOf(
+                "Timeline message notifications come only for tasks you are part of, not ones you can only read",
+            ),
+        ),
+        Entry(
             "0.73.0", "13 Dec",
             new = listOf(
                 "My task due rings full screen like a follow-up, with Done, Snooze and Open (Settings › Notifications › My task due)",

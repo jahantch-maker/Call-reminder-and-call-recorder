@@ -39,9 +39,9 @@
       ["⭐ Pin and 🔴 Urgent", "⭐ Pin keeps a task at the top of your own list. 🔴 Urgent makes the card red for everyone who sees it and puts it first. List order: Urgent, then Pinned, then the rest by time. Urgent no longer turns ⭐ on by itself. Every kind of task can be urgent.", "An urgent task due Friday shows above a normal task due today.", "0.66.0"],
       ["🔒 Private when you make it", "In a team, a new My task can be 🔒 Private from the start, so its notes, photos and voice notes never reach the website.", "", "0.66.0"],
       ["Every follow-up rings you", "The “Remind me to call” switch is gone: every follow-up with a person gives you a call reminder once it has a time. With no date it waits in No date.", "", "0.66.0"],
-      ["Team member: He picks or I pick", "For a team member, 👤 He picks / 🕒 I pick come first. He picks: set “<Name> must finish by (Latest)”, and he picks his own deadline up to it. I pick: you set the time yourself.", "", "0.66.0"],
+      ["Team member: date or no date", "For a team member there is no He picks / I pick switch any more. Pick a date (his free slots, In, Recent or 📅 Pick) and it becomes his deadline: he can only ask for more time. Leave it empty and he picks his own deadline. The line under WHEN always says which. The “Latest” date is gone: he can still set his own reminder earlier and finish early. Not done yet works the same: pick a new deadline, or leave it empty and he picks.", "Basharat, Thu 17 5:30 pm picked: “📌 Thu 17 · 5:30 pm becomes Basharat's deadline.”", "0.74.0"],
       ["Remind me before", "One set of chips for both windows (My task and follow-up), up to 5, starting 10 min · 30 min · 1 hour · 3 hours · 1 day. ✎ in the window changes them (any minutes, hours or days). A chip longer than the time left before the task (or his deadline) is hidden, and a picked one that becomes too long is taken off. On a task you give it only shows when Phone app settings › Task rules › “Remind me before his deadline” is on.", "Task in 2 hours: only 10 min, 30 min and 1 hour show.", "0.67.0"],
-      ["His free slots", "Under 🕒 I pick you see up to 4 free times from his own calendar (his tasks, dossier and timetable). His private tasks count as busy, with no names. Shown only when Phone app settings › Task rules › “See his free slots” is on (off to start with).", "", "0.66.0"],
+      ["His free slots", "When you give a follow-up to a team member you see up to 4 free times from his own calendar (his tasks, dossier and timetable). His private tasks count as busy, with no names. Shown only when Phone app settings › Task rules › “See his free slots” is on (off to start with).", "", "0.74.0"],
       ["Sent photos are locked", "When you edit a task you gave, photos and voice notes already sent show 🔒 “Sent to <name>” with no ✕ (they reached his phone). New ones can still be added. Your own My task and outside follow-up attachments keep ✕.", "", "0.66.0"],
       ["Edit task window", "Edit task is the same window. Timeline, WhatsApp and Delete are only on the task card opened in place, not in the window.", "", "0.66.0"],
     ]],
@@ -67,6 +67,7 @@
       ["No-date follow-ups", "A follow-up with no date has a Timeline link too.", "", "0.67.3"],
     ]],
     ["Help with @", [
+      ["Who gets Timeline message notifications", "A new Timeline message notifies only the people in the task: the giver, the doer, people asked to help, people on the same chain, plot step CC people, and anyone @mentioned. Managers who can only read the task (“You can read it”) get no notification.", "Irfan writes on a task he gave Basharat: the owner, who only reads it, gets nothing.", "0.74.0"],
       ["Help asks always arrive", "If the phone loses its link for help asks (weak internet, a server hiccup), it connects again by itself within minutes; no need to close the app. An ask that came while the app was closed notifies at the next start. The @ message shows once in the asker's Timeline.", "Ilyas tags you while your phone is off: when it comes back you get “🤝 Ilyas · his task” and 💬 Mentioned you on Home.", "0.72.0"],
       ["Help on the task's own Timeline", "Typing @Name in any Timeline asks that team member to help. They open the same Timeline you see: every history line, note, photo, voice note and message, and it keeps updating. They answer there with text, 📷 photo, 🎙 voice note or @, and have ✓ Solved at the top. They can't tick Done, change dates or edit the task.", "Basharat writes “@Jahanzaib” in his task: Jahanzaib opens the same Timeline, sends a voice note, then presses ✓ Solved.", "0.69.0"],
       ["Given tasks", "On a task given to someone, the helper's messages go on the task's own Timeline, so the giver, the person doing it and every helper see everything. The Timeline shows “🤝 Name was asked to help” and “✓ Name solved”. Once someone helps, other people's bubbles carry their name.", "", "0.69.0"],
@@ -210,7 +211,7 @@
     ]],
     ["Follow-up task for many people", [
       ["Where", "One window, from Meetings (Start meeting page, and “+ Task for many” in a running meeting) for Meetings Edit, from Team › People for Team Edit, and from Team Performance › Person for the owner and anyone with Meetings or Team Edit. Anyone who sees the button may give it to any team member.", "Team › People › + Follow-up task.", "0.68.0"],
-      ["What each person gets", "Each ticked person gets his own task with the same words, photos and voice note. I pick = one deadline for everyone. He picks = each picks his own date, on or before the Latest. Urgent, Done only with a photo and Remind me before work as on the phone. Days off for everyone picked can't be chosen; the window names who is off on the picked day or outside duty hours.", "10 people ticked, deadline Tue 12 PM: 10 tasks.", "0.68.0"],
+      ["What each person gets", "Each ticked person gets his own task with the same words, photos and voice note. A picked date and time = one deadline for everyone; no date = each person picks his own deadline (✕ No date clears it). Urgent, Done only with a photo and Remind me before work as on the phone. Days off for everyone picked can't be chosen; the window names who is off on the picked day or outside duty hours.", "10 people ticked, deadline Tue 12 PM: 10 tasks.", "0.74.0"],
       ["Your follow-ups", "Your phone makes one follow-up per person (10 people = 10 follow-ups), the same as giving them one by one on the phone, with your Remind me before.", "Hasnain marks Done: his follow-up shows Done, check it; the other 9 wait.", "0.68.0"],
     ]],
     ["Phone lists", [
@@ -221,6 +222,7 @@
       ["Swipe lists", "Every tab screen (My tasks lists, Follow-ups people, Review, Your days) slides one page per swipe, also on the empty space under a short list; the line under the tabs follows the finger. The next page is already drawn, so it slides in with its tasks.", "", "0.67.0"],
       ["Follow-ups name row", "The row of names at the top of Follow-ups: All, then your team members (green count), a thin line, then everyone outside the team (navy count), then No person. Inside each part: most follow-ups first, ties A-Z. The picked name stays navy and bold with the line under it.", "Basharat 3 and Hasnain 1 (team) come before Haji Younis 5 (outside).", "0.68.4"],
       ["Bottom bar", "Home · My tasks · Follow-ups · Calendar. The People tab shows only when Settings › Phone app settings › Appearance › Bottom bar › “People tab on his phone” is on (starts off, owners too). Search and Daily lists still open a person's page. Projects was removed until projects are built. On the People list, team members carry a green 👥 Team tag.", "", "0.68.4"],
+      ["Team list order", "👥 Team (when making a task) lists everyone you can give tasks to in A to Z order by name. Search works as before.", "Abid, Alauddin, Ali, Basharat…", "0.74.0"],
       ["Contacts button", "📇 Contacts opens the contacts app you chose before, else Samsung Contacts, else the only contacts app, with no Android “Open with” popup. Only real contacts apps are offered (a file manager never is). If the chosen app gives back no contact, it is forgotten and you choose again next time. Long-press 📇 Contacts to choose again.", "", "0.73.0"],
       ["Cards", "An opened card shows no name · number line (the chip has the name) and the list only when it is a real list; “No list” is never shown.", "", "0.65.0"],
     ]],
@@ -283,7 +285,7 @@
     ]],
   ];
 
-  const LATEST = "0.73.0";   // bump with each build: rules changed in it get the green tag
+  const LATEST = "0.74.0";   // bump with each build: rules changed in it get the green tag
   RB.rulesHtml = () => {
     const n = RB.RULES.reduce((t, [, rs]) => t + rs.length, 0);
     // The search sits in the card's frozen top, so it stays in view while the rules scroll (Settings redesign J4).

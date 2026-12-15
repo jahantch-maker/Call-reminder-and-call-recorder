@@ -209,7 +209,11 @@ object TeamSync {
                     }
                 }
                 // A new message from someone else on the task: ❓ and ⚠ on their own, the rest in the task's one notification.
-                if (before != null && t.lastMsgAt > msgOf(before) && t.lastMsgBy != me && t.lastMsgBy.isNotEmpty()) {
+                // 14 Dec (PHONE31) Only people in the task are told: giver, doer, helpers, the chain, plot CC, or an @mention.
+                // Managers who can only read it (viewers) get no notification.
+                val inTask = me == t.fromUid || me == t.toUid || me == t.partFrom || me in t.helpers || me in t.watchers || t.cc.containsKey(me)
+                if (before != null && t.lastMsgAt > msgOf(before) && t.lastMsgBy != me && t.lastMsgBy.isNotEmpty() &&
+                    (inTask || mentionsMe(t.lastMsgText))) {
                     val who = TeamRepo.member(t.lastMsgBy)?.first ?: if (t.lastMsgBy == t.fromUid) t.fromFirst else t.toFirst
                     when {
                         t.stuck && t.stuckAt == t.lastMsgAt ->

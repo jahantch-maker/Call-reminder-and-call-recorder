@@ -228,7 +228,7 @@
   const BEFORE = [[10, "10 min"], [30, "30 min"], [60, "1 hour"], [180, "3 hours"], [1440, "1 day"]];
   let M = null;
   function multiFu(from) {
-    M = { from: from || "", title: "", photos: [], voice: null, rec: null, mode: "giver", day: null, at: null, cal: null, urgent: false, proof: false, before: [], to: new Set() };
+    M = { from: from || "", title: "", photos: [], voice: null, rec: null, day: null, at: null, cal: null, urgent: false, proof: false, before: [], to: new Set() };
     mfDraw();
   }
   function mfDraw() {
@@ -251,7 +251,8 @@
     const off = M.day ? offFor(M.day) : [];
     const outHours = M.at && T ? picked.filter((p) => { const t = T.tt(p.uid), x = (M.at - sod(M.at)) / 60000; return !off.includes(p) && (x < t.start || x > t.end); }) : [];
     const sw = (k, t, sub) => `<div class="an-sw"><span><b>${t}</b>${sub ? `<small>${sub}</small>` : ""}</span><button class="sw ${M[k] ? "on" : ""}" role="switch" aria-checked="${!!M[k]}" aria-label="${t}" data-mfsw="${k}"></button></div>`;
-    const ok = M.title.trim() && M.to.size && M.at && M.at > now && !M.rec;
+    // 15 Dec (PHONE32) A date is optional: picked = everyone's deadline, none = each person picks his own.
+    const ok = M.title.trim() && M.to.size && (!M.at || M.at > now) && !M.rec;
     $m().innerHTML = `<div class="back"><div class="dlg wide an-dlg"><div class="an-h"><b style="font-size:19px">Follow-up task for many people</b><button class="link an-x" id="mfx" aria-label="Close">✕</button></div>
       <div class="sub">Each person gets their own task. You get one follow-up per person on your phone (${M.to.size || "no one"} picked = ${M.to.size} follow-up${M.to.size === 1 ? "" : "s"}).${M.from ? " · " + esc(M.from) : ""}</div>
       <div class="an-cols"><div class="an-c"><div class="lbl">TASK</div><textarea id="mft" rows="3" placeholder="What will be done" aria-label="What will be done">${esc(M.title)}</textarea>
@@ -259,24 +260,24 @@
           ${M.voice ? `<span class="pk on">🎤 Voice note · ${Math.round(M.voice.ms / 1000)} s <button class="link" id="mfvx" aria-label="Remove voice note">✕</button></span>` : ""}
           <label class="pk" style="cursor:pointer">📷 Photo<input type="file" accept="image/*" multiple id="mfpf" hidden></label>
           ${M.voice ? "" : M.rec ? `<button class="pk on mf-rec" id="mfvs">⏹ Stop · recording</button>` : `<button class="pk" id="mfv">🎤 Voice note</button>`}</div>
-        <div class="lbl">Deadline</div><div><button class="pk ${M.mode === "giver" ? "on" : ""}" data-mfmode="giver">I pick</button><button class="pk ${M.mode === "his" ? "on" : ""}" data-mfmode="his">He picks</button></div>
-        <div class="sub" style="margin-top:4px">${M.mode === "giver" ? "You pick the deadline; it is the same for everyone." : "Each person picks his own date, on or before this Latest."}</div>
+        <div class="lbl">Deadline · pick one, or leave empty</div>
+        <div class="sub" style="margin-top:4px">${M.at ? "📌 " + esc(RB.fmtWhen(M.at)) + " becomes everyone's deadline. They can only ask for more time." : "👤 No date: each person picks his own deadline."}${M.day ? ` <button class="link" id="mfnod">✕ No date</button>` : ""}</div>
         ${M.to.size ? calHtml() : '<div class="sub" style="margin-top:6px">Pick people first.</div>'}
-        ${M.day ? `<div class="lbl">${M.mode === "giver" ? "TIME" : "LATEST TIME"}</div><select id="mfat" aria-label="Pick a time"><option value="">Pick a time</option>${slots(M.day).map((t) => `<option value="${t}" ${M.at === t ? "selected" : ""}>${clk(t)}</option>`).join("")}</select>` : ""}
+        ${M.day ? `<div class="lbl">TIME</div><select id="mfat" aria-label="Pick a time"><option value="">Pick a time</option>${slots(M.day).map((t) => `<option value="${t}" ${M.at === t ? "selected" : ""}>${clk(t)}</option>`).join("")}</select>` : ""}
         ${off.length ? `<div class="an-warn">⚠ ${off.map((p) => esc(first(p.name))).join(", ")} ${off.length === 1 ? "is" : "are"} off on ${dayL(M.day)} (off day or holiday). Pick another date, or untick ${off.length === 1 ? "him" : "them"}.</div>` : ""}
         ${outHours.length ? `<div class="an-warn">⚠ ${clk(M.at)} is outside the duty hours of ${outHours.map((p) => esc(first(p.name))).join(", ")}.</div>` : ""}
         ${sw("urgent", "Urgent")}${sw("proof", "Done only with a photo")}
-        <div class="an-sw" style="display:block"><b>Remind me before ${M.mode === "giver" ? "the" : "his"} deadline</b><div style="margin-top:6px">${BEFORE.map(([v, l]) => `<button class="pk ${M.before.includes(v) ? "on" : ""}" data-mfbf="${v}">${l}</button>`).join("")}</div></div>
+        <div class="an-sw" style="display:block"><b>Remind me before the deadline</b><div style="margin-top:6px">${BEFORE.map(([v, l]) => `<button class="pk ${M.before.includes(v) ? "on" : ""}" data-mfbf="${v}">${l}</button>`).join("")}</div></div>
       </div>
       <div class="an-c"><div class="lbl">GIVE TO</div><div class="an-ppl"><label class="all"><input type="checkbox" id="mfall" ${all ? "checked" : ""}> Select all <span class="d">${M.to.size} of ${people.length} picked</span></label>
         ${people.map((p) => `<label><input type="checkbox" data-mfto="${p.uid}" ${M.to.has(p.uid) ? "checked" : ""}> ${esc(first(p.name))}<span class="d">${esc((RB.seatOfUid(p.uid) || {}).designation || "")}</span></label>`).join("")}</div></div></div>
       <div class="an-ft"><span class="sp"></span><button class="link" id="mfc">Cancel</button><button class="btnp" id="mfgo" ${ok ? "" : "disabled"}>Give to ${M.to.size} ${M.to.size === 1 ? "person" : "people"}</button></div></div></div>`;
     const g = (id) => document.getElementById(id), tx = g("mft");
     urIn(tx);
-    tx.oninput = () => { M.title = tx.value; g("mfgo").disabled = !(M.title.trim() && M.to.size && M.at && M.at > Date.now() && !M.rec); };
+    tx.oninput = () => { M.title = tx.value; g("mfgo").disabled = !(M.title.trim() && M.to.size && (!M.at || M.at > Date.now()) && !M.rec); };
     const re = (fn) => (e) => { if (e && e.preventDefault) e.preventDefault(); M.title = tx.value; fn(e); mfDraw(); };
     g("mfx").onclick = g("mfc").onclick = () => { stopRec(true); close(); };
-    $m().querySelectorAll("[data-mfmode]").forEach((b) => (b.onclick = re(() => (M.mode = b.dataset.mfmode))));
+    if (g("mfnod")) g("mfnod").onclick = re(() => { M.day = null; M.at = null; });
     $m().querySelectorAll("[data-mfday]").forEach((b) => (b.onclick = re(() => { M.day = Number(b.dataset.mfday); M.at = null; })));
     $m().querySelectorAll("[data-mfcal]").forEach((b) => (b.onclick = re(() => { const x = new Date(M.cal || M.day || Date.now()); M.cal = new Date(x.getFullYear(), x.getMonth() + Number(b.dataset.mfcal), 1).getTime(); })));
     if (g("mfat")) g("mfat").onchange = re(() => (M.at = Number(g("mfat").value) || null));
@@ -308,12 +309,12 @@
   function stopRec(cancel) { if (M && M.rec) { M.rec._cancel = cancel; try { M.rec.stop(); } catch (e) { /* stopped */ } if (cancel) M.rec = null; } }
   /** One task per person, the same words, photos and voice note; webFu tells the giver's phone to make the follow-ups. */
   async function mfGive() {
-    const by = me(), uid = RB.uidOf(), now = Date.now(), his = M.mode === "his", due = his ? 0 : M.at;
+    const by = me(), uid = RB.uidOf(), now = Date.now(), his = !M.at, due = his ? 0 : M.at;
     const n = (M.photos.length + (M.voice ? 1 : 0));
-    const ev = "Given by " + first(by.name) + " · 🌐 Website" + (his ? " · Latest " + RB.fmtWhen(M.at) : " · 📅 Deadline " + RB.fmtWhen(M.at));
+    const ev = "Given by " + first(by.name) + " · 🌐 Website" + (his ? " · he picks his deadline" : " · 📅 Deadline " + RB.fmtWhen(M.at));
     const ids = [];
     for (const to of M.to) {
-      const extra = { deadline: M.at, urgent: M.urgent, dateBy: his ? "his" : "giver", due, firstDue: due, status: his ? "sent" : "dated", photoProof: M.proof,
+      const extra = { deadline: M.at || 0, urgent: M.urgent, dateBy: his ? "his" : "giver", due, firstDue: due, status: his ? "sent" : "dated", photoProof: M.proof,
         webFu: true, fuBefore: M.before.slice().sort((a, b) => a - b), events: [{ at: now, text: ev }],
         nPhoto: M.photos.length, nVoice: M.voice ? 1 : 0, nBy: n ? { [uid]: n } : {}, lastMsgAt: n ? now : 0, lastMsgBy: n ? uid : "", lastMsgText: M.voice ? "🎤 Voice note" : M.photos.length ? "📷 Photo" : "" };
       const id = await RB.Store.task(uid, to, M.title, due, extra);
