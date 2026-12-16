@@ -29,6 +29,20 @@ object ChangeLog {
 
     val entries = listOf(
         Entry(
+            "0.75.0", "16 Dec",
+            new = listOf(
+                "Help talks on My tasks and follow-ups show ✓ sent, ✓✓ delivered and blue ✓✓ read",
+                "Tap a photo in any Timeline and swipe through all its photos",
+                "The screen stays on while a voice note records",
+            ),
+            fixed = listOf(
+                "Photos on a task passed down a chain open the right photo",
+                "Long voice notes were sometimes lost with \"Too short\"",
+                "A camera photo sometimes didn't attach",
+                "A help ask from a helper showed with no task name",
+            ),
+        ),
+        Entry(
             "0.74.0", "15 Dec",
             new = listOf(
                 "Giving a follow-up to a team member: pick a date and it is his deadline, or leave it empty and he picks his own (no He picks / I pick switch)",

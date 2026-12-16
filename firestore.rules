@@ -199,7 +199,11 @@ service cloud.firestore {
         allow update: if signedIn() && isActive(t) && me() in resource.data.viewers
           && request.resource.data.ownerUid == resource.data.ownerUid
           && (resource.data.ownerUid == me()
-            || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['helpers', 'lastMsgAt', 'lastMsgBy', 'lastMsgText', 'updatedAt']));
+            || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['helpers', 'lastMsgAt', 'lastMsgBy', 'lastMsgText', 'updatedAt'])
+            // 16 Dec (PHONE33) ✓✓ / blue ✓✓: each person marks only his own "has it" (dlv) and "read" (seenAt) time.
+            || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['dlv', 'seenAt'])
+              && request.resource.data.get('dlv', {}).diff(resource.data.get('dlv', {})).affectedKeys().hasOnly([me()])
+              && request.resource.data.get('seenAt', {}).diff(resource.data.get('seenAt', {})).affectedKeys().hasOnly([me()])));
         allow delete: if signedIn() && isActive(t) && resource.data.ownerUid == me();
 
         match /msgs/{m} {

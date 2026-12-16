@@ -265,8 +265,13 @@ internal fun rememberVoiceRec(onState: (Boolean) -> Unit, onRecorded: (ByteArray
         if (!send) TeamMedia.cancelRecording()
         else {
             val r = TeamMedia.stopRecording()
-            if (r == null) Toast.makeText(ctx, "Too short: speak a little longer", Toast.LENGTH_SHORT).show()
-            else done(r.first, r.second)
+            // PHONE36 Say so when the microphone stopped early (what was recorded up to then is kept).
+            if (r == null) Toast.makeText(ctx, if (TeamMedia.cut) "The microphone stopped, nothing was recorded. Please record again"
+                else "Too short: speak a little longer", Toast.LENGTH_LONG).show()
+            else {
+                done(r.first, r.second)
+                if (TeamMedia.cut) Toast.makeText(ctx, "The microphone stopped early. Kept the first ${TeamMedia.duration(r.second)}", Toast.LENGTH_LONG).show()
+            }
         }
     }
     rec.cancelled = { rec.end(false); Toast.makeText(ctx, "Voice note cancelled", Toast.LENGTH_SHORT).show() }
@@ -287,9 +292,13 @@ internal fun rememberVoiceRec(onState: (Boolean) -> Unit, onRecorded: (ByteArray
     }
     // A call's ringtone must not get into the note: the ringer is silenced while recording (Settings › Voice notes);
     // without Do Not Disturb access a ringing call pauses the note instead.
+    val view = androidx.compose.ui.platform.LocalView.current
     DisposableEffect(rec.active) {
         var stop: () -> Unit = {}
         var silenced = false
+        // PHONE36 The screen stays on while a note records (like WhatsApp): when it went off after the screen timeout,
+        // Android cut the microphone and long hands-free notes were lost.
+        if (rec.active) view.keepScreenOn = true
         if (rec.active) {
             silenced = RingerSilence.begin(ctx)
             if (!silenced && RingerSilence.enabled(ctx)) {
@@ -302,7 +311,7 @@ internal fun rememberVoiceRec(onState: (Boolean) -> Unit, onRecorded: (ByteArray
                 }
             }
         }
-        onDispose { stop(); if (silenced) RingerSilence.end(ctx) }
+        onDispose { stop(); if (silenced) RingerSilence.end(ctx); view.keepScreenOn = false }
     }
     // While recording: one wave bar every 100 ms, the time, and the 2-minute stop (it then waits on the bar).
     LaunchedEffect(rec.active, rec.paused) {
