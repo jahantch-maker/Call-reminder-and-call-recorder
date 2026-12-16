@@ -120,12 +120,33 @@ object TeamMedia {
         recFile = null
         val ok = runCatching { r.stop() }.isSuccess
         runCatching { r.release() }
-        val bytes = if (ok) f?.let { runCatching { it.readBytes() }.getOrNull() } else null
+        // PHONE36 A failed stop (the microphone was cut, e.g. the screen went off) used to throw the whole part away
+        // and say "Too short". ADTS frames stand alone, so what was written is kept, with its real length.
+        val bytes = f?.let { runCatching { it.readBytes() }.getOrNull() }
         f?.delete()
-        if (bytes != null && bytes.isNotEmpty()) {
+        val keptMs = if (ok) ms else adtsMs(bytes)
+        if (!ok) cut = true
+        if (bytes != null && bytes.isNotEmpty() && keptMs > 0L) {
             parts += bytes
-            partsMs = (partsMs + ms).coerceAtMost(MAX_VOICE_MS.toLong())
+            partsMs = (partsMs + keptMs).coerceAtMost(MAX_VOICE_MS.toLong())
         }
+    }
+
+    /** PHONE36 True when the microphone stopped early on the note just recorded (read once by the 🎤 bar). */
+    var cut = false
+
+    /** How long an ADTS AAC file plays: 1024 samples a frame at 16 kHz = 64 ms (0 when it holds no whole frame). */
+    private fun adtsMs(b: ByteArray?): Long {
+        if (b == null) return 0L
+        var i = 0
+        var frames = 0L
+        while (i + 6 < b.size && (b[i].toInt() and 0xFF) == 0xFF && (b[i + 1].toInt() and 0xF0) == 0xF0) {
+            val len = ((b[i + 3].toInt() and 3) shl 11) or ((b[i + 4].toInt() and 0xFF) shl 3) or ((b[i + 5].toInt() and 0xE0) shr 5)
+            if (len < 7 || i + len > b.size) break
+            frames++
+            i += len
+        }
+        return frames * 64L
     }
 
     /** What is recorded so far (paused), to ▶ listen before sending. */
@@ -137,7 +158,9 @@ object TeamMedia {
         val bytes = recordedBytes()
         val dur = partsMs
         val wave = wave(levels)
+        val wasCut = cut
         clear()
+        cut = wasCut
         if (bytes == null || dur < 1000L) return null
         waves[dur] = wave
         while (waves.size > 10) waves.remove(waves.keys.first())
@@ -153,6 +176,7 @@ object TeamMedia {
     }
 
     private fun clear() {
+        cut = false
         parts.clear()
         partsMs = 0L
         levels.clear()
@@ -278,10 +302,15 @@ object TeamMedia {
     }
 
     /** Where the camera app saves the next photo. */
-    fun cameraUri(c: Context): Uri {
+    /** Where the camera saves its photo; [fresh] clears the last one first (before opening the camera). */
+    fun cameraUri(c: Context, fresh: Boolean = false): Uri {
         val f = File(dir(c), "camera.jpg")
+        if (fresh) f.delete()
         return FileProvider.getUriForFile(c, "${c.packageName}.files", f)
     }
+
+    /** PHONE37 True when the camera has written a photo since it was opened. */
+    fun cameraTaken(c: Context): Boolean = File(dir(c), "camera.jpg").let { it.exists() && it.length() > 0L }
 
     /** A photo from the camera or gallery, turned around the right way and shrunk to about 150 KB. */
     fun shrink(c: Context, uri: Uri): ByteArray? = try {

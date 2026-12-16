@@ -97,10 +97,32 @@ data class HelpThread(
     val lastMsgBy: String,
     val lastMsgText: String,
     val ownerDone: Boolean,
+    /** PHONE33 Up to when each person's phone has the talk (✓✓) and up to when each has read it (blue ✓✓). */
+    val dlv: Map<String, Long> = emptyMap(),
+    val seenAt: Map<String, Long> = emptyMap(),
 ) {
+    /**
+     * PHONE33 WhatsApp ticks for a message [from] someone at [at]: 1 = ✓ sent, 2 = ✓✓ on everyone's phone, and true when
+     * everyone has read it (blue). Everyone = the asker and the helpers, less the sender and helpers who left before it.
+     */
+    fun ticks(at: Long, from: String): Pair<Int, Boolean> {
+        val others = (listOf(ownerUid) + helpers.filter { it.solvedAt == 0L || it.solvedAt >= at }.map { it.uid }).distinct() - from
+        if (others.isEmpty()) return 1 to false
+        val blue = others.all { (seenAt[it] ?: 0L) >= at }
+        return (if (blue || others.all { (dlv[it] ?: 0L) >= at }) 2 else 1) to blue
+    }
+
     fun helper(uid: String?): HelpHelper? = helpers.firstOrNull { it.uid == uid }
     val allSolved: Boolean get() = helpers.isNotEmpty() && helpers.all { it.solvedAt > 0L }
     val ownerFirst: String get() = TeamRepo.member(ownerUid)?.first ?: Names.first(ownerName) ?: ownerName
+    /** PHONE35 The task's name; an ask saved with none (a helper asking before the task had loaded) shows the task's own. */
+    val name: String get() = title.ifBlank {
+        when {
+            key.startsWith("t:") -> TeamRepo.tasks.value.firstOrNull { it.id == key.drop(2) }?.title
+            key.startsWith("m:") -> key.drop(2).toLongOrNull()?.let { MyTaskStore.get(it)?.title }
+            else -> null
+        }.orEmpty().ifBlank { "Task" }
+    }
 }
 
 /** 6 Dec [kind] text, photo or voice ([data] the photo or the voice note, [durMs] its length). */
@@ -140,6 +162,9 @@ object HelpRepo {
 
     // ------------------------------------------------------------ reading
 
+    private fun longMap(x: Any?): Map<String, Long> =
+        (x as? Map<*, *>).orEmpty().mapNotNull { (k, v) -> (k as? String)?.let { key -> (v as? Number)?.let { key to it.toLong() } } }.toMap()
+
     private fun parse(d: DocumentSnapshot): HelpThread? {
         val owner = d.getString("ownerUid") ?: return null
         val helpers = (d.get("helpers") as? List<*>).orEmpty().mapNotNull { x ->
@@ -158,6 +183,7 @@ object HelpRepo {
             createdAt = d.getLong("createdAt") ?: 0L, lastMsgAt = d.getLong("lastMsgAt") ?: 0L,
             lastMsgBy = d.getString("lastMsgBy").orEmpty(), lastMsgText = d.getString("lastMsgText").orEmpty(),
             ownerDone = d.getBoolean("ownerDone") ?: false,
+            dlv = longMap(d.get("dlv")), seenAt = longMap(d.get("seenAt")),
         )
     }
 
@@ -170,6 +196,11 @@ object HelpRepo {
             _seen.value = p.all.mapNotNull { (k, v) -> (v as? Long)?.let { k to it } }.toMap()
         }
         _threads.value = list
+        // PHONE33 ✓✓ This phone has the talk up to its last message: saved on the thread for the others' ticks.
+        for (t in list) {
+            if (t.lastMsgBy == me || t.lastMsgAt <= (t.dlv[me] ?: 0L) || (t.ownerUid != me && t.helper(me) == null)) continue
+            TeamRepo.helpsRef()?.document(t.id)?.update("dlv.$me", t.lastMsgAt)
+        }
         // 11 Dec (PHONE14) What was already announced is kept on the phone, so an ask that came while the app was closed
         // still notifies at the next start (the first-ever start only remembers, so old talks don't all ring at once).
         val toldP = c.applicationContext.getSharedPreferences("help_told", Context.MODE_PRIVATE)
@@ -186,7 +217,7 @@ object HelpRepo {
             if (t.ownerUid != me && mineAsHelper == null) continue
             val who = if (t.lastMsgBy == t.ownerUid) t.ownerFirst else TeamRepo.member(t.lastMsgBy)?.first ?: "Someone"
             TeamSync.notify(
-                c, "help:${t.id}", "🤝 $who · ${t.title}".take(80), t.lastMsgText, mine = null,
+                c, "help:${t.id}", "🤝 $who · ${t.name}".take(80), t.lastMsgText, mine = null,
                 taskId = "help:${t.id}", kind = NotifKind.MESSAGES,
             )
         }
@@ -224,7 +255,7 @@ object HelpRepo {
                 if (prev == null || task.lastMsgAt <= prev || task.lastMsgBy == me || task.lastMsgBy.isEmpty()) return@watchTask
                 if (TeamUi.timelineOf.value == id) return@watchTask
                 val who = TeamRepo.member(task.lastMsgBy)?.first ?: "Someone"
-                TeamSync.notify(c, "help:${th.id}", "🤝 $who · ${th.title}".take(80), task.lastMsgText, mine = null,
+                TeamSync.notify(c, "help:${th.id}", "🤝 $who · ${th.name}".take(80), task.lastMsgText, mine = null,
                     taskId = "help:${th.id}", kind = NotifKind.MESSAGES)
             }?.let { taskRegs[id] = it }
         }
@@ -242,6 +273,12 @@ object HelpRepo {
     fun markSeen(c: Context, t: HelpThread) {
         // 5 Dec a new ask with no message yet counts as seen once opened too (Home's 💬 Mentioned you).
         val at = maxOf(t.lastMsgAt, t.createdAt)
+        // PHONE33 Blue ✓✓: read up to now, saved on the thread for the others (it used to stay on this phone only).
+        TeamRepo.uid?.let { me ->
+            if ((t.seenAt[me] ?: 0L) < at && (t.ownerUid == me || t.helper(me) != null)) {
+                TeamRepo.helpsRef()?.document(t.id)?.update(mapOf("seenAt.$me" to at, "dlv.$me" to at))
+            }
+        }
         if ((_seen.value[t.id] ?: 0L) >= at) return
         _seen.value = _seen.value + (t.id to at)
         prefs(c).edit().putLong(t.id, at).apply()
@@ -309,7 +346,7 @@ object HelpRepo {
         b.set(
             col.document(id),
             mapOf(
-                "ownerUid" to me.uid, "ownerName" to me.name, "key" to ref.key, "title" to ref.title,
+                "ownerUid" to me.uid, "ownerName" to me.name, "key" to ref.key, "title" to ref.title.ifBlank { cur?.title.orEmpty() },
                 "helpers" to helperMaps(helpers), "viewers" to viewers,
                 "history" to history.takeLast(60).map { mapOf("at" to it.first, "text" to it.second.take(300)) },
                 "createdAt" to (cur?.createdAt ?: now), "updatedAt" to now, "ownerDone" to false,
@@ -342,7 +379,7 @@ object HelpRepo {
         b.set(
             col.document(id),
             mapOf(
-                "ownerUid" to me.uid, "ownerName" to me.name, "key" to ref.key, "title" to ref.title,
+                "ownerUid" to me.uid, "ownerName" to me.name, "key" to ref.key, "title" to ref.title.ifBlank { cur?.title.orEmpty() },
                 "helpers" to helperMaps(helpers), "viewers" to viewers,
                 "history" to history.takeLast(60).map { mapOf("at" to it.first, "text" to it.second.take(300)) },
                 "createdAt" to (cur?.createdAt ?: now), "updatedAt" to now, "ownerDone" to false,
@@ -468,7 +505,7 @@ object HelpRepo {
  * What a Timeline needs for @mentions. Typing @ in the message box shows a small list of team members above the box
  * ([MentionPanel]); tapping a name puts "@Name " in the message; more people can follow. Sending asks all tagged people.
  */
-class HelpLauncher(val ref: HelpRef, var history: () -> List<Pair<Long, String>>) {
+class HelpLauncher(var ref: HelpRef, var history: () -> List<Pair<Long, String>>) {
     /** The @word a member is called by: the first name, or the whole name without spaces when two share a first name. */
     fun tagOf(m: TeamMember, all: List<TeamMember>): String = memberTag(m, all)
 
@@ -500,7 +537,9 @@ fun rememberHelpLauncher(ref: HelpRef?, history: () -> List<Pair<Long, String>>)
     var host: Context? = LocalContext.current
     while (host is android.content.ContextWrapper && host !is MainActivity) host = host.baseContext
     if (ref == null || !active || host !is MainActivity) return null
-    return remember(ref.key) { HelpLauncher(ref, history) }.also { it.history = history }
+    // PHONE35 The name too follows the latest: a helper's task loads from the cloud after the Timeline opens, and an
+    // ask saved with the first (empty) name showed a blank row in Helping.
+    return remember(ref.key) { HelpLauncher(ref, history) }.also { it.history = history; it.ref = ref }
 }
 
 /** The small list of team members above the message box (WhatsApp style). Narrows as you type after the @. */
@@ -677,7 +716,7 @@ private fun HelpRow(me: String, t: HelpThread, red: Boolean, finished: Boolean =
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         Text(
-            t.title, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            t.name, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
             color = if (finished) cs.onSurfaceVariant else if (red) cs.error else cs.onSurface,
         )
         Text("🤝 $who", fontSize = 13.sp, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -749,8 +788,9 @@ fun HelpThreadWindow(id: String, onDismiss: () -> Unit) {
     var draft by remember(id) { mutableStateOf(TextFieldValue()) }
     var picking by remember(id) { mutableStateOf(false) }
     var recording by remember(id) { mutableStateOf(false) }
-    var viewing by remember(id) { mutableStateOf<ByteArray?>(null) }
-    val launcher = remember(t.key) { HelpLauncher(HelpRef(t.key, t.title)) { t.history } }
+    // PHONE34 Every photo of the talk, opened at the tapped one.
+    var viewing by remember(id) { mutableStateOf<Pair<List<ByteArray>, Int>?>(null) }
+    val launcher = remember(t.key) { HelpLauncher(HelpRef(t.key, t.name)) { t.history } }
     DisposableEffect(id) {
         val reg = HelpRepo.listenMsgs(id) { msgs = it }
         val regNotes = listenOwnerNotes(t) { notes = it }
@@ -780,7 +820,7 @@ fun HelpThreadWindow(id: String, onDismiss: () -> Unit) {
                     if (isOwner && !t.ownerDone) TextButton(onClick = { picking = true }) { Text("＋ Ask someone", fontWeight = FontWeight.Bold) }
                 }
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(t.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Text(t.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         SmallChip(RowChip("👤 ${t.ownerFirst}", ChipTone.BLUE))
                         t.helpers.forEach { h ->
@@ -807,7 +847,11 @@ fun HelpThreadWindow(id: String, onDismiss: () -> Unit) {
                             when (x) {
                                 is DayChip -> DayChipView(x.label)
                                 is HelpRowItem -> if (x.line) TimelineLogRow(x.at, x.text)
-                                else HelpBubble(x, mine = x.fromUid == me, first = firsts[i], Modifier.padding(top = chatGap(true, firsts[i]))) { viewing = x.data }
+                                else HelpBubble(x, mine = x.fromUid == me, first = firsts[i], Modifier.padding(top = chatGap(true, firsts[i])),
+                                    ticks = if (x.fromUid == me) t.ticks(x.at, x.fromUid) else null) {
+                                    val all = rows.filterIsInstance<HelpRowItem>().filter { !it.line && it.kind == TaskNotes.PHOTO && it.data != null }
+                                    viewing = all.map { it.data!! } to all.indexOfFirst { it.key == x.key }.coerceAtLeast(0)
+                                }
                             }
                         }
                     }
@@ -841,12 +885,12 @@ fun HelpThreadWindow(id: String, onDismiss: () -> Unit) {
             }
         }
     }
-    viewing?.let { b -> PhotoViewer(listOf(b), onDismiss = { viewing = null }) }
+    viewing?.let { (l, start) -> PhotoViewer(l, start, onDismiss = { viewing = null }) }
     if (picking) {
         val open = t.helpers.filter { it.solvedAt == 0L }.map { it.uid }.toSet()
         MemberPickDialog(exclude = open, onDismiss = { picking = false }) { m ->
             picking = false
-            HelpRepo.mention(HelpRef(t.key, t.title), m, t.history)
+            HelpRepo.mention(HelpRef(t.key, t.name), m, t.history)
             HelpRepo.shareNotes(ctx, t.key)
         }
     }
@@ -854,12 +898,19 @@ fun HelpThreadWindow(id: String, onDismiss: () -> Unit) {
 
 /** 6 Dec A helper's answer on the asker's own Timeline (TaskTimeline). */
 @Composable
-fun HelpMsgBubble(m: HelpMsg, mine: Boolean, first: Boolean, modifier: Modifier = Modifier, onPhoto: () -> Unit) =
-    HelpBubble(HelpRowItem(m.at, m.text, m.fromUid, m.fromName, m.line, "m${m.id}", m.kind, m.data, m.durMs, m.wave), mine, first, modifier, onPhoto)
+fun HelpMsgBubble(m: HelpMsg, mine: Boolean, first: Boolean, modifier: Modifier = Modifier, thread: HelpThread? = null, onPhoto: () -> Unit) =
+    HelpBubble(HelpRowItem(m.at, m.text, m.fromUid, m.fromName, m.line, "m${m.id}", m.kind, m.data, m.durMs, m.wave), mine, first, modifier,
+        if (mine) thread?.ticks(m.at, m.fromUid) else null, onPhoto)
+
+/** PHONE33 The ✓ / ✓✓ / blue ✓✓ after the time on your own message in a help talk. */
+@Composable
+internal fun HelpTicks(ticks: Pair<Int, Boolean>?) {
+    ticks?.let { (n, blue) -> TickMarks(n == 2, if (blue) Ticks.BLUE else Ticks.GREY) }
+}
 
 /** One message of the help Timeline: the same bubble as every Timeline; 3 or more people talk here, so theirs carry the name. */
 @Composable
-private fun HelpBubble(x: HelpRowItem, mine: Boolean, first: Boolean, modifier: Modifier = Modifier, onPhoto: () -> Unit) {
+private fun HelpBubble(x: HelpRowItem, mine: Boolean, first: Boolean, modifier: Modifier = Modifier, ticks: Pair<Int, Boolean>? = null, onPhoto: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val fg = if (mine) cs.onPrimaryContainer else cs.onSurface
     val meta = fg.copy(alpha = 0.7f)
@@ -869,17 +920,17 @@ private fun HelpBubble(x: HelpRowItem, mine: Boolean, first: Boolean, modifier: 
         val data = x.data
         when {
             x.kind == TaskNotes.VOICE && data != null -> VoicePlayer("help-${x.key}", data, x.durMs, x.wave, fg, modifier = Modifier.bubbleVoice()) {
-                Text(Fmt.timeOnly(x.at), fontSize = 11.sp, lineHeight = 13.sp, color = meta)
+                BubbleMeta(x.at, meta) { HelpTicks(ticks) }
             }
             x.kind == TaskNotes.PHOTO && data != null -> {
                 val bmp = remember(x.key) { TeamMedia.bitmap(data)?.asImageBitmap() }
                 if (bmp != null) androidx.compose.foundation.Image(bmp, contentDescription = "Photo", contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                     modifier = Modifier.bubblePhoto().clickable(onClick = onPhoto))
                 else Text("📷 Photo", modifier = Modifier.padding(4.dp))
-                BubbleMeta(x.at, meta, Modifier.align(Alignment.End).padding(top = 3.dp))
+                BubbleMeta(x.at, meta, Modifier.align(Alignment.End).padding(top = 3.dp)) { HelpTicks(ticks) }
             }
-            x.kind != TaskNotes.TEXT -> BubbleText(androidx.compose.ui.text.AnnotatedString(if (x.kind == TaskNotes.VOICE) "🎤 Voice note" else "📷 Photo"), fg) { BubbleMeta(x.at, meta) }
-            else -> BubbleText(mentionStyled(x.text, rememberMentionTags(), mentionBlue()), fg) { BubbleMeta(x.at, meta) }
+            x.kind != TaskNotes.TEXT -> BubbleText(androidx.compose.ui.text.AnnotatedString(if (x.kind == TaskNotes.VOICE) "🎤 Voice note" else "📷 Photo"), fg) { BubbleMeta(x.at, meta) { HelpTicks(ticks) } }
+            else -> BubbleText(mentionStyled(x.text, rememberMentionTags(), mentionBlue()), fg) { BubbleMeta(x.at, meta) { HelpTicks(ticks) } }
         }
     }
 }

@@ -235,7 +235,11 @@ fun TeamTimelineScreen(onBack: () -> Unit) {
         }
         val items = rows
         val firsts = remember(items) { runFirsts(items) { (it as? TimelineItem.Msg)?.m?.fromUid } }
-        val photos = remember(msgs) { msgs.orEmpty().filter { it.kind == Team.PHOTO && it.data != null } }
+        // PHONE34 Every part's photos (a passed task's first photos sit on the part above), oldest first, so the
+        // tapped one opens and you can swipe through them all.
+        val photos = remember(msgs, chainMsgs.toMap()) {
+            (msgs.orEmpty() + chain.flatMap { chainMsgs[it.id].orEmpty() }).filter { it.kind == Team.PHOTO && it.data != null }.sortedBy { it.at }
+        }
         var viewing by remember { mutableStateOf<Int?>(null) }
         val list = rememberLazyListState()
         LaunchedEffect(items.size) { if (items.isNotEmpty()) list.animateScrollToItem(items.size - 1) }
@@ -287,7 +291,7 @@ fun TeamTimelineScreen(onBack: () -> Unit) {
         infoOf?.let { m -> TeamMsgInfo(t, m) { infoOf = null } }
         taskFrom?.let { txt -> FollowUpDialog(onDismiss = { taskFrom = null }, initialTask = txt) }
         viewing?.let { start ->
-            PhotoViewer(photos.mapNotNull { it.data }, start, onDismiss = { viewing = null }) { i -> photos.getOrNull(i)?.let { TeamRepo.markPlayed(t.id, it) } }
+            PhotoViewer(photos.mapNotNull { it.data }, start, onDismiss = { viewing = null }) { i -> photos.getOrNull(i)?.takeIf { it.id !in fromOf }?.let { TeamRepo.markPlayed(t.id, it) } }
         }
     }
     SwipeSnackbarHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(bottom = 120.dp))
@@ -725,12 +729,15 @@ internal fun rememberTeamPhotoSources(
     multi: Boolean = false, send: Boolean = false, onCaptioned: ((ByteArray, String) -> Unit)? = null, onPhoto: (ByteArray) -> Unit,
 ): Pair<() -> Unit, () -> Unit> {
     val ctx = LocalContext.current
-    var camUri by remember { mutableStateOf<Uri?>(null) }
     var busy by remember { mutableStateOf<List<Uri>?>(null) }
     var toEdit by remember { mutableStateOf<List<ByteArray>?>(null) }
     var more by remember { mutableStateOf(false) }
+    // PHONE37 The camera always saves to the same file, so its photo is found even when Android closed the app while
+    // the camera was open (the remembered address was lost and the photo silently never came). A photo the camera
+    // wrote counts even if it answered "not ok"; a "taken" with no photo says so.
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        if (ok) busy = listOfNotNull(camUri)
+        if (TeamMedia.cameraTaken(ctx)) busy = listOf(TeamMedia.cameraUri(ctx))
+        else if (ok) Toast.makeText(ctx, "The camera didn't give the photo back. Please take it again", Toast.LENGTH_LONG).show()
     }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) busy = listOf(uri)
@@ -749,9 +756,7 @@ internal fun rememberTeamPhotoSources(
     }
     val camera0: () -> Unit = {
         runCatching {
-            val u = TeamMedia.cameraUri(ctx)
-            camUri = u
-            camera.launch(u)
+            camera.launch(TeamMedia.cameraUri(ctx, fresh = true))
         }.onFailure { Toast.makeText(ctx, "No camera app found", Toast.LENGTH_SHORT).show() }
     }
     val gallery0: () -> Unit = {

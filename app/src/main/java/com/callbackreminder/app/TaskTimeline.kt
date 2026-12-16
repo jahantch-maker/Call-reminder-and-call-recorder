@@ -144,7 +144,8 @@ fun TaskTimelineWindow(
     val onWeb = remember(noteKey) { OwnNotes.shared(ctx, noteKey) }
     var draft by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue()) }
     var recording by remember { mutableStateOf(false) }
-    var viewing by remember { mutableStateOf<ByteArray?>(null) }
+    // PHONE34 The photo viewer: every photo of this Timeline (notes and help answers), opened at the tapped one.
+    var viewing by remember { mutableStateOf<Pair<List<ByteArray>, Int>?>(null) }
     var selected by remember { mutableStateOf<Set<Long>>(emptySet()) }
     val snack = remember { androidx.compose.material3.SnackbarHostState() }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -152,6 +153,9 @@ fun TaskTimelineWindow(
     val helpThreads by HelpRepo.threads.collectAsState()
     val helpId = help?.let { h -> TeamRepo.uid?.let { HelpRepo.idFor(it, h.key) } }?.takeIf { hid -> helpThreads.any { it.id == hid } }
     var helpMsgs by remember(helpId) { mutableStateOf<List<HelpMsg>>(emptyList()) }
+    // PHONE33 The talk's ticks on your notes and messages; opening it marks the helpers' answers read (their blue ✓✓).
+    val helpThread = helpThreads.firstOrNull { it.id == helpId }
+    LaunchedEffect(helpThread?.lastMsgAt) { helpThread?.let { HelpRepo.markSeen(ctx, it) } }
     DisposableEffect(helpId) {
         val reg = helpId?.let { HelpRepo.listenMsgs(it) { l -> helpMsgs = l } }
         onDispose { reg?.remove() }
@@ -230,6 +234,16 @@ fun TaskTimelineWindow(
                 val firsts = remember(rows) {
                     runFirsts(rows) { x -> when { x is TaskNote -> "me"; x is HelpMsg && !x.line -> if (x.fromUid == me) "me" else x.fromUid; else -> null } }
                 }
+                fun photosOf(tapped: Any): Pair<List<ByteArray>, Int> {
+                    val all = rows.mapNotNull { x ->
+                        when {
+                            x is TaskNote && x.kind == TaskNotes.PHOTO -> TaskNotes.bytes(ctx, x)?.let { x to it }
+                            x is HelpMsg && !x.line && x.kind == TaskNotes.PHOTO -> x.data?.let { x to it }
+                            else -> null
+                        }
+                    }
+                    return all.map { it.second } to all.indexOfFirst { it.first === tapped }.coerceAtLeast(0)
+                }
                 val list = androidx.compose.foundation.lazy.rememberLazyListState()
                 LaunchedEffect(rows.size) { if (rows.isNotEmpty()) list.animateScrollToItem(rows.size - 1) }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -254,10 +268,10 @@ fun TaskTimelineWindow(
                                 is DayChip -> DayChipView(x.label)
                                 is TimelineLine -> TimelineLogRow(x.at, TimelineDates.unfreeze(TeamRepo.withoutWrongOutside(x.text), x.at), x.bad, x.note)
                                 is HelpMsg -> if (x.line) TimelineLogRow(x.at, x.text)
-                                    else HelpMsgBubble(x, mine = x.fromUid == me, first = firsts[i], Modifier.padding(top = chatGap(true, firsts[i]))) { viewing = x.data }
-                                is TaskNote -> NoteRow(x, firsts[i], x.at in selected, selected.isNotEmpty(),
+                                    else HelpMsgBubble(x, mine = x.fromUid == me, first = firsts[i], Modifier.padding(top = chatGap(true, firsts[i])), thread = helpThread) { viewing = photosOf(x) }
+                                is TaskNote -> NoteRow(x, firsts[i], x.at in selected, selected.isNotEmpty(), me?.let { helpThread?.ticks(x.at, it) },
                                     onToggle = { selected = if (x.at in selected) selected - x.at else selected + x.at },
-                                    onPhoto = { viewing = TaskNotes.bytes(ctx, x) })
+                                    onPhoto = { viewing = photosOf(x) })
                             }
                         }
                     }
@@ -297,7 +311,7 @@ fun TaskTimelineWindow(
             }
         }
     }
-    viewing?.let { b -> PhotoViewer(listOf(b), onDismiss = { viewing = null }) }
+    viewing?.let { (l, start) -> PhotoViewer(l, start, onDismiss = { viewing = null }) }
 }
 
 /**
@@ -306,7 +320,7 @@ fun TaskTimelineWindow(
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun NoteRow(n: TaskNote, first: Boolean, selected: Boolean, selecting: Boolean, onToggle: () -> Unit, onPhoto: () -> Unit) {
+private fun NoteRow(n: TaskNote, first: Boolean, selected: Boolean, selecting: Boolean, ticks: Pair<Int, Boolean>?, onToggle: () -> Unit, onPhoto: () -> Unit) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val fg = cs.onPrimaryContainer
@@ -322,7 +336,7 @@ private fun NoteRow(n: TaskNote, first: Boolean, selected: Boolean, selecting: B
             TaskNotes.VOICE -> {
                 val bytes = remember(n.file) { TaskNotes.bytes(ctx, n) }
                 VoicePlayer("note-${n.at}", bytes, n.durMs, n.wave, fg, modifier = Modifier.bubbleVoice()) {
-                    Text(Fmt.timeOnly(n.at), fontSize = 11.sp, lineHeight = 13.sp, color = meta)
+                    BubbleMeta(n.at, meta) { HelpTicks(ticks) }
                 }
             }
             TaskNotes.PHOTO -> {
@@ -330,9 +344,9 @@ private fun NoteRow(n: TaskNote, first: Boolean, selected: Boolean, selecting: B
                 if (bmp != null) Image(bmp, contentDescription = "Photo", contentScale = ContentScale.Crop,
                     modifier = Modifier.bubblePhoto().clickable(onClick = if (selecting) onToggle else onPhoto))
                 else Text("📷 Photo", modifier = Modifier.padding(4.dp))
-                BubbleMeta(n.at, meta, Modifier.align(Alignment.End).padding(top = 3.dp))
+                BubbleMeta(n.at, meta, Modifier.align(Alignment.End).padding(top = 3.dp)) { HelpTicks(ticks) }
             }
-            else -> BubbleText(mentionStyled(n.text, rememberMentionTags(), mentionBlue()), fg) { BubbleMeta(n.at, meta) }
+            else -> BubbleText(mentionStyled(n.text, rememberMentionTags(), mentionBlue()), fg) { BubbleMeta(n.at, meta) { HelpTicks(ticks) } }
         }
     }
 }
