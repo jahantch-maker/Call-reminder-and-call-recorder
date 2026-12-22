@@ -35,6 +35,7 @@ object ChangeLog {
                 "Sign in on a new phone and everything comes back by itself",
                 "One phone at a time: signing in on a new phone signs the old one out, with nothing lost",
             ),
+            fixed = emptyList(),
         ),
         Entry(
             "0.76.0", "22 Dec",
