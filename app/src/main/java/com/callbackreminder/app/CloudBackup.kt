@@ -2,6 +2,7 @@ package com.callbackreminder.app
 
 import android.content.Context
 import android.net.Uri
+import android.provider.Settings
 import android.util.Base64
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -69,21 +70,26 @@ object CloudBackup {
         val raw = Backup.export(ctx).toString().toByteArray(Charsets.UTF_8)
         val zipped = ByteArrayOutputStream().also { o -> GZIPOutputStream(o).use { it.write(raw) } }.toByteArray()
         val text = Base64.encodeToString(zipped, Base64.NO_WRAP)
-        val day = dayName ?: LocalDate.now().toString()
+        // 22 Dec (PHONE40) Each phone names its own nights, so two phones never write over each other's night.
+        val day = dayName ?: "${LocalDate.now()}~${dev(ctx)}"
         val parts = text.chunked(CHUNK)
         val col = nights(t, u)
         parts.forEachIndexed { i, part -> col.document("$day-${i.toString().padStart(3, '0')}").set(mapOf("day" to day, "i" to i, "data" to part)).await() }
         // The index of the night goes last: a half-written night is never offered for restore.
-        col.document(day).set(mapOf("day" to day, "parts" to parts.size, "at" to System.currentTimeMillis(), "bytes" to raw.size)).await()
+        col.document(day).set(mapOf("day" to day, "parts" to parts.size, "at" to System.currentTimeMillis(), "bytes" to raw.size, "dev" to dev(ctx))).await()
         if (dayName != null) {
             // The sign-out save must be confirmed by the server before anything is erased from the phone.
             val back = col.document(day).get(Source.SERVER).await()
             if ((back.getLong("parts") ?: 0L).toInt() != parts.size) throw IllegalStateException("Couldn't confirm the save")
         }
-        val days = col.get().await().documents.mapNotNull { it.getString("day") }.distinct().sortedDescending()
-        days.drop(KEEP).forEach { old ->
-            col.get().await().documents.filter { it.getString("day") == old }.forEach { it.reference.delete().await() }
-        }
+        // This phone's last 7 nights stay, and the newest night of every other phone (an old phone's last good backup is
+        // never pushed out by a new, nearly empty one). The sign-out save stays until it is used.
+        val docs = col.get().await().documents
+        val index = docs.filter { it.getLong("parts") != null }
+        val mine = dev(ctx)
+        val keep = index.filter { it.getString("dev") == mine }.mapNotNull { it.getString("day") }.sortedDescending().take(KEEP).toSet() +
+            index.filter { it.getString("dev") != mine }.groupBy { it.getString("dev") }.values.mapNotNull { l -> l.mapNotNull { it.getString("day") }.maxOrNull() } + OUT
+        docs.filter { it.getString("day") !in keep }.forEach { it.reference.delete().await() }
         val now = System.currentTimeMillis()
         AppSettings.setString(ctx, KEY_LAST, now.toString())
         AppSettings.setString(ctx, KEY_ERROR, "")
@@ -95,13 +101,24 @@ object CloudBackup {
         (e.message?.takeIf { it.isNotBlank() } ?: "Cloud backup failed").also { AppSettings.setString(ctx, KEY_ERROR, it) }
     }
 
-    /** The newest night that is complete: its day and when it was made, or null when there is none. */
-    suspend fun latest(): Pair<String, Long>? = try {
+    /** This phone's own id for its nights (Android's id for this app on this phone; a restore never copies it). */
+    private fun dev(ctx: Context): String =
+        Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ANDROID_ID).orEmpty().take(8).ifEmpty { "phone" }
+
+    /**
+     * The night to bring back on this phone: the sign-out save if there is one, else the newest complete night made by
+     * another phone (this phone's own nights hold nothing new). Its day and when it was made, or null when there is none.
+     */
+    suspend fun latest(ctx: Context): Pair<String, Long>? = try {
         val t = TeamRepo.teamId
         val u = TeamRepo.uid
         if (t == null || u == null) null
-        else nights(t, u).whereGreaterThan("parts", 0).get().await().documents
-            .mapNotNull { d -> d.getString("day")?.let { it to (d.getLong("at") ?: 0L) } }.maxByOrNull { it.first }
+        else {
+            val docs = nights(t, u).whereGreaterThan("parts", 0).get().await().documents
+            val mine = dev(ctx)
+            (docs.firstOrNull { it.getString("day") == OUT } ?: docs.filter { it.getString("dev") != mine }.maxByOrNull { it.getLong("at") ?: 0L })
+                ?.let { d -> d.getString("day")?.let { it to (d.getLong("at") ?: 0L) } }
+        }
     } catch (e: Exception) {
         null
     }

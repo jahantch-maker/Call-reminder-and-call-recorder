@@ -613,7 +613,6 @@ internal fun FollowUpDialog(
     val hasPerson = number.isNotBlank()
     // A team member: the task goes to his app (a date = his deadline, none = he picks; no Text card).
     val teamUsers by TeamRepo.members.collectAsState()
-    val teamMember = remember(number, teamUsers) { if (editing) null else TeamRepo.memberByNumber(number) }
     var photoProof by remember { mutableStateOf(false) }
     // A task your manager gave you, moved here (or passed on already): its title is locked, your photos / voice go
     // on its Timeline, and FOR <HIM> · PROMISE is your date for him.
@@ -641,6 +640,12 @@ internal fun FollowUpDialog(
     val givenAny = remember(teamTasks) {
         if (editing && TeamRepo.activeNow) TeamUi.taskOfLink(ctx, linkId, teamTasks)?.takeIf { it.fromUid == TeamRepo.uid && (it.open || it.doneCheck) } else null
     }
+    // 22 Dec (PHONE38) Editing your own follow-up (not a team task yet): picking a team member gives it to him on Save.
+    val teamMember = remember(number, teamUsers, givenAny, passTask) {
+        if (editing && (givenAny != null || passTask != null)) null else TeamRepo.memberByNumber(number)
+    }
+    // A team member you can't give tasks to (the office decides): it stays your own call reminder, and you're told why.
+    val notAllowed = remember(number, teamUsers, teamMember) { if (teamMember != null || givenAny != null) null else TeamRepo.anyMemberByNumber(number) }
     // "Done, check it": the person is locked; ➜ Next part hands it over.
     val personLocked = givenAny?.doneCheck == true
     // An open task you gave, now with someone outside the team: Save cancels it for the team member.
@@ -756,11 +761,13 @@ internal fun FollowUpDialog(
             val brief = fresh.map { TeamAttach(it.kind, it.data!!, it.durMs) } + listOfNotNull(words.takeIf { it.isNotBlank() }?.let { TeamAttach(Team.TEXT, ByteArray(0), caption = it) })
             val link = TeamSync.giveFromDialog(ctx, teamMember, task, 0L, urgent, due, callOn = true,
                 photoProof = photoProof, brief = brief, starred = starred, before = if (beforeOn) dlBefore else emptyList(),
-                parent = passTask.takeIf { fromMyTask != null })
+                parent = passTask.takeIf { fromMyTask != null }, existing = if (editing) linkId else 0L)
             if (link == null) {
                 Toast.makeText(ctx, "Couldn't send it to ${teamMember.first}: check Settings › Team", Toast.LENGTH_LONG).show()
                 return
             }
+            // Your own follow-up is now the task's call-back: same Timeline, your time or his (no texts to a team member).
+            if (editing) FollowUps.update(ctx, linkId, teamMember.name, teamMember.phone, task, due, true, false, null, starred, urgent)
             item?.let { ToScheduleStore.remove(it.id) }
             fromMyTask?.let {
                 TeamSync.onMovedToFollowUps(ctx, it.id, link, teamMember.name, inTeam = true)
@@ -854,9 +861,10 @@ internal fun FollowUpDialog(
                 outsider != null -> "👥 Save gives it to ${Names.first(name) ?: number} (outside the team): it is cancelled in ${outsider.toFirst}'s app"
                 reassignTo != null && givenTask != null -> "👥 Save gives it to ${reassignTo.first}: it leaves ${givenTask.toFirst}'s app"
                 teamMember != null -> "👥 ${teamMember.first} is on the app: the task goes to his phone"
+                notAllowed != null -> "⚠ ${notAllowed.first} is in your team, but you can't give him tasks yet. Ask the owner for permission. Save keeps it as your own call reminder."
                 else -> null
             }
-            if (line != null) Text(line, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 5.dp))
+            if (line != null) Text(line, fontSize = 12.sp, color = if (line.startsWith("⚠")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 5.dp))
         }
         if (passTask != null) Box(Modifier.padding(top = 8.dp)) { TeamPromiseBox(passTask, promise) { promise = it } }
 
