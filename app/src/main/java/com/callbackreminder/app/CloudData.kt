@@ -151,7 +151,8 @@ object CloudData {
                 }.commit()
             }
         }
-        commits.forEach { it.await() }
+        // Refused (e.g. online rules not published yet): switch off again, so the whole copy goes up on the next try.
+        runCatching { commits.forEach { it.await() } }.onFailure { st(c).edit().putBoolean("seeded", false).commit(); throw it }
         tick(c)
         home.set(mapOf("seededAt" to System.currentTimeMillis(), "device" to device(c), "deviceAt" to System.currentTimeMillis()), SetOptions.merge()).await()
     }
