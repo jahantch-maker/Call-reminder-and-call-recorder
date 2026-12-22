@@ -371,12 +371,14 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         visible = false
         TeamRepo.onForeground(this, false)
+        CloudData.tick(this)
         super.onStop()
     }
 
     override fun onResume() {
         super.onResume()
         TeamRepo.onForeground(this, true)
+        CloudData.start(this)   // again on each open, in case the first try had no internet
         resumeTick.intValue = resumeTick.intValue + 1
         AppUpdate.checkOnOpen(this)
     }

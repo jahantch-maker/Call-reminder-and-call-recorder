@@ -56,6 +56,7 @@ object Db {
         db(ctx).rawQuery("SELECT COUNT(*) FROM rows WHERE tbl = ?", arrayOf(table)).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
 
     /** Writes [changed] rows and removes [gone] ids, all at once. */
+    @Synchronized
     fun write(ctx: Context, table: String, changed: List<Pair<Long, String>>, gone: Collection<Long>) {
         val d = db(ctx)
         d.beginTransaction()
@@ -70,6 +71,8 @@ object Db {
         } finally {
             d.endTransaction()
         }
+        // 22 Dec (PHONE41) The same change goes online too (queued while offline).
+        runCatching { CloudData.onRows(ctx.applicationContext, table, changed, gone) }
     }
 
     fun meta(ctx: Context, k: String): String? =

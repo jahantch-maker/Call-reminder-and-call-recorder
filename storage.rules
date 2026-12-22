@@ -3,6 +3,11 @@ rules_version = '2';
 // Paste into Firebase console › Storage › Rules. Same people as the task: its viewers, and the team's owners.
 service firebase.storage {
   match /b/{bucket}/o {
+    // 22 Dec (PHONE41) His own Timeline photos and voice notes (My tasks, follow-ups): only he reads or writes them.
+    match /teams/{t}/mine/{u}/{file=**} {
+      allow read, delete: if request.auth != null && request.auth.uid == u;
+      allow create, update: if request.auth != null && request.auth.uid == u && request.resource.size <= 15 * 1024 * 1024;
+    }
     match /teams/{t}/tasks/{task}/{file} {
       function viewer() {
         return request.auth != null && request.auth.uid in firestore.get(/databases/(default)/documents/teams/$(t)/tasks/$(task)).data.get('viewers', []);
