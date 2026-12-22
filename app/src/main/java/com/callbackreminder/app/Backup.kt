@@ -34,7 +34,7 @@ object Backup {
     private const val HOUR = 23
 
     /** Phone-call bookkeeping and the backup's own settings never go into (or come back from) a file. */
-    private val SKIP = setOf("callstate", "sms_inflight", "backup", "caller_card_runtime", "reason_asks")
+    private val SKIP = setOf("callstate", "sms_inflight", "backup", "caller_card_runtime", "reason_asks", CloudData.STATE)
 
     private fun p(c: Context) = c.getSharedPreferences("backup", Context.MODE_PRIVATE)
 
@@ -124,7 +124,16 @@ object Backup {
     }
 
     /** Every list and setting as one JSON object. */
-    fun export(ctx: Context): JSONObject {
+    fun export(ctx: Context): JSONObject = JSONObject()
+        .put("app", "Callback Reminder")
+        .put("format", 1)
+        .put("version", BuildConfigVersion.name(ctx))
+        .put("created", System.currentTimeMillis())
+        .put("prefs", prefsJson(ctx))
+        .put("db", Db.export(ctx))
+
+    /** Every settings file, typed, by name (the backup's "prefs"; PHONE41 sends each one online). */
+    fun prefsJson(ctx: Context): JSONObject {
         val all = JSONObject()
         prefsNames(ctx).forEach { name ->
             val values = JSONObject()
@@ -142,13 +151,7 @@ object Backup {
             }
             all.put(name, values)
         }
-        return JSONObject()
-            .put("app", "Callback Reminder")
-            .put("format", 1)
-            .put("version", BuildConfigVersion.name(ctx))
-            .put("created", System.currentTimeMillis())
-            .put("prefs", all)
-            .put("db", Db.export(ctx))
+        return all
     }
 
     /** Writes a backup now. Returns null when it worked, or what went wrong. */
@@ -293,6 +296,7 @@ object Backup {
         prefsNames(ctx).filter { n -> listOf("google", "firebase", "androidx", "gms").none { n.lowercase().contains(it) } }.forEach {
             ctx.getSharedPreferences(it, Context.MODE_PRIVATE).edit().clear().commit()
         }
+        ctx.getSharedPreferences(CloudData.STATE, Context.MODE_PRIVATE).edit().clear().commit()
         Db.restore(ctx, null)
         localDir(ctx).listFiles().orEmpty().filter { it.name.startsWith(PREFIX) }.forEach { it.delete() }
         p(ctx).edit().putBoolean("rearm", true).putBoolean("wiped", true).putBoolean("declined", false).putBoolean("restored_once", false).commit()

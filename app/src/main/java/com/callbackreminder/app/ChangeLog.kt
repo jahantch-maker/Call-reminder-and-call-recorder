@@ -29,6 +29,14 @@ object ChangeLog {
 
     val entries = listOf(
         Entry(
+            "0.77.0", "22 Dec",
+            new = listOf(
+                "All your tasks, settings, Timeline photos and voice notes are now kept online too, quietly in the background",
+                "Sign in on a new phone and everything comes back by itself",
+                "One phone at a time: signing in on a new phone signs the old one out, with nothing lost",
+            ),
+        ),
+        Entry(
             "0.76.0", "22 Dec",
             new = listOf(
                 "Edit one of your follow-ups and pick a team member: Save sends it to their app as a task",

@@ -752,7 +752,15 @@ object TeamRepo {
         }
     }
 
+    /** 22 Dec (PHONE41) Another phone took over: sign out on this one only (his member row stays signed in). */
+    fun signOutHere(onDone: () -> Unit = {}) {
+        runCatching { TeamPresence.onForeground(false) }
+        finishSignOut()
+        onDone()
+    }
+
     private fun finishSignOut() {
+        CloudData.stop()
         stopListening()
         runCatching { auth().signOut() }
         clearLocal()

@@ -134,6 +134,14 @@ service cloud.firestore {
         allow read, write: if signedIn() && isActive(t) && u == me();
       }
 
+      // 22 Dec (PHONE41) All of his app data online (tasks, 🔒 Private too, settings, lists): only he reads or writes it.
+      match /data/{u} {
+        allow read, write: if signedIn() && isActive(t) && u == me();
+        match /{rest=**} {
+          allow read, write: if signedIn() && isActive(t) && u == me();
+        }
+      }
+
       // Team tasks: seen by the giver, the person it is for, and everyone above either of them.
       match /tasks/{task} {
         // v0.48 the owner also reads every task, for the team meeting web app.

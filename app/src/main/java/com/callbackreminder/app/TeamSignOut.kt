@@ -84,7 +84,8 @@ fun TeamRestoreOffer() {
     LaunchedEffect(Unit) {
         // A phone that never saved a cloud backup of its own (new, or cleared) and was never asked.
         val fresh = Backup.wiped(ctx) || (!Backup.restoredOnce(ctx) && !Backup.declined(ctx) && (Backup.isEmpty(ctx) || CloudBackup.lastAt(ctx) == 0L))
-        if (fresh) night = CloudBackup.latest(ctx)
+        // 22 Dec (PHONE41) Data already online comes back by itself (CloudData): no backup question then.
+        if (fresh && !CloudData.hasLive()) night = CloudBackup.latest(ctx)
     }
 
     val n = night ?: return
