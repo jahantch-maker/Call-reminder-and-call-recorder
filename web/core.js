@@ -63,7 +63,7 @@
     ["approveExt", "Approve extension requests", "From his own people", true],
     ["seeNumbers", "See how my people are doing", "Late and due-today counts", false],
     ["seeDay", "See own people's day", "People below him in the chart", true],
-    ["giveAll", "Give tasks to everyone", "Every seat, owners too", false],
+    ["giveAll", "Give tasks to everyone", "Every seat, owners too", true],   // 22 Dec (PHONE39) on for everyone unless switched off
     ["giveDown", "Give tasks down his branch", "", true],
     ["giveSide", "Give tasks sideways", "Colleagues with the same head", true],
     ["callRec", "Call recording", "Stays on his phone", true],   // 11 Dec (PHONE16) on for everyone unless switched off
@@ -341,6 +341,18 @@
         D.members = ms.docs.map((d) => Object.assign({ uid: d.id }, d.data()));
         if (ds.exists) D.desig = ds.data();
       } catch (e) { console.warn("sync skipped: server not reached", e); return; }
+    }
+    // 22 Dec (PHONE39) Once: "Give tasks to everyone" goes on for every designation and person; switching it off later stays off.
+    if (RB.isOwner() && D.desig && !D.desig.giveAllOn) {
+      const list = RB.desigList().map((d) => Object.assign({}, d, { app: Object.assign({}, d.app || {}, { giveAll: true }) }));
+      try {
+        await RB.Store.put("config", "designations", { list, giveAllOn: Date.now() }, true, true);
+        D.desig = Object.assign({}, D.desig, { list, giveAllOn: Date.now() });
+        for (const s of D.seats.filter((x) => x.override && x.override.app && x.override.app.giveAll === false)) {
+          await RB.Store.put("seats", s.id, { override: { app: { giveAll: true } } }, true, true);
+          s.override.app.giveAll = true;
+        }
+      } catch (e) { console.warn("giveAll switch-on skipped", e); }
     }
     const writes = [];
     D.seats.forEach((s) => {

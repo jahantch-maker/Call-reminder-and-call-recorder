@@ -334,8 +334,11 @@ object TeamSync {
     /** Your side: your follow-up (call-back) follows his date; Done waits for you to check it. */
     private fun giverSide(c: Context, t: TeamTask, before: String?, given: MutableMap<String, String>) {
         if (t.webFu && t.open && t.id !in given) adoptWebFu(c, t, given)
+        else if (t.id !in given) adoptLost(c, t, given)
         val link = given[t.id]?.toLongOrNull()
         if (link != null) {
+            // Linked here once: if its follow-up goes later (deleted, cancelled), adoptLost never brings it back.
+            TeamLinks.set(c, "lostCheck").let { if (it.add(t.id)) TeamLinks.putSet(c, "lostCheck", it) }
             val calls = ReminderStore.items.value.filter { it.linkId == link }
             val pending = calls.firstOrNull { !it.done }
             // Your follow-up for it was deleted on this phone (an older version, or a path that didn't ask): it goes
@@ -772,15 +775,19 @@ object TeamSync {
         c: Context, to: TeamMember, title: String, deadline: Long, urgent: Boolean, myTime: Long?, callOn: Boolean,
         photoProof: Boolean = false, brief: List<TeamAttach> = emptyList(), starred: Boolean = false, before: List<Int> = emptyList(),
         parent: TeamTask? = null,
+        /** 22 Dec (PHONE38) Edit: your own follow-up becomes this task's call-back (the caller saves it); no new one. */
+        existing: Long = 0L,
     ): Long? {
         val id = TeamRepo.give(to, title, deadline, urgent, myTime, photoProof, brief, parent) ?: return null
-        val link = FollowUps.newLink(c)
-        val item = ToScheduleStore.put(
-            ToScheduleItem(id = 0L, name = to.name, number = to.phone, note = title.trim(), createdAt = 0L, callOn = callOn, starred = starred, urgent = urgent, linkId = link)
-        )
+        val link = existing.takeIf { it != 0L } ?: FollowUps.newLink(c)
         setDeadlineBefore(c, id, before)
-        // Your time: it goes to Follow-ups then. His date: it waits in To schedule until he picks one.
-        myTime?.takeIf { it > 0L }?.let { FollowUps.setTime(c, item, it) }
+        if (existing == 0L) {
+            val item = ToScheduleStore.put(
+                ToScheduleItem(id = 0L, name = to.name, number = to.phone, note = title.trim(), createdAt = 0L, callOn = callOn, starred = starred, urgent = urgent, linkId = link)
+            )
+            // Your time: it goes to Follow-ups then. His date: it waits in To schedule until he picks one.
+            myTime?.takeIf { it > 0L }?.let { FollowUps.setTime(c, item, it) }
+        }
         synchronized(lock) {
             val given = TeamLinks.map(c, "given")
             given[id] = link.toString()
@@ -802,6 +809,23 @@ object TeamSync {
         ToScheduleStore.put(ToScheduleItem(id = 0L, name = to?.name ?: t.toFirst, number = to?.phone.orEmpty(), note = t.title.trim(),
             createdAt = 0L, callOn = true, urgent = t.urgent, linkId = link))
         setDeadlineBefore(c, t.id, t.fuBefore)
+        given[t.id] = link.toString()
+    }
+
+    /**
+     * 22 Dec (PHONE40) A task you gave whose follow-up is not on this phone (new phone, cleared app, an old backup restored):
+     * the follow-up comes back from the online task, so his Done still reaches "Done, check it". Each task is looked at once,
+     * after 2 minutes (a task given just now gets its link a moment later). Plot steps and meeting tasks have no follow-up.
+     */
+    private fun adoptLost(c: Context, t: TeamTask, given: MutableMap<String, String>) {
+        if (t.plot || t.meeting || !(t.open || t.status == Team.DONE) || System.currentTimeMillis() - t.createdAt < 2 * 60_000L) return
+        val seen = TeamLinks.set(c, "lostCheck")
+        if (!seen.add(t.id)) return
+        TeamLinks.putSet(c, "lostCheck", seen)
+        val to = TeamRepo.member(t.toUid)
+        val link = FollowUps.newLink(c)
+        ToScheduleStore.put(ToScheduleItem(id = 0L, name = to?.name ?: t.toFirst, number = to?.phone.orEmpty(), note = t.title.trim(),
+            createdAt = 0L, callOn = true, urgent = t.urgent, linkId = link))
         given[t.id] = link.toString()
     }
 

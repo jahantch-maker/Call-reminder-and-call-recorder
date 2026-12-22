@@ -29,6 +29,18 @@ object ChangeLog {
 
     val entries = listOf(
         Entry(
+            "0.76.0", "22 Dec",
+            new = listOf(
+                "Edit one of your follow-ups and pick a team member: Save sends it to their app as a task",
+                "On a new phone the app asks to bring your tasks back from the cloud backup",
+            ),
+            fixed = listOf(
+                "Picking a team member you can't give tasks to now says so, instead of quietly saving your own reminder",
+                "Tasks you gave come back to Follow-ups on a new phone, so their Done still reaches you",
+                "A new phone's backups no longer push out the old phone's last backup",
+            ),
+        ),
+        Entry(
             "0.75.0", "16 Dec",
             new = listOf(
                 "Help talks on My tasks and follow-ups show ✓ sent, ✓✓ delivered and blue ✓✓ read",

@@ -1030,6 +1030,12 @@ object TeamRepo {
         return canGiveTo().firstOrNull { m -> m.numbers.any { SmsStore.sameNumber(it, number) } }
     }
 
+    /** Any active team member with this number, also one you can't give tasks to (PHONE38 warning). */
+    fun anyMemberByNumber(number: String): TeamMember? {
+        if (number.isBlank() || !activeNow) return null
+        return _members.value.firstOrNull { m -> m.active && m.uid != uid && m.numbers.any { SmsStore.sameNumber(it, number) } }
+    }
+
     /** People tab: any of a member's numbers counts as his ⭐ Main one, so SIM 1 and SIM 2 are one person. */
     fun mainKey(number: String): String? {
         if (number.isBlank() || !activeNow) return null

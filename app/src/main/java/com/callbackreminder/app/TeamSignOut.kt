@@ -69,36 +69,47 @@ fun TeamSignOut(inTeam: Boolean) {
     }
 }
 
-/** After signing in on a new phone or one cleared at sign-out: the saved tasks come back by themselves. */
+/**
+ * After signing in on a new phone or one cleared at sign-out: the app asks once "Bring back your tasks from <date>?".
+ * 22 Dec (PHONE40) It always asks, even when team tasks already arrived (it used to skip silently unless the app was empty).
+ */
 @Composable
 fun TeamRestoreOffer() {
     val ctx = LocalContext.current
-    var day by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    var night by remember { mutableStateOf<Pair<String, Long>?>(null) }
+    var busy by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
-    var tries by remember { mutableStateOf(0) }
 
-    LaunchedEffect(tries) {
-        val fresh = Backup.wiped(ctx) || (Backup.isEmpty(ctx) && !Backup.restoredOnce(ctx))
-        if (!fresh) return@LaunchedEffect
-        val latest = CloudBackup.latest() ?: return@LaunchedEffect
-        day = latest.first
-        problem = null
-        val err = CloudBackup.restore(ctx, latest.first)
-        if (err != null) problem = err
+    LaunchedEffect(Unit) {
+        // A phone that never saved a cloud backup of its own (new, or cleared) and was never asked.
+        val fresh = Backup.wiped(ctx) || (!Backup.restoredOnce(ctx) && !Backup.declined(ctx) && (Backup.isEmpty(ctx) || CloudBackup.lastAt(ctx) == 0L))
+        if (fresh) night = CloudBackup.latest(ctx)
     }
 
-    if (day == null) return
+    val n = night ?: return
     AlertDialog(
         onDismissRequest = {},
-        title = { Text(if (problem == null) "Bringing your tasks back…" else "Couldn't bring your tasks back") },
+        title = { Text(if (busy) "Bringing your tasks back…" else "Bring back your tasks?") },
         text = {
             Column {
-                if (problem == null) Text("Your saved tasks, Dossier and settings are coming back. The app will restart. Please keep it open.")
-                else Text(problem.orEmpty(), color = MaterialTheme.colorScheme.error)
+                Text(if (busy) "Your saved tasks, Dossier and settings are coming back. The app will restart. Please keep it open."
+                    else "A backup of your tasks, Dossier and settings from ${Fmt.dueLabel(n.second)} is saved online. Bring it back to this phone? Tasks from the team come back either way.")
+                problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
-            if (problem != null) TextButton(onClick = { tries++ }) { Text("Try again") }
+            TextButton(enabled = !busy, onClick = {
+                busy = true
+                problem = null
+                scope.launch {
+                    val err = CloudBackup.restore(ctx, n.first)
+                    if (err != null) { problem = err; busy = false }
+                }
+            }) { Text(if (problem != null) "Try again" else "Bring back") }
+        },
+        dismissButton = {
+            if (!busy) TextButton(onClick = { Backup.declineOffer(ctx); night = null }) { Text("Not now") }
         },
     )
 }
