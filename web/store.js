@@ -40,7 +40,7 @@
       <button class="btnt" data-stonew="${di}.${si}">＋ Add item</button></div>`).join("");
     return `${houses}<div class="card st-card"><h4 class="st-h">Items · <span>${m.depts.reduce((n, x) => n + x.secs.reduce((k, s) => k + s.items.length, 0), 0)}</span>${RB.stInfo("The material a contractor sees in “New demand” on his phone: departments, then sections, then items. Click a picture to change it. Every change is saved at once and reaches the phones in a few seconds. Removing an item never changes demands already sent. A section with no item does not show on the phone.")}</h4>
       <div class="sto-t">${tabs}<button class="dz-chip" id="stodnew">＋ Department</button></div>
-      ${d ? `<div class="sto-sh sto-d">${pic(String(di), d.pic, d.n)}${box(String(di), "n", d.n, "Department name", 'maxlength="30"')}${box(String(di), "ur", d.ur, "اردو نام", ur)}<button class="btnt" data-stodel="${di}">Remove department</button></div>${secs}<button class="btnt" data-stonew="${di}">＋ Add section</button>` : ""}</div>`;
+      ${d ? `<div class="sto-sh sto-d">${pic(String(di), d.pic, d.n)}${box(String(di), "n", d.n, "Department name", 'maxlength="30"')}${box(String(di), "ur", d.ur, "اردو نام", ur)}<button class="btnt" data-stodel="${di}">Remove department</button></div>${secs}<button class="btnt" data-stonew="${di}">＋ Add section</button>` : ""}<div class="foot"><a href="storeitems/credits.txt" target="_blank" rel="noopener">Where the pictures come from</a></div></div>`;
   };
 
   /** "0.2.1" = department 0, section 2, item 1: the row itself and the list it is in. */

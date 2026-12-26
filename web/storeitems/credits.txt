@@ -1,0 +1,41 @@
+Pictures of the store items. All other pictures in this folder are our own drawings.
+
+From Unsplash (https://unsplash.com/license), cut to size:
+- wire: Kay Nauwelaerts, https://images.unsplash.com/photo-1784558822872-96cb5889014f
+- binding-wire: Daniel Fazio, https://images.unsplash.com/photo-1518994255497-c5f17690567f
+- cable: boris misevic, https://images.unsplash.com/photo-1775714351784-51e93e4c12a7
+- paint: Sven Brandsma, https://images.unsplash.com/photo-1585676737728-432f58d5fdba
+- weather-coat: Ximena Balderas, https://images.unsplash.com/photo-1643822308521-1da534425d82
+- enamel: benjamin lehman, https://images.unsplash.com/photo-1629397545188-cf2da30db99b
+- tap: Sasikan Ulevik, https://images.unsplash.com/photo-1542855368-ca6ea825bca2
+- shower: kevin Baquerizo, https://images.unsplash.com/photo-1576678433413-202829a1ab98
+- power-socket: Parth Mishra, https://images.unsplash.com/photo-1760886801783-e2d0522dd2c3
+- switch: Linus Belanger, https://images.unsplash.com/photo-1698768144235-b5dbe3043bb2
+- breaker: Mark Kats, https://images.unsplash.com/photo-1576446470246-499c738d1c8e
+- bulb: Federico Bottos, https://images.unsplash.com/photo-1532007271951-c487760934ae
+- fan: Bersam, https://images.unsplash.com/photo-1576503963299-fcd31822b523
+- brush: Vika David, https://images.unsplash.com/photo-1777892418030-afcf5c35038f
+- roller: Yoann Siloine, https://images.unsplash.com/photo-1516962080544-eac695c93791
+- tile: Glen Ardi, https://images.unsplash.com/photo-1600328604921-300918f36018
+- wall-tile: Tile Merchant Ireland, https://images.unsplash.com/photo-1523350165414-082d792c4bcc
+- marble: Kier in Sight Archives, https://images.unsplash.com/photo-1786673211682-3653b8a424e5
+- nail: Gabriel Mihalcea, https://images.unsplash.com/photo-1640958899091-a1f55539eac0
+- screw: Lucas, https://images.unsplash.com/photo-1785769587525-d74b0503c2e9
+- hinge: Zoshua Colah, https://images.unsplash.com/photo-1744329630135-06bb9d5e02a0
+- lock: Dima Solomin, https://images.unsplash.com/photo-1677951570313-b0750351c461
+- handle: Sneaky Head, https://images.unsplash.com/photo-1607710533910-d7cdffd9e593
+- shovel: Anees Ur Rehman, https://images.unsplash.com/photo-1719567928185-f8af6022b23b
+- wheelbarrow: Hector Emilio Gonzalez, https://images.unsplash.com/photo-1637986793659-991282d1b05e
+- elec-tape: Barry A, https://images.unsplash.com/photo-1760377821917-722e631cd716
+- pvc: the blowup, https://images.unsplash.com/photo-1616661317985-aeb2a13016d6
+
+From Wikimedia Commons, cut to size (a changed picture under a "BY-SA" licence is shared under that same licence):
+- cement: Portland Type 1 paper bags of Taiwan Cement on Fu 2nd Street 20180501.jpg, Solomon203, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Portland_Type_1_paper_bags_of_Taiwan_Cement_on_Fu_2nd_Street_20180501.jpg
+- sand: Pile of sand by the soccer fields at Brastad Arena.jpg, W.carter, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Pile_of_sand_by_the_soccer_fields_at_Brastad_Arena.jpg
+- crush: Basaltsteinbruch Klöch Basaltschotter.jpg, Geolina163, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Basaltsteinbruch_Kl%C3%B6ch_Basaltschotter.jpg
+- bricks: 2015-03-08 Stacks of bricks in Swayambhunath,Katmandu,Nepal DSCF3932.jpg, 松岡明芳, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:2015-03-08_Stacks_of_bricks_in_Swayambhunath,Katmandu,Nepal_DSCF3932.jpg
+- block: Aquadrainpflaster.jpg, Michael Wolf, CC BY-SA 2.5, https://commons.wikimedia.org/wiki/File:Aquadrainpflaster.jpg
+- steel: A bunch of rebar.jpg, W.carter, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:A_bunch_of_rebar.jpg
+- wall-tap: Brass tap old.jpg, Assianir, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Brass_tap_old.jpg
+- drain: Drain hole in the office garage.jpg, Ser Amantio di Nicolao, CC0, https://commons.wikimedia.org/wiki/File:Drain_hole_in_the_office_garage.jpg
+- thread-tape: Teflon tape used for sealing plumbing connections.jpg, Tomwsulcer, CC0, https://commons.wikimedia.org/wiki/File:Teflon_tape_used_for_sealing_plumbing_connections.jpg
