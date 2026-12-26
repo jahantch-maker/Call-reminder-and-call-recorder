@@ -82,38 +82,6 @@ object MeetingPoints {
         }
 }
 
-/** Settings › MEETINGS › New point for next meeting: a lilac row right under New plot file (M8 phone row). */
-@Composable
-fun MeetingPointSettingsGroup(onOpen: () -> Unit) {
-    val me by TeamRepo.me.collectAsState()
-    if (!MeetingPoints.canAdd(me)) return
-    val dark = LocalDarkTheme.current
-    val lilac = CardColours.PALETTE.first { it.name == "Lavender" }
-    val cs = MaterialTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        ChipHeading("MEETINGS", modifier = Modifier.padding(start = 4.dp))
-        Card(
-            onClick = onOpen,
-            shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = lilac.fill(dark)),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-            modifier = Modifier.border(1.dp, lilac.edge(dark).copy(alpha = 0.6f), RoundedCornerShape(18.dp)),
-        ) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(lilac.edge(dark).copy(alpha = 0.25f)), contentAlignment = Alignment.Center) {
-                    Text("🤝", fontSize = 17.sp)
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("New point for next meeting", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = lilac.ink(dark))
-                    Text("Something to discuss in the meeting", fontSize = 12.5.sp, color = lilac.ink(dark).copy(alpha = 0.8f), maxLines = 1)
-                }
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = cs.onSurfaceVariant)
-            }
-        }
-    }
-}
-
 /** One text box and Save; his saved points show below until a meeting handles them. */
 @Composable
 fun MeetingPointScreen(onBack: () -> Unit) {

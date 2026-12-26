@@ -53,8 +53,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHost
@@ -118,6 +116,9 @@ object MyTasksUi {
     const val DOSSIER = 1
     val tabRequest = MutableStateFlow<Int?>(null)
 
+    /** 27 Dec The list a My task from the ＋ goes in while My tasks is shown (the list picked here, else Unsorted). */
+    val newList = MutableStateFlow(MyTaskStore.UNSORTED)
+
     /** Search tapped a task: open its list and outline it for a moment. */
     val showTask = MutableStateFlow<Long?>(null)
 
@@ -172,6 +173,7 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
     var sub by rememberSaveable { mutableIntStateOf(MyTasksUi.ONE_TIME) }
     // All opens first; -2 is Assigned to me (team tasks given to you).
     var listSel by rememberSaveable { mutableLongStateOf(ALL_LISTS) }
+    LaunchedEffect(listSel) { MyTasksUi.newList.value = listSel.takeIf { it >= 0 } ?: MyTaskStore.UNSORTED }
     var fromSel by rememberSaveable { mutableStateOf<String?>(null) }
     var starredOnly by rememberSaveable { mutableStateOf(false) }
     var dossierStarred by rememberSaveable { mutableStateOf(false) }
@@ -454,11 +456,7 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SwipeSnackbarHost(snack) },
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = { newKind = sub },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            ) { Icon(Icons.Rounded.Add, contentDescription = "New task") }
+            PlusSpace()
         }
     ) { padding ->
         PullRefresh(Modifier.fillMaxSize()) {
