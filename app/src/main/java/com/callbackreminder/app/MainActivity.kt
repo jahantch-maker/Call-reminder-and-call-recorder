@@ -417,7 +417,7 @@ private fun settingScreen(key: String): Int? = when (key) {
  * (the icons at the top right) and setting pages slide in over it from the right like a phone's own
  * settings app.
  */
-private object Screen {
+internal object Screen {
     const val HOME = 0
     const val QUICK_TIMES = 3
     const val SETUP = 4

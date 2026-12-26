@@ -28,8 +28,8 @@
   const N = (id, t) => Object.assign(off(id), { t });
 
   RB.PHONE = [
-    { id: "storedemand", title: "New demand (store)", at: "＋ › New demand", grp: "＋ BUTTON", ic: "shopping_cart", tone: "#0DA086", desc: "Order construction material for a house.", cards: [
-      ["New demand", [{ id: "storeDemand", g: "app", t: "New demand button on his phone", c: "sw", k: "web", d: "On: his phone shows “New demand” when he taps ＋ (on any tab). He picks a house, adds material with pictures and sizes, and sends it. Off: it is hidden (until set, only the owner has it). Example: On for a contractor, Off for the front desk. The items, pictures and houses are in Settings › Store items." }]] ] },
+    { id: "storedemand", title: "New demand (store)", at: "＋ › New demand", grp: "＋ BUTTON", ic: "shopping_cart", tone: "#0DA086", desc: "Order construction material for a location.", cards: [
+      ["New demand", [{ id: "storeDemand", g: "app", t: "New demand button on his phone", c: "sw", k: "web", d: "On: his phone shows “New demand” when he taps ＋ (on any tab). He picks a location, adds material with pictures and sizes, and sends it. Off: it is hidden (until set, only the owner has it). Example: On for a contractor, Off for the front desk. The items, pictures and locations are in Settings › Material." }]] ] },
     { id: "newplot", title: "New plot file", at: "＋ › New plot file", grp: "＋ BUTTON", ic: "add", tone: "#B08A5A", desc: "Open a file for a new plot owner.", cards: [
       ["New plot file", [{ id: "openPlot", g: "app", t: "New plot file button on his phone", c: "sw", k: "web", d: "On: his phone shows “New plot file” when he taps ＋ (on any tab), so he can open a file for a new plot owner. Off: it is hidden (until set, the owner and whoever does the first step have it). Seeing the Plot files page on this website is a different switch: Settings › Permissions › In the portal › “Plot files page on the website”." }]] ] },
     { id: "meetpoint", title: "New point for next meeting", at: "＋ › New point for next meeting", grp: "＋ BUTTON", ic: "handshake", tone: "#6B4FC8", desc: "Note something to discuss in the next meeting.", cards: [
@@ -116,7 +116,7 @@
       ["Days", [{ id: "dlDays", t: "Days", c: "days" }]] ] },
     { id: "notif", title: "Notifications", grp: "YOUR DAY", ic: "notifications", tone: "#E5566A", desc: "How each kind of notification shows on his phone.", cards: [
       ["Quiet hours", [{ id: "quiet", t: "Quiet hours", k: "inv", inv: "quietHours", d: "🔒 Locked: always on (automatic ones come only from 30 min before his duty to 1 hour after). 📱 His choice: he can turn it off." }]],
-      ["Plot files", [N("n_plotNew", "New plot step"), N("n_plotDue", "Step due"), off("n_plotHeads"), { id: "plotHeadsMin", t: "Heads-up · how long before", c: "sel", k: "web", o: [15, 30, 60, 120, 240, 1440].map((m) => [m, (m >= 1440 ? "1 day" : m >= 60 ? m / 60 + " hour" + (m > 60 ? "s" : "") : m + " min") + " before"]) }, N("n_plotWait", "Waiting for plot owner"), N("n_plotFollow", "Updates on plots you follow")]],
+      ["Plot files and material", [N("n_plotNew", "New step"), N("n_plotDue", "Step due"), off("n_plotHeads"), { id: "plotHeadsMin", t: "Heads-up · how long before", c: "sel", k: "web", o: [15, 30, 60, 120, 240, 1440].map((m) => [m, (m >= 1440 ? "1 day" : m >= 60 ? m / 60 + " hour" + (m > 60 ? "s" : "") : m + " min") + " before"]) }, N("n_plotWait", "Waiting for plot owner"), N("n_plotFollow", "Updates on plots you follow")]],
       ["Team tasks", [N("n_newTask", "New task for you"), N("n_doneCheck", "Done, check it"), N("n_extend", "Asks to extend"), N("n_noDate", "No date / not seen nudges"), N("n_timeline", "Timeline messages"), N("n_mention", "@mentions")]],
       ["Dossier", [N("n_dossier", "New dossier task")]],
       // 13 Dec (PHONE24) My task due: Locked / His choice, mirrored in his phone's Settings › Notifications › My task due.
