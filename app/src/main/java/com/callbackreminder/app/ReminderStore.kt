@@ -157,7 +157,7 @@ object ReminderStore {
             code = code,
         )
         save(_items.value + r)
-        Scheduler.schedule(appCtx, r)
+        scheduleIfAhead(r)
         RecentPeople.record(appCtx, r.name, r.number)
         return r
     }
@@ -323,7 +323,16 @@ object ReminderStore {
         Notifier.cancel(appCtx, id)
         RingController.dismiss(id)
         save(_items.value.map { if (it.id == id) updated else it })
-        Scheduler.schedule(appCtx, updated)
+        scheduleIfAhead(updated)
+    }
+
+    /**
+     * 27 Dec A time already gone (e.g. an approved deadline that has passed) never rings at once: Android rings an alarm
+     * set in the past straight away. It waits quietly in Overdue. A minute's grace keeps "now" ringing.
+     */
+    private fun scheduleIfAhead(r: Reminder) {
+        if (r.repeat != null || r.dueAt > System.currentTimeMillis() - 60_000L) Scheduler.schedule(appCtx, r)
+        else Scheduler.cancel(appCtx, r.id)
     }
 
     /**

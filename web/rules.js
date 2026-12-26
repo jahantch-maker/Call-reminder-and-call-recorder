@@ -59,6 +59,8 @@
       ["Stuck count", "Team Performance shows how many times each person pressed Stuck. The score doesn't change.", "“⚠ Stuck 3× · paused 5h”.", "0.61.0"],
       ["Ask removed", "The ❓ Ask button is gone: a normal message (or @someone) does the same. Old Ask messages show as normal messages.", "", "0.61.0"],
       ["📅 Extend deadline", "Asks the giver for a new deadline with a reason; the giver approves or keeps the old one.", "", "0.55"],
+      ["Approving a time that has passed", "If the time asked for has already passed when the giver presses Approve, the phone says so and asks for a new deadline. The new one is saved and shown on the Timeline.", "Asked Sat 5 PM, approved Sun 3 AM: “Sat 5 pm has already passed. Pick a new deadline.”", "0.80.1"],
+      ["No ring for a time already gone", "When a follow-up moves to a time that has already passed (an approved deadline, a reopened task), it waits quietly in Overdue. It does not ring at once.", "", "0.80.1"],
     ]],
     ["Timeline look", [
       ["One look everywhere", "Every Timeline on the phone looks the same: a team task, your My task, a follow-up and a Helping talk. Yours on the right, theirs on the left, a bubble is at most 80% of the screen wide.", "", "0.67.3"],
