@@ -167,21 +167,21 @@ object TeamFiles {
     private fun local(c: Context, url: String) = File(c.cacheDir, "team/files/" +
         java.security.MessageDigest.getInstance("SHA-256").digest(url.toByteArray()).joinToString("") { String.format(java.util.Locale.ROOT, "%02x", it.toInt() and 0xff) }.take(32))
 
-    private val busy = HashSet<String>()
+    private val fetching = HashSet<String>()
 
     /** PHONE42 Downloads a stored file once in the background: voice notes on any internet, documents and videos on Wi-Fi only. */
     fun prefetch(c: Context, url: String, voice: Boolean, size: Long) {
         val f = local(c, url)
-        if (f.exists() || size > Team.MAX_FILE || url in busy) return
+        if (f.exists() || size > Team.MAX_FILE || url in fetching) return
         val cm = c.getSystemService(android.net.ConnectivityManager::class.java)
         if (!voice && cm?.isActiveNetworkMetered != false) return
-        busy += url
+        fetching += url
         val dir = f.parentFile ?: return
         dir.mkdirs()
         trim(dir)
         val part = File(dir, f.name + ".part")
         FirebaseStorage.getInstance().getReferenceFromUrl(url).getFile(part)
-            .addOnCompleteListener { if (!it.isSuccessful || !part.renameTo(f)) part.delete(); busy -= url }
+            .addOnCompleteListener { if (!it.isSuccessful || !part.renameTo(f)) part.delete(); fetching -= url }
     }
 
     /** Keeps the background files under 300 MB: oldest go first. */
