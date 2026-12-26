@@ -288,6 +288,7 @@
     ["Phone numbers", [
       ["Any country", "Every box where a mobile number is typed (plot owner WhatsApp and Second SIM, Team seat official phone, phone app Type number) has a country chip, 🇵🇰 +92 first, then UAE, Saudi, UK, Oman, Qatar, USA, Canada, then all with search. Type the number without 0; a pasted 0300… or +92… is cleaned. Google's number check says if it is a real mobile of that country.", "🇦🇪 +971 and 50 123 4567.", "0.71.0"],
       ["How numbers show", "Saved Pakistani numbers show as 0300 1234567 everywhere (never +92); other countries with + and the code, like +971 50 123 4567. 0300… and +92300… are the same person.", "", "0.71.0"],
+      ["Cursor stays after your digits", "In a phone number or CNIC box, the space or dash is added for you, and the cursor stays right after the digit you just typed, on the phone and on the website. Fixing a digit in the middle keeps the cursor there too.", "Type 3006363920: it shows 300 6363920, not 300 3639206.", "0.80.2"],
     ]],
     ["Team task chain", [
       ["One Timeline for the whole chain", "When a task given to you is passed on to a team member, everyone on the chain sees one Timeline: messages and history from every part, with names. The header shows the whole chain from the top; “You” only in your own place.", "Basharat → You → Ilyas.", "0.71.0"],

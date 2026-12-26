@@ -29,6 +29,13 @@ object ChangeLog {
 
     val entries = listOf(
         Entry(
+            "0.80.2", "27 Dec",
+            new = emptyList(),
+            fixed = listOf(
+                "Typing a phone number: the cursor stays after the last digit, so the 4th digit no longer jumps to the end",
+            ),
+        ),
+        Entry(
             "0.80.1", "27 Dec",
             new = emptyList(),
             fixed = listOf(

@@ -263,9 +263,17 @@
     if (kind === "phone") { d = d.slice(0, 11); return d.length > 4 ? d.slice(0, 4) + " " + d.slice(4) : d; }
     d = d.slice(0, 13); return d.length > 12 ? d.slice(0, 5) + "-" + d.slice(5, 12) + "-" + d.slice(12) : d.length > 5 ? d.slice(0, 5) + "-" + d.slice(5) : d;
   };
+  // Re-spacing a box moves the browser's cursor to the end: put it back after the same number of digits (27 Dec).
+  RB.setKeepCaret = (el, f) => {
+    if (f === el.value) return;
+    const n = el.value.slice(0, el.selectionStart == null ? el.value.length : el.selectionStart).replace(/\D/g, "").length;
+    el.value = f;
+    let i = 0; for (let k = 0; i < f.length && k < n; i++) if (/\d/.test(f[i])) k++;
+    if (document.activeElement === el) el.setSelectionRange(i, i);
+  };
   document.addEventListener("input", (e) => {
     const el = e.target; if (!el || !el.dataset || !el.dataset.dig) return;
-    const f = RB.digitsFmt(el.value, el.dataset.dig); if (f !== el.value) el.value = f;
+    RB.setKeepCaret(el, RB.digitsFmt(el.value, el.dataset.dig));
   });
   // WEB23 (10 Dec) Every mobile number box has a country chip (default 🇵🇰 +92; overseas-owner countries first, then
   // all, with search). The chip's code is fixed: the box takes the number without 0 (Pakistan: 300 1234567); a pasted
@@ -349,7 +357,7 @@
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && document.getElementById("phpop")) { e.stopPropagation(); closePop(); } }, true);
   document.addEventListener("input", (e) => {
     const el = e.target; if (!el || !el.dataset || !el.dataset.cc || el.tagName !== "INPUT") return;
-    const f = natClean(el.dataset.cc, el.value); if (f !== el.value) el.value = f;
+    RB.setKeepCaret(el, natClean(el.dataset.cc, el.value));
   });
   /** A small form dialog. fields: [{k, label, value, type, options}] → fn(values) */
   RB.form = (title, fields, yes, fn, note) => {

@@ -26,7 +26,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -97,6 +101,25 @@ object PhoneNo {
         if (iso == "PK") "A Pakistani mobile: 10 digits starting 3, e.g. 300 1234567" else "Not a mobile number of ${name(iso)}. Type it without 0."
 }
 
+/** Shows digits with a separator before the given positions (CNIC 35202-1234567-1, phone 300 1234567).
+ * Only drawn, never typed in, so the cursor stays right after the last digit (27 Dec: a typed space left it before the 4th). */
+class Grouped(private val cuts: List<Int>, private val sep: Char) : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val s = text.text
+        val out = buildString { s.forEachIndexed { i, ch -> if (i in cuts) append(sep); append(ch) } }
+        return TransformedText(AnnotatedString(out), object : OffsetMapping {
+            override fun originalToTransformed(offset: Int) = offset + cuts.count { it < offset }
+            override fun transformedToOriginal(offset: Int): Int {
+                var o = offset
+                cuts.filter { it < s.length }.forEachIndexed { k, cut -> if (cut + k < offset) o-- }
+                return o.coerceIn(0, s.length)
+            }
+        })
+    }
+}
+
+private val PkCuts = Grouped(listOf(3), ' ')
+
 /** The phone box: [🇵🇰 +92 ▾][300 1234567]. The parent keeps [iso] and [nat]; [PhoneNo.save] gives the number. */
 @Composable
 fun PhoneBox(
@@ -118,7 +141,8 @@ fun PhoneBox(
             }
         }
         OutlinedTextField(
-            value = if (iso == "PK" && nat.length > 3) nat.take(3) + " " + nat.drop(3) else nat,
+            value = nat,
+            visualTransformation = if (iso == "PK") PkCuts else VisualTransformation.None,
             onValueChange = { onNat(PhoneNo.clean(iso, it)) },
             label = { Text(if (optional) label else "$label *", maxLines = 1, overflow = TextOverflow.Ellipsis) },
             placeholder = { Text(if (iso == "PK") "300 1234567" else "Number without 0", maxLines = 1, overflow = TextOverflow.Ellipsis) },
