@@ -149,7 +149,7 @@ class DisplaySizeTest(private val size: Int, private val phone: String) {
     fun home() = shoot("home", {
         HomeScreen(
             resumeKey = 0, onOpenCalls = {}, onOpenTexts = { _, _ -> }, onOpenSetup = {}, onOpenRecordingSettings = {},
-            onOpenToSchedule = {}, onOpenMyTasks = {}, onOpenDossierReview = {}, onOpenPeople = {}, onOpenPerson = {},
+            onOpenToSchedule = {}, onOpenDossierReview = {}, onOpenPeople = {}, onOpenPerson = {},
             onOpenItem = {},
         )
     })

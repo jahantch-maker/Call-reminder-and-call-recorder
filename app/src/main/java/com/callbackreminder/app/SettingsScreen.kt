@@ -150,8 +150,6 @@ fun SettingsScreen(
     onOpenMyDay: () -> Unit = {},
     onOpenTeam: () -> Unit = {},
     onOpenWhatsNew: () -> Unit = {},
-    onOpenNewPlotFile: () -> Unit = {},
-    onOpenMeetingPoint: () -> Unit = {},
     onOpenTaskRules: () -> Unit = {},
     onOpenSetting: (String) -> Unit = {},
 ) {
@@ -228,10 +226,7 @@ fun SettingsScreen(
                 },
                 onClick = onOpenTeam,
             )
-            // Plot files: New plot file, right under the account card (the owner and Front Desk only).
-            PlotFilesSettingsGroup(onOpenNewPlotFile)
-            // 29 Nov Meetings: New point for next meeting, right under New plot file (who sees it: web Phone app settings).
-            MeetingPointSettingsGroup(onOpenMeetingPoint)
+            // 27 Dec New plot file and New point for next meeting moved to the ＋ on every tab (PlusMenu).
             val look by Appearance.version.collectAsState()
             val workHours by WorkHours.version.collectAsState()
             BadgeGroup("GENERAL") {

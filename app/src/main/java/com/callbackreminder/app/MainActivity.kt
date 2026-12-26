@@ -673,8 +673,6 @@ private fun AppRoot(
                     onOpenMyDay = { open(Screen.MY_DAY_SETTINGS) },
                     onOpenTeam = { open(Screen.TEAM_SETTINGS) },
                     onOpenWhatsNew = { open(Screen.WHATS_NEW) },
-                    onOpenNewPlotFile = { open(Screen.NEW_PLOT_FILE) },
-                    onOpenMeetingPoint = { open(Screen.MEETING_POINT) },
                     onOpenTaskRules = { open(Screen.TASK_RULES) },
                     onOpenSetting = { key -> settingScreen(key)?.let { open(it) } },
                 )
@@ -920,10 +918,6 @@ private fun MainTabs(tab: Int, onTab: (Int) -> Unit, resumeKey: Int, open: (Int)
                         onOpenUpdate = { AppUpdate.jumpToCard = true; open(Screen.SETTINGS) },
                         onOpenToSchedule = { open(Screen.TO_SCHEDULE) },
                         onOpenOverdue = { open(Screen.OVERDUE) },
-                        onOpenMyTasks = { sub ->
-                            MyTasksUi.tabRequest.value = sub
-                            onTab(Tab.MY_TASKS)
-                        },
                         onOpenDossierReview = { open(Screen.DOSSIER_REVIEW) },
                         onOpenReview = {
                             ReviewUi.fromOutside.value = false
@@ -946,11 +940,21 @@ private fun MainTabs(tab: Int, onTab: (Int) -> Unit, resumeKey: Int, open: (Int)
                         },
                         onOpenDays = { DaysUi.day.value = it; open(Screen.DAYS) },
                         onOpenBackup = { open(Screen.BACKUP_SETTINGS) },
-                        onOpenStoreShop = { open(Screen.STORE_SHOP) },
                     )
                 }
               }
             }
+        }
+        // 27 Dec The same ＋ on every tab, on top of the pages (so it doesn't slide with them).
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            val newList by MyTasksUi.newList.collectAsState()
+            PlusMenu(
+                listId = if (tab == Tab.MY_TASKS) newList else MyTaskStore.UNSORTED,
+                onOpenDossierTab = { MyTasksUi.tabRequest.value = MyTasksUi.DOSSIER; onTab(Tab.MY_TASKS) },
+                onOpenStoreShop = { open(Screen.STORE_SHOP) },
+                onOpenNewPlotFile = { open(Screen.NEW_PLOT_FILE) },
+                onOpenMeetingPoint = { open(Screen.MEETING_POINT) },
+            )
         }
     }
 }

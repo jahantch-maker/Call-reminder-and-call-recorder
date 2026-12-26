@@ -37,6 +37,15 @@ object ChangeLog {
             ),
         ),
         Entry(
+            "0.80.0", "27 Dec",
+            new = listOf(
+                "The same + button on every tab: Home, My tasks, Follow-ups, Calendar and People",
+                "Tap + for My task, Follow-up task, New demand, New plot file or New point for next meeting, always in the same order",
+                "New plot file and New point for next meeting moved from Settings to the + button",
+            ),
+            fixed = emptyList(),
+        ),
+        Entry(
             "0.79.0", "27 Dec",
             new = listOf(
                 "Store demands: tap + › New demand, pick the house, add material with pictures and sizes, and send it in one go",
