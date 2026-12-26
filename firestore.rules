@@ -274,6 +274,32 @@ service cloud.firestore {
         // config/plotsteps (Plot files rules and timing) is written by the owner only (isOwner above).
       }
 
+      // 27 Dec Store demands. A contractor (switch "New demand on his phone") sends his own, numbered one after the other from
+      // 1000; the number, the demand and its photos are saved together or not at all. Only he and the owner read them.
+      match /demands/{d} {
+        allow read: if signedIn() && isActive(t) && (resource.data.by == me() || isOwner(t));
+        allow create: if signedIn() && isActive(t) && (isOwner(t) || appSw(t, 'storeDemand')) && request.resource.data.by == me()
+          && d == string(request.resource.data.no)
+          && getAfter(/databases/$(database)/documents/teams/$(t)/demandNo/n).data.n == request.resource.data.no;
+        match /photos/{p} {
+          allow read: if signedIn() && isActive(t) && (isOwner(t) || get(/databases/$(database)/documents/teams/$(t)/demands/$(d)).data.by == me());
+          allow create: if signedIn() && isActive(t) && !exists(/databases/$(database)/documents/teams/$(t)/demands/$(d))
+            && getAfter(/databases/$(database)/documents/teams/$(t)/demands/$(d)).data.by == me();
+        }
+      }
+      match /demandNo/{x} {
+        allow read: if signedIn() && isActive(t) && (isOwner(t) || appSw(t, 'storeDemand'));
+        allow create: if signedIn() && isActive(t) && (isOwner(t) || appSw(t, 'storeDemand')) && x == 'n' && request.resource.data.n == 1000
+          && existsAfter(/databases/$(database)/documents/teams/$(t)/demands/$(string(request.resource.data.n)));
+        allow update: if signedIn() && isActive(t) && (isOwner(t) || appSw(t, 'storeDemand')) && request.resource.data.n == resource.data.n + 1
+          && existsAfter(/databases/$(database)/documents/teams/$(t)/demands/$(string(request.resource.data.n)));
+      }
+      // Pictures of store items added on the website (the list itself is config/store).
+      match /storePics/{p} {
+        allow read: if signedIn() && isActive(t);
+        allow write: if signedIn() && isActive(t) && isOwner(t);
+      }
+
       // 6 Dec Announcements (📢 on the website, top card on the phone's Home). Every active member reads them (the phone shows
       // only the ones sent to him); Announcements access writes them. Anyone else may only add his own quiet "seen" mark.
       match /announce/{a} {

@@ -29,6 +29,16 @@ object ChangeLog {
 
     val entries = listOf(
         Entry(
+            "0.79.0", "27 Dec",
+            new = listOf(
+                "Store demands: tap + › New demand, pick the house, add material with pictures and sizes, and send it in one go",
+                "Search or say an item, for example “25 mm elbow”, and add it straight from the list",
+                "My demands shows every part you sent and the step it is on",
+                "New demand shows only for people the office switches it on for",
+            ),
+            fixed = emptyList(),
+        ),
+        Entry(
             "0.78.0", "26 Dec",
             new = listOf(
                 "Timeline photos and voice notes download in the background as soon as a message comes, so they show at once when you open it",

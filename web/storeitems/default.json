@@ -1,0 +1,114 @@
+{ "houses": [], "depts": [
+  {"id": "grey-structure", "n": "Grey structure", "ur": "گرے سٹرکچر", "c": "#f3ead9", "pic": "cement", "secs": [
+    {"id": "grey-structure-cement", "n": "Cement", "ur": "سیمنٹ", "pic": "cement", "items": [
+      {"id": "cement", "n": "Cement", "ur": "سیمنٹ", "u": "bags", "s": [], "site": true, "pic": "cement"},
+      {"id": "white-cement", "n": "White cement", "ur": "سفید سیمنٹ", "u": "bags", "s": [], "site": false, "pic": "white-cement"}
+    ]},
+    {"id": "grey-structure-sand-and-crush", "n": "Sand and crush", "ur": "ریت اور بجری", "pic": "sand", "items": [
+      {"id": "sand", "n": "Sand", "ur": "ریت", "u": "trolleys", "s": ["Ravi", "Chenab"], "site": true, "pic": "sand"},
+      {"id": "crush", "n": "Crush", "ur": "بجری", "u": "trolleys", "s": ["Fine", "Half inch", "1 inch"], "site": true, "pic": "crush"}
+    ]},
+    {"id": "grey-structure-bricks", "n": "Bricks", "ur": "اینٹیں", "pic": "bricks", "items": [
+      {"id": "bricks", "n": "Bricks", "ur": "اینٹیں", "u": "pieces", "s": [], "site": true, "pic": "bricks"},
+      {"id": "concrete-blocks", "n": "Concrete blocks", "ur": "بلاک", "u": "pieces", "s": ["4 inch", "6 inch", "8 inch"], "site": true, "pic": "block"}
+    ]},
+    {"id": "grey-structure-steel", "n": "Steel", "ur": "سریا", "pic": "steel", "items": [
+      {"id": "steel-bars", "n": "Steel bars", "ur": "سریا", "u": "kg", "s": ["3 sutar", "4 sutar", "5 sutar", "6 sutar"], "site": true, "pic": "steel"},
+      {"id": "binding-wire", "n": "Binding wire", "ur": "بائنڈنگ وائر", "u": "kg", "s": [], "site": false, "pic": "binding-wire"}
+    ]}
+  ]},
+  {"id": "plumbing", "n": "Plumbing", "ur": "پلمبنگ", "c": "#dff3e4", "pic": "elbow", "secs": [
+    {"id": "plumbing-pprc", "n": "PPRC", "ur": "پی پی آر سی", "pic": "pprc", "items": [
+      {"id": "pprc-pipe", "n": "PPRC pipe", "ur": "پی پی آر سی پائپ", "u": "lengths", "s": ["20 mm", "25 mm", "32 mm", "40 mm", "50 mm"], "site": false, "pic": "pprc"},
+      {"id": "pprc-elbow", "n": "PPRC elbow", "ur": "پی پی آر سی ایلبو", "u": "pieces", "s": ["20 mm", "25 mm", "32 mm", "40 mm", "50 mm"], "site": false, "pic": "elbow"},
+      {"id": "pprc-elbow-threaded", "n": "PPRC elbow, threaded", "ur": "پی پی آر سی چوڑی والا ایلبو", "u": "pieces", "s": ["20 mm", "25 mm", "32 mm"], "site": false, "pic": "elbow"},
+      {"id": "pprc-elbow-45", "n": "PPRC elbow 45°", "ur": "پی پی آر سی ایلبو 45", "u": "pieces", "s": ["20 mm", "25 mm", "32 mm", "40 mm", "50 mm"], "site": false, "pic": "elbow"},
+      {"id": "pprc-tee", "n": "PPRC tee", "ur": "پی پی آر سی ٹی", "u": "pieces", "s": ["20 mm", "25 mm", "32 mm", "40 mm", "50 mm"], "site": false, "pic": "tee"},
+      {"id": "pprc-union", "n": "PPRC union", "ur": "پی پی آر سی یونین", "u": "pieces", "s": ["20 mm", "25 mm", "32 mm", "40 mm"], "site": false, "pic": "union"},
+      {"id": "pprc-socket", "n": "PPRC socket", "ur": "پی پی آر سی ساکٹ", "u": "pieces", "s": ["20 mm", "25 mm", "32 mm", "40 mm", "50 mm"], "site": false, "pic": "socket"},
+      {"id": "pprc-valve", "n": "PPRC valve", "ur": "پی پی آر سی والو", "u": "pieces", "s": ["20 mm", "25 mm", "32 mm"], "site": false, "pic": "valve"}
+    ]},
+    {"id": "plumbing-pvc", "n": "PVC", "ur": "پی وی سی", "pic": "pvc", "items": [
+      {"id": "pvc-pipe", "n": "PVC pipe", "ur": "پی وی سی پائپ", "u": "lengths", "s": ["2 inch", "3 inch", "4 inch", "6 inch"], "site": false, "pic": "pvc"},
+      {"id": "pvc-elbow", "n": "PVC elbow", "ur": "پی وی سی ایلبو", "u": "pieces", "s": ["2 inch", "3 inch", "4 inch", "6 inch"], "site": false, "pic": "pvc-elbow"},
+      {"id": "pvc-tee", "n": "PVC tee", "ur": "پی وی سی ٹی", "u": "pieces", "s": ["2 inch", "3 inch", "4 inch", "6 inch"], "site": false, "pic": "pvc-tee"},
+      {"id": "pvc-solution", "n": "PVC solution", "ur": "پی وی سی سلوشن", "u": "tins", "s": [], "site": false, "pic": "solution"}
+    ]},
+    {"id": "plumbing-taps", "n": "Taps", "ur": "ٹونٹیاں", "pic": "tap", "items": [
+      {"id": "basin-tap", "n": "Basin tap", "ur": "بیسن کی ٹونٹی", "u": "pieces", "s": [], "site": false, "pic": "tap"},
+      {"id": "wall-tap", "n": "Wall tap", "ur": "دیوار کی ٹونٹی", "u": "pieces", "s": [], "site": false, "pic": "wall-tap"},
+      {"id": "shower", "n": "Shower", "ur": "شاور", "u": "pieces", "s": [], "site": false, "pic": "shower"}
+    ]},
+    {"id": "plumbing-fittings", "n": "Fittings", "ur": "فٹنگز", "pic": "tank", "items": [
+      {"id": "water-tank", "n": "Water tank", "ur": "پانی کی ٹینکی", "u": "pieces", "s": ["500 litre", "1000 litre"], "site": false, "pic": "tank"},
+      {"id": "floor-drain", "n": "Floor drain", "ur": "فرش کی جالی", "u": "pieces", "s": ["4 inch", "6 inch"], "site": false, "pic": "drain"},
+      {"id": "thread-tape", "n": "Thread tape", "ur": "تھریڈ ٹیپ", "u": "rolls", "s": [], "site": false, "pic": "thread-tape"}
+    ]}
+  ]},
+  {"id": "electric", "n": "Electric", "ur": "بجلی", "c": "#fde4e4", "pic": "wire", "secs": [
+    {"id": "electric-wires", "n": "Wires", "ur": "تاریں", "pic": "wire", "items": [
+      {"id": "electric-wire", "n": "Electric wire", "ur": "بجلی کی تار", "u": "coils", "s": ["3/29", "7/29", "7/36", "7/44"], "site": false, "pic": "wire"},
+      {"id": "cable", "n": "Cable", "ur": "کیبل", "u": "feet", "s": ["7/36", "7/44", "7/64"], "site": false, "pic": "cable"}
+    ]},
+    {"id": "electric-conduit", "n": "Conduit", "ur": "پائپ", "pic": "conduit", "items": [
+      {"id": "conduit-pipe", "n": "Conduit pipe", "ur": "بجلی کا پائپ", "u": "lengths", "s": ["3/4 inch", "1 inch"], "site": false, "pic": "conduit"},
+      {"id": "switch-box", "n": "Switch box", "ur": "سوئچ کا ڈبہ", "u": "pieces", "s": ["3 x 3", "3 x 6", "7 x 4"], "site": false, "pic": "switch-box"}
+    ]},
+    {"id": "electric-switches", "n": "Switches", "ur": "سوئچ", "pic": "switch", "items": [
+      {"id": "switch-board", "n": "Switch board", "ur": "سوئچ بورڈ", "u": "pieces", "s": [], "site": false, "pic": "switch"},
+      {"id": "power-socket", "n": "Power socket", "ur": "پاور ساکٹ", "u": "pieces", "s": [], "site": false, "pic": "power-socket"},
+      {"id": "breaker", "n": "Breaker", "ur": "بریکر", "u": "pieces", "s": ["10 A", "20 A", "32 A", "63 A"], "site": false, "pic": "breaker"}
+    ]},
+    {"id": "electric-lights", "n": "Lights", "ur": "لائٹس", "pic": "bulb", "items": [
+      {"id": "led-bulb", "n": "LED bulb", "ur": "ایل ای ڈی بلب", "u": "pieces", "s": ["12 W", "18 W"], "site": false, "pic": "bulb"},
+      {"id": "ceiling-fan", "n": "Ceiling fan", "ur": "چھت کا پنکھا", "u": "pieces", "s": [], "site": false, "pic": "fan"},
+      {"id": "insulation-tape", "n": "Insulation tape", "ur": "بجلی کی ٹیپ", "u": "rolls", "s": [], "site": false, "pic": "elec-tape"}
+    ]}
+  ]},
+  {"id": "paint", "n": "Paint", "ur": "پینٹ", "c": "#dfeafc", "pic": "paint", "secs": [
+    {"id": "paint-paint", "n": "Paint", "ur": "پینٹ", "pic": "paint", "items": [
+      {"id": "emulsion", "n": "Emulsion", "ur": "ایملشن", "u": "buckets", "s": ["Gallon", "Drum"], "site": false, "pic": "paint"},
+      {"id": "weather-coat", "n": "Weather coat", "ur": "ویدر کوٹ", "u": "buckets", "s": ["Gallon", "Drum"], "site": false, "pic": "weather-coat"},
+      {"id": "enamel", "n": "Enamel", "ur": "اینامل", "u": "tins", "s": ["Quarter", "Gallon"], "site": false, "pic": "enamel"}
+    ]},
+    {"id": "paint-base", "n": "Base", "ur": "بیس", "pic": "putty", "items": [
+      {"id": "wall-putty", "n": "Wall putty", "ur": "وال پٹی", "u": "bags", "s": [], "site": false, "pic": "putty"},
+      {"id": "primer", "n": "Primer", "ur": "پرائمر", "u": "buckets", "s": ["Gallon", "Drum"], "site": false, "pic": "primer"}
+    ]},
+    {"id": "paint-tools", "n": "Tools", "ur": "اوزار", "pic": "brush", "items": [
+      {"id": "paint-brush", "n": "Paint brush", "ur": "برش", "u": "pieces", "s": ["2 inch", "3 inch", "4 inch"], "site": false, "pic": "brush"},
+      {"id": "paint-roller", "n": "Paint roller", "ur": "رولر", "u": "pieces", "s": [], "site": false, "pic": "roller"},
+      {"id": "sandpaper", "n": "Sandpaper", "ur": "ریگ مال", "u": "sheets", "s": ["80", "120", "220"], "site": false, "pic": "sandpaper"}
+    ]}
+  ]},
+  {"id": "tiles", "n": "Tiles", "ur": "ٹائلیں", "c": "#f1e9dc", "pic": "tile", "secs": [
+    {"id": "tiles-tiles", "n": "Tiles", "ur": "ٹائلیں", "pic": "tile", "items": [
+      {"id": "floor-tile", "n": "Floor tile", "ur": "فرش کی ٹائل", "u": "boxes", "s": ["24 x 24", "32 x 32"], "site": false, "pic": "tile"},
+      {"id": "wall-tile", "n": "Wall tile", "ur": "دیوار کی ٹائل", "u": "boxes", "s": ["12 x 24"], "site": false, "pic": "wall-tile"},
+      {"id": "marble", "n": "Marble", "ur": "ماربل", "u": "sq ft", "s": [], "site": false, "pic": "marble"}
+    ]},
+    {"id": "tiles-fixing", "n": "Fixing", "ur": "لگانے کا سامان", "pic": "tile-bond", "items": [
+      {"id": "tile-bond", "n": "Tile bond", "ur": "ٹائل بانڈ", "u": "bags", "s": [], "site": false, "pic": "tile-bond"},
+      {"id": "grout", "n": "Grout", "ur": "گراؤٹ", "u": "kg", "s": ["White", "Grey"], "site": false, "pic": "grout"},
+      {"id": "tile-spacers", "n": "Tile spacers", "ur": "ٹائل سپیسر", "u": "packets", "s": ["2 mm", "3 mm"], "site": false, "pic": "spacer"}
+    ]}
+  ]},
+  {"id": "hardware", "n": "Hardware", "ur": "ہارڈویئر", "c": "#e6e9f0", "pic": "nail", "secs": [
+    {"id": "hardware-nails", "n": "Nails", "ur": "کیل", "pic": "nail", "items": [
+      {"id": "nails", "n": "Nails", "ur": "کیل", "u": "kg", "s": ["1 inch", "2 inch", "3 inch"], "site": false, "pic": "nail"},
+      {"id": "screws", "n": "Screws", "ur": "پیچ", "u": "packets", "s": ["1 inch", "2 inch"], "site": false, "pic": "screw"},
+      {"id": "wall-plugs", "n": "Wall plugs", "ur": "راول پلگ", "u": "packets", "s": [], "site": false, "pic": "wall-plug"}
+    ]},
+    {"id": "hardware-doors", "n": "Doors", "ur": "دروازے", "pic": "hinge", "items": [
+      {"id": "hinge", "n": "Hinge", "ur": "قبضہ", "u": "pieces", "s": ["3 inch", "4 inch"], "site": false, "pic": "hinge"},
+      {"id": "door-lock", "n": "Door lock", "ur": "دروازے کا تالا", "u": "pieces", "s": [], "site": false, "pic": "lock"},
+      {"id": "door-handle", "n": "Door handle", "ur": "ہینڈل", "u": "pieces", "s": [], "site": false, "pic": "handle"}
+    ]},
+    {"id": "hardware-tools", "n": "Tools", "ur": "اوزار", "pic": "shovel", "items": [
+      {"id": "shovel", "n": "Shovel", "ur": "بیلچہ", "u": "pieces", "s": [], "site": false, "pic": "shovel"},
+      {"id": "wheelbarrow", "n": "Wheelbarrow", "ur": "ریڑھی", "u": "pieces", "s": [], "site": false, "pic": "wheelbarrow"},
+      {"id": "trowel", "n": "Trowel", "ur": "کرنی", "u": "pieces", "s": [], "site": false, "pic": "trowel"},
+      {"id": "cutting-disc", "n": "Cutting disc", "ur": "کٹنگ ڈسک", "u": "pieces", "s": ["4 inch", "7 inch"], "site": false, "pic": "disc"}
+    ]}
+  ]}
+] }

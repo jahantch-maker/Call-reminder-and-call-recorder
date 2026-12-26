@@ -459,6 +459,9 @@ private object Screen {
     const val MEETING_POINT = 43
     /** 5 Dec Your days: Today · Tomorrow · Upcoming (from Home's Today card and This week). */
     const val DAYS = 44
+    /** 27 Dec Store demands: the shop and his own demands. */
+    const val STORE_SHOP = 45
+    const val MY_DEMANDS = 46
 }
 
 /** The tab (and the list inside it) that shows a task from Home, People, a person page or Your day. */
@@ -695,6 +698,11 @@ private fun AppRoot(
                 Screen.WHATS_NEW -> WhatsNewScreen(onBack = { back() })
                 Screen.NEW_PLOT_FILE -> NewPlotFileScreen(onBack = { back() })
                 Screen.MEETING_POINT -> MeetingPointScreen(onBack = { back() })
+                Screen.STORE_SHOP -> StoreShopScreen(
+                    onBack = { back() }, onMyDemands = { open(Screen.MY_DEMANDS) },
+                    onSent = { setStack(stack.filter { it != Screen.STORE_SHOP && it != Screen.MY_DEMANDS } + Screen.MY_DEMANDS) },
+                )
+                Screen.MY_DEMANDS -> MyDemandsScreen(onBack = { back() }, onNew = { open(Screen.STORE_SHOP) })
                 Screen.TEAM_DAY -> TeamDayScreen(onBack = { back() })
                 Screen.TEAM_TIMELINE -> TeamTimelineScreen(onBack = { back() })
                 Screen.DAILY_WA -> DailyWhatsAppScreen(resumeKey = resumeKey, onBack = { back() })
@@ -938,6 +946,7 @@ private fun MainTabs(tab: Int, onTab: (Int) -> Unit, resumeKey: Int, open: (Int)
                         },
                         onOpenDays = { DaysUi.day.value = it; open(Screen.DAYS) },
                         onOpenBackup = { open(Screen.BACKUP_SETTINGS) },
+                        onOpenStoreShop = { open(Screen.STORE_SHOP) },
                     )
                 }
               }
