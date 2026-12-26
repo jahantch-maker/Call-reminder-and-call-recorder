@@ -650,3 +650,13 @@ html[data-theme="dark"] .tp-wh.today{color:#AFC3F0;background:#1E2A44}html[data-
 .an-warn{font-size:12.5px;background:#FFF4DC;border-radius:10px;padding:7px 10px;margin-top:8px;color:#7A5200}
 .mfbtn{margin-right:10px}
 html[data-theme="dark"] .an-sw,html[data-theme="dark"] .an-row{background:#1F2A44}html[data-theme="dark"] .an-row.old,html[data-theme="dark"] .an-ppl{background:#2A2B2F}
+/* 27 Dec Settings › Store items */
+.sto-hs,.sto-t{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.sto-h{background:#EEF3FB;border-radius:9px;padding:5px 4px 5px 10px;font-size:13.5px;font-weight:600}.sto-h button{border:0;background:none;color:inherit;font-size:16px;cursor:pointer;padding:0 6px}
+.sto-add{display:flex;gap:8px;max-width:420px}.sto-add input{flex:1;min-width:0}
+.sto-s{border-top:1px solid var(--ol);padding:12px 0 10px}.sto-sh{display:flex;align-items:center;gap:8px;margin-bottom:8px}.sto-sh input{width:210px;min-width:0;font-weight:700}
+.sto-r{display:grid;grid-template-columns:52px minmax(110px,1.3fr) minmax(100px,1.1fr) 90px minmax(110px,1.5fr) 62px 74px;gap:8px;align-items:center;margin-bottom:5px}.sto-r input{width:100%;min-width:0;box-sizing:border-box}
+.sto-top{font-size:12px;font-weight:700;color:var(--onv)}
+.sto-p{width:52px;height:40px;padding:0;border:1px solid #d5dbe8;border-radius:9px;background:#eef1f7;color:#5e6578;overflow:hidden;cursor:pointer;flex:none}.sto-p img{width:100%;height:100%;object-fit:cover;display:block}
+.sto-ur{font-family:"Noto Nastaliq Urdu",serif;line-height:2;padding-top:0!important;padding-bottom:0!important;height:38px}
+html[data-theme="dark"] .sto-h{background:#1F2A3D}html[data-theme="dark"] .sto-p{background:#212533;border-color:#33394a}
+@media (max-width:900px){.sto-r .btnt{justify-self:start;white-space:nowrap}.sto-top{display:none}.sto-r{grid-template-columns:52px 1fr 1fr;border-bottom:1px solid var(--ol);padding-bottom:8px;margin-bottom:8px}.sto-sh{flex-wrap:wrap}.sto-sh input{width:130px;flex:1}}

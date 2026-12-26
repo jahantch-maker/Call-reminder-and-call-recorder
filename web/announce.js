@@ -215,11 +215,11 @@
     if (id) await col.doc(id).set(data, { merge: true }); else await col.add(data);
   }
   /** A photo from the computer, made small enough for one Firestore document (as the phone does). */
-  const shrink = (file) => new Promise((ok, bad) => {
+  const shrink = RB.shrink = (file, max = 1280) => new Promise((ok, bad) => {
     const r = new FileReader(); r.onerror = () => bad(new Error("Couldn't read the photo."));
     r.onload = () => { const im = new Image(); im.onerror = () => bad(new Error("This file is not a photo.")); im.onload = () => {
-      const k = Math.min(1, 1280 / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
-      c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); ok(c.toDataURL("image/jpeg", 0.7).split(",")[1]); }; im.src = r.result; };
+      const k = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+      const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height); ok(c.toDataURL("image/jpeg", 0.7).split(",")[1]); }; im.src = r.result; };
     r.readAsDataURL(file);
   });
 

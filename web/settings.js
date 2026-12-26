@@ -200,7 +200,7 @@
   const GROUPS = [
     ["Team work", [["red", "Red lines", "red", "When a number on the Meetings screens turns red."], ["ranking", "Ranking", "rank", "One fair score and rank for the team."], ["perf", "Team Performance", "chart", "These numbers decide how Team Performance counts and colours. Changes show for everyone at once."]]],
     ["Meetings and reading", [["steps", "Meetings", "steps", "The steps of the daily and weekly meeting with the minutes for each, the days and time of each meeting, and who joins it."], ["docs", "Reading deadline", "read", "How many days new people get to finish their reading list."]]],
-    ["Office", [["holidays", "Holidays", "cal", "Public holidays and other days the office is closed. Due times in every SOP and dossier days skip these dates. Weekly days off are set per timetable, in Team › Timetables.<span class=\"phtag\">📱 Used on phones: due times, reminders and dossier days skip these dates</span>"]]],
+    ["Office", [["holidays", "Holidays", "cal", "Public holidays and other days the office is closed. Due times in every SOP and dossier days skip these dates. Weekly days off are set per timetable, in Team › Timetables.<span class=\"phtag\">📱 Used on phones: due times, reminders and dossier days skip these dates</span>"], ["store", "Store items", "box", "The material, pictures, sizes and houses a contractor sees in “New demand” on his phone. Only owners see this page."]]],
     ["Help", [["rules", "Rules", "rules", "How every rule of the app and the website works, in plain words. Read only. Updated with every new version."], ["log", "Change log", "log", "Every access, chart, seat and offboarding change. Only owners see it and nobody can edit or delete a line."], ["updates", "Updates", "upd", "A new version is published after every change. When one is ready, a bar at the bottom of the screen shows <b>Update</b> and stays until you press it."]]],
     ["My view", [["look", "Appearance", "look", "Your own choice. It follows you to any laptop you sign in on. “Same as device” follows your computer's light or dark setting."]]],
   ];
@@ -225,7 +225,7 @@
     // 28 Nov (SETTINGS-REGROUP) Phone app settings (named like the phone's Settings) and Permissions sit first, owners only.
     // 28 Nov (B5, his idea) Left menu has one "Phone app settings" and one "Permissions"; their pages sit in a second menu beside the page.
     groups: (tabs) => [["Phone and access", [[S.phLast || "ph_" + RB.PHONE[0].id, "Phone app settings", "phone", ""], [S.permLast || "acc_team", "Permissions", "people", ""]]]].concat(GROUPS).map(([g, it]) => [g, it.filter((x) => tabs.some((t) => t[0] === x[0])).map(([k, l, ic, d]) => [k, l, RB.lineIcon(ic), d])]).filter((g) => g[1].length),
-    tabs: () => { const ok = RB.settingsTabs(); return (RB.isOwner() ? RB.PHONE.map((p) => ["ph_" + p.id, p.title]).concat(RB.access.menu().map((x) => [x[0], x[1]])) : []).concat(TABS.filter((t) => ok.includes(t[0])).concat([["holidays", "Holidays"]]).concat(RB.mySwitch("seeRules") ? [["rules", "Rules"]] : []).concat(RB.isOwner() ? [["log", "Change log"]] : []).concat([["updates", "Updates"], ["look", "Appearance"]])); },
+    tabs: () => { const ok = RB.settingsTabs(); return (RB.isOwner() ? RB.PHONE.map((p) => ["ph_" + p.id, p.title]).concat(RB.access.menu().map((x) => [x[0], x[1]])) : []).concat(TABS.filter((t) => ok.includes(t[0])).concat([["holidays", "Holidays"]]).concat(RB.mySwitch("seeRules") ? [["rules", "Rules"]] : []).concat(RB.isOwner() ? [["store", "Store items"], ["log", "Change log"]] : []).concat([["updates", "Updates"], ["look", "Appearance"]])); },
     render(tab) {
       let html, side = "";
       if (tab.startsWith("ph_") || tab.startsWith("acc_")) {
@@ -255,6 +255,7 @@
         html = `<div class="card st-card">${RB.stField("New people finish their reading in", "Counted from the day he starts in the seat. The phone reminds him before it.", `<input class="num" type="number" min="1" max="60" id="rdays" data-st="rdays" value="${days}" aria-label="Days"><span>days</span>`)}<button class="edit-only st-hidden" id="rsave" data-st-save="1">Save</button></div>`;
       } else if (tab === "perf") html = perfHtml();
       else if (tab === "rules") html = RB.rulesHtml();
+      else if (tab === "store") html = RB.storeHtml();
       else { S.settingsTab = tab; html = RB.meet.html("settings"); }
       if (["look", "updates", "docs"].includes(tab)) html = `<div class="stcols one">${html}</div>`;
       return { html: html + SAVEBAR, side, title: "Settings", sub: "Only people with access can change these" };
@@ -309,8 +310,9 @@
       }));
       root.querySelectorAll("[data-tphide]").forEach((c) => (c.onchange = () => { c.closest("label").classList.toggle("on", c.checked); tpQuick({ hidden: [...root.querySelectorAll("[data-tphide]")].filter((x) => x.checked).map((x) => x.dataset.tphide) }, "Team Performance: hidden people changed"); }));
       if (S.tab.settings === "rules") RB.rulesBind(root);
+      if (S.tab.settings === "store") RB.storeBind(root);
       if (!root.classList.contains("ro")) draftBind(root, S.tab.settings);
-      if (!["log", "docs", "updates", "look", "holidays", "perf", "rules"].includes(S.tab.settings)) RB.meet.bind(root);
+      if (!["log", "docs", "updates", "look", "holidays", "perf", "rules", "store"].includes(S.tab.settings)) RB.meet.bind(root);
     },
   };
 })();

@@ -74,6 +74,7 @@ import java.util.Locale
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ShoppingCart
 
 /**
  * The Home tab (5 Dec redesign): RB mark and the day, search, one notice, the Today ring (opens Your days), the
@@ -100,6 +101,7 @@ fun HomeScreen(
     onOpenUpdate: () -> Unit = {},
     onOpenDays: (Int) -> Unit = {},
     onOpenBackup: () -> Unit = {},
+    onOpenStoreShop: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val newerVersion by AppUpdate.newer.collectAsState()
@@ -208,14 +210,15 @@ fun HomeScreen(
         }
     }
 
-    // Google Keep style ＋: from the bottom up My task, Follow-up.
+    // Google Keep style ＋: from the bottom up My task, Follow-up, New demand (when the website allows him store demands).
+    val teamMe by TeamRepo.me.collectAsState()
     SpeedDial(
         open = dialOpen,
         onOpenChange = { dialOpen = it },
         options = listOf(
             DialOption("My task", Icons.Rounded.TaskAlt, Tones.purple.fg) { newTask = true },
             DialOption("Follow-up", Icons.Rounded.Call, MaterialTheme.colorScheme.primary) { newCall = true },
-        ),
+        ) + if (StoreDemand.canOpen(teamMe)) listOf(DialOption("New demand", Icons.Rounded.ShoppingCart, Tones.green.fg, onOpenStoreShop)) else emptyList(),
     )
     }
 

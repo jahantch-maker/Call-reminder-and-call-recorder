@@ -11,8 +11,10 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertTrue
@@ -79,8 +81,8 @@ class DisplaySizeTest(private val size: Int, private val phone: String) {
         runCatching { MyTaskStore.add("Call the bank about the guarantee", "", 0L, "", "") }
     }
 
-    private fun shoot(name: String, content: @Composable () -> Unit, open: String? = null) {
-        rule.setContent { CallbackTheme(dark = true) { content() } }
+    private fun shoot(name: String, content: @Composable () -> Unit, open: String? = null, dark: Boolean = true, act: () -> Unit = {}) {
+        rule.setContent { CallbackTheme(dark = dark) { content() } }
         rule.waitForIdle()
         if (open != null) {
             rule.onAllNodesWithText(open, substring = true).fetchSemanticsNodes().firstOrNull()?.let {
@@ -88,6 +90,8 @@ class DisplaySizeTest(private val size: Int, private val phone: String) {
                 rule.waitForIdle()
             }
         }
+        act()
+        rule.waitForIdle()
         val label = "$name-${Appearance.SIZES[size].first.replace(" ", "")}-$phone"
         val shot = runCatching {
             // Draw the window straight onto a picture (the test clock never lets a screen capture finish).
@@ -149,4 +153,62 @@ class DisplaySizeTest(private val size: Int, private val phone: String) {
             onOpenItem = {},
         )
     })
+
+    /** A cart and two sent demands, so the store screens show what a contractor sees. */
+    private fun storeData(): StoreDemand.Section {
+        StoreDemand.listenCatalogue(ctx)
+        val depts = StoreDemand.catalogue.value!!.depts
+        val pprc = depts[1].sections[0]
+        fun l(s: StoreDemand.Section, i: Int, size: String, qty: Int) = StoreDemand.line(s, s.items[i], size).copy(qty = qty)
+        val lines = listOf(l(depts[0].sections[0], 0, "", 50), l(depts[0].sections[2], 0, "", 4000), l(pprc, 1, "25 mm", 12), l(pprc, 1, "32 mm", 4), l(pprc, 0, "25 mm", 20))
+        StoreDemand.edit(ctx) { StoreDemand.Cart(lines, "House 19A") }
+        val parts = StoreDemand.partsOf(lines).mapIndexed { i, ls ->
+            StoreDemand.Part("1000.${i + 1}", ls[0].section, ls[0].site, if (ls[0].site) StoreDemand.SITE_STEPS[i + 1].first else "sent", ls)
+        }
+        StoreDemand.mine.value = listOf(StoreDemand.Demand(1000, "House 19A", System.currentTimeMillis(), parts))
+        return pprc
+    }
+
+    @Test
+    fun storeFront() { storeData(); shoot("store-front", { StoreShopScreen({}, {}, {}) }, dark = false) }
+
+    @Test
+    fun storeDept() { storeData(); shoot("store-dept", { StoreShopScreen({}, {}, {}) }, open = "Plumbing", dark = false) }
+
+    @Test
+    fun storeSizes() {
+        val s = storeData()
+        shoot("store-sizes", { SizesContent(s, s.items[1], StoreDemand.cart.value.lines) {} }, dark = false)
+    }
+
+    @Test
+    fun storeFind() {
+        storeData()
+        shoot("store-find", { StoreShopScreen({}, {}, {}) }, dark = false) { rule.onNode(hasSetTextAction()).performTextInput("25 mm elbow") }
+    }
+
+    @Test
+    fun storeCart() { storeData(); shoot("store-cart", { StoreShopScreen({}, {}, {}) }, open = "See cart") }
+
+    @Test
+    fun storeMine() { storeData(); shoot("store-mine", { MyDemandsScreen({}, {}) }) }
+
+    @Test
+    fun storeSearch() {
+        storeData()
+        val cat = StoreDemand.catalogue.value!!
+        fun found(q: String) = StoreDemand.search(cat, q).map { it.item.name + "|" + it.size }
+        assertTrue(found("25 mm elbow").containsAll(listOf("PPRC elbow|25 mm", "PPRC elbow 45°|25 mm")))
+        assertTrue(found("25mm Elbows") == found("25 mm elbow") && found("۲۵ ایم ایم ایلبو") == found("25 mm elbow"))
+        assertTrue(found("2 inch elbow") == listOf("PVC elbow|2 inch"))
+        assertTrue(found("zzz").isEmpty() && found(" ").isEmpty())
+        // Every item's picture is inside the app.
+        val files = ctx.assets.list("")!!.toSet()
+        val keys = cat.depts.flatMap { d -> listOf(d.pic) + d.sections.flatMap { s -> listOf(s.pic) + s.items.map { it.pic } } }.distinct()
+        assertTrue("missing: ${keys.filter { "$it.webp" !in files }}", keys.all { "$it.webp" in files })
+        // Same item + size is one line, 0 takes it out; one part for each section.
+        val lines = StoreDemand.cart.value.lines
+        assertTrue(StoreDemand.withQty(lines, lines[0], 60).size == lines.size && StoreDemand.withQty(lines, lines[0], 0).size == lines.size - 1)
+        assertTrue(StoreDemand.partsOf(lines).map { it.size } == listOf(1, 1, 3))
+    }
 }
