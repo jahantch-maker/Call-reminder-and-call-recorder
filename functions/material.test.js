@@ -59,12 +59,12 @@ const line = (n, qty) => ({ id: n, size: "", name: n, unit: "pieces", pic: "", q
   await demand("T1", null); assert.equal((await T.collection("tasks").where("demand", "==", "T1").get()).size, 0);
 
   // Contractor sign-in: only a listed number with the right code; a new phone takes over his demands.
-  const signIn = async (u, wa, code) => { const r = T.collection("conIn").doc(u); await act(matIn, r, { uid: u }, () => r.set({ wa, code, at: 1 })); return (await r.get()).data().res; };
-  await T.collection("contractors").doc("c1").update({ wa: "0300 1234567" }); const code = () => T.collection("conCodes").doc("c1").set({ code: "123456", at: Date.now() }); await code();
-  assert.match(await signIn("p2", "03009999999", "123456"), /not in our list/); assert.match(await signIn("p2", "+923001234567", "111111"), /Wrong code/); assert.equal(await signIn("p2", "+923001234567", "123456"), "ok");
+  const conIn = async (u, how) => { const r = T.collection("conIn").doc(u); await act(matIn, r, { uid: u }, () => how(r)); return (await r.get()).data().res; };
+  const ask = (u, wa) => conIn(u, (r) => r.set({ wa, at: 1 })), answer = (u, ans) => conIn(u, (r) => r.update({ ans }));
+  await T.collection("contractors").doc("c1").update({ wa: "0300 1234567" });
+  assert.match(await ask("p2", "03009999999"), /not in our list/); assert.equal(await ask("p2", "+923001234567"), "wait"); assert.match(await answer("p2", "no"), /did not allow/);
+  assert.equal((await T.collection("members").doc("p2").get()).exists, false); assert.equal(await ask("p2", "+923001234567"), "wait"); assert.equal(await answer("p2", "ok"), "ok");
   assert.equal((await T.collection("members").doc("p2").get()).data().status, "contractor"); assert.equal((await T.collection("members").doc("con").get()).exists, false);
   assert.equal((await T.collection("demands").doc("1002").get()).data().by, "p2"); assert.equal((await get("mt_1002_0-site")).toUid, "p2");
-  assert.match(await signIn("p3", "03001234567", "123456"), /new code/);   // a code works once
-  await code(); for (let i = 0; i < 5; i++) await signIn("p3", "03001234567", "0"); assert.match(await signIn("p3", "03001234567", "123456"), /Too many/);
   console.log("material: all steps ok"); process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -19,7 +19,7 @@ service cloud.firestore {
     function appSw(t, k) { return member(t).get('perms', {}).get('app', {}).get(k, false) == true; }
     // v0.59.1 Team Performance with "how far" = everyone (an auditor, a GM outside the chart): reads everyone's phone data, view only.
     function seesAll(t) { return isActive(t) && lvl(t, 'app') != 'none' && member(t).get('perms', {}).get('portal', {}).get('appScope', 'own') == 'all'; }
-    // 27 Dec A contractor signed in with his WhatsApp number and a code: status 'contractor', never 'active', so he reads
+    // 27 Dec A contractor signed in with his WhatsApp number and allowed by the owner: status 'contractor', never 'active', so he reads
     // nothing of the office. He gets only what is allowed to isCon below: the item list, his demands and his own cards.
     function isCon(t) { return isMember(t) && member(t).status == 'contractor'; }
     function canDemand(t) { return isCon(t) || (isActive(t) && (isOwner(t) || appSw(t, 'storeDemand'))); }
@@ -338,19 +338,17 @@ service cloud.firestore {
         allow create: if signedIn() && isActive(t) && (isOwner(t) || (request.resource.data.by == me() && request.resource.data.isNew == true));
         allow update, delete: if signedIn() && isActive(t) && isOwner(t);
       }
-      // Contractors: name, WhatsApp number, locations, and the phone that signed in (uid, written by the cloud). His code is apart.
+      // Contractors: name, WhatsApp number, locations, and the phone that signed in (uid, written by the cloud).
       match /contractors/{c} {
         allow read: if signedIn() && (isActive(t) || (isCon(t) && resource.data.get('uid', '') == me()));
         allow write: if signedIn() && isActive(t) && isOwner(t);
       }
-      match /conCodes/{c} {
-        allow read, write: if signedIn() && isActive(t) && isOwner(t);
-      }
-      // His sign-in: number and code from his phone; the cloud compares them and writes the answer (res).
+      // His sign-in: he writes his number, the cloud looks it up and waits (res) for the owner's answer (ans).
       match /conIn/{u} {
-        allow read: if signedIn() && u == me();
-        allow create, update: if signedIn() && u == me() && request.resource.data.keys().hasOnly(['wa', 'code', 'at'])
-          && request.resource.data.wa is string && request.resource.data.code is string && request.resource.data.wa.size() < 20 && request.resource.data.code.size() < 10;
+        allow read: if signedIn() && (u == me() || isOwner(t));
+        allow create, update: if signedIn() && u == me() && request.resource.data.keys().hasOnly(['wa', 'at'])
+          && request.resource.data.wa is string && request.resource.data.wa.size() < 20 && request.resource.data.at is number;
+        allow update: if signedIn() && isOwner(t) && resource.data.get('res', '') == 'wait' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ans']);
       }
 
       // 6 Dec Announcements (📢 on the website, top card on the phone's Home). Every active member reads them (the phone shows

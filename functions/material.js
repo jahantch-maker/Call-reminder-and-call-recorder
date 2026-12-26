@@ -285,23 +285,17 @@ module.exports = ({ db, dueOf, FALLBACK }) => {
     if (news.length || doneNow || backNow || sig(t) !== sig(b)) await sync(teamRef, t.demand, news, asked);
   });
 
-  /** A contractor signs in: his WhatsApp number and the code the office sent him (conCodes/{contractor}: code, at, tries).
-   *  The phone wrote conIn/{uid}; right = this phone becomes his (status "contractor" lets it read only his own things). */
+  /** A contractor signs in with his WhatsApp number only: the phone writes conIn/{uid} { wa, at }. A number of the Contractors list
+   *  waits (res "wait") until the owner answers (ans "ok" / "no"); allowed = this phone becomes his (status "contractor" lets it
+   *  read only his own things). */
   const last10 = (n) => String(n || "").replace(/\D/g, "").slice(-10);
   const matIn = onDocumentWritten({ document: "teams/{team}/conIn/{uid}", region: "asia-south1" }, async (event) => {
-    const a = event.data.after.exists ? event.data.after.data() : null; if (!a || a.res) return;
-    const teamRef = db.doc(`teams/${event.params.team}`), uid = event.params.uid, say = (res) => event.data.after.ref.set({ res, at: a.at || 0 });
+    const a = event.data.after.exists ? event.data.after.data() : null; if (!a || (a.res && !(a.res === "wait" && a.ans))) return;
+    const teamRef = db.doc(`teams/${event.params.team}`), uid = event.params.uid, say = (res, more) => event.data.after.ref.set({ wa: a.wa, at: a.at || 0, res, ...(more || {}) });
     const c = (await teamRef.collection("contractors").get()).docs.find((d) => last10(d.data().wa).length === 10 && last10(d.data().wa) === last10(a.wa));
     if (!c) return say("This number is not in our list. Ask the office to add it");
-    const code = teamRef.collection("conCodes").doc(c.id);
-    const bad = await db.runTransaction(async (tr) => {
-      const k = (await tr.get(code)).data();
-      if (!k || Date.now() - (k.at || 0) > 7 * 86400000) return "Ask the office to send you a new code";
-      if ((k.tries || 0) >= 5) return "Too many wrong codes. Ask the office to send you a new one";
-      if (String(k.code) !== String(a.code).trim()) { tr.update(code, { tries: (k.tries || 0) + 1 }); return "Wrong code. Look at the WhatsApp message again"; }
-      tr.delete(code); return "";
-    });
-    if (bad) return say(bad);
+    if (!a.res) return say("wait", { name: c.data().n || "", back: !!c.data().uid });
+    if (a.ans !== "ok") return say("The office did not allow this phone. Please call the office");
     const old = c.data().uid || "", now = Date.now(), members = teamRef.collection("members");
     const was = (await members.doc(uid).get()).data();
     if (was && was.status !== "contractor") return say("This phone is already signed in as staff");
