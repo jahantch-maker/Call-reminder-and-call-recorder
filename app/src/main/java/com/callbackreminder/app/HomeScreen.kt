@@ -5,7 +5,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -30,7 +29,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PhoneCallback
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.EditCalendar
 import androidx.compose.material.icons.rounded.PendingActions
@@ -39,7 +37,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -50,7 +47,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -74,7 +70,6 @@ import java.util.Locale
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ShoppingCart
 
 /**
  * The Home tab (5 Dec redesign): RB mark and the day, search, one notice, the Today ring (opens Your days), the
@@ -90,7 +85,6 @@ fun HomeScreen(
     onOpenRecordingSettings: () -> Unit,
     onOpenToSchedule: () -> Unit,
     onOpenOverdue: () -> Unit = {},
-    onOpenMyTasks: (sub: Int) -> Unit,
     onOpenDossierReview: () -> Unit,
     onOpenReview: () -> Unit = {},
     onOpenSession: () -> Unit = {},
@@ -101,7 +95,6 @@ fun HomeScreen(
     onOpenUpdate: () -> Unit = {},
     onOpenDays: (Int) -> Unit = {},
     onOpenBackup: () -> Unit = {},
-    onOpenStoreShop: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val newerVersion by AppUpdate.newer.collectAsState()
@@ -114,9 +107,6 @@ fun HomeScreen(
     val dossier by DossierStore.tasks.collectAsState()
     val records by DossierStore.records.collectAsState()
     val status = remember(resumeKey) { SetupStatus.read(ctx) }
-    var dialOpen by remember { mutableStateOf(false) }
-    var newCall by remember { mutableStateOf(false) }
-    var newTask by remember { mutableStateOf(false) }
 
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -182,6 +172,7 @@ fun HomeScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SwipeSnackbarHost(snack) },
+        floatingActionButton = { PlusSpace() },
     ) { padding ->
         LazyColumn(
             contentPadding = PaddingValues(
@@ -209,29 +200,6 @@ fun HomeScreen(
             item(key = "week") { WeekStrip(week) { onOpenDays(it) } }
         }
     }
-
-    // Google Keep style ＋: from the bottom up My task, Follow-up, New demand (when the website allows him store demands).
-    val teamMe by TeamRepo.me.collectAsState()
-    SpeedDial(
-        open = dialOpen,
-        onOpenChange = { dialOpen = it },
-        options = listOf(
-            DialOption("My task", Icons.Rounded.TaskAlt, Tones.purple.fg) { newTask = true },
-            DialOption("Follow-up", Icons.Rounded.Call, MaterialTheme.colorScheme.primary) { newCall = true },
-        ) + if (StoreDemand.canOpen(teamMe)) listOf(DialOption("New demand", Icons.Rounded.ShoppingCart, Tones.green.fg, onOpenStoreShop)) else emptyList(),
-    )
-    }
-
-    if (newCall) {
-        FollowUpDialog(onDismiss = { newCall = false })
-    }
-
-    if (newTask) {
-        MyTaskDialog(
-            existing = null,
-            onDismiss = { newTask = false },
-            onSwitchKind = { newTask = false; onOpenMyTasks(MyTasksUi.DOSSIER) }.takeUnless { TeamDossier.webOnly() },
-        )
     }
 }
 

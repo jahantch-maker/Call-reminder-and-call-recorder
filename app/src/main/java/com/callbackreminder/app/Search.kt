@@ -41,6 +41,9 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.HomeWork
+import androidx.compose.material.icons.rounded.ShoppingCart
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
@@ -78,11 +81,11 @@ import kotlinx.coroutines.delay
 
 // ---------------------------------------------------------------- Home + (Google Keep style)
 
-/** One choice in the Home ＋ menu. */
+/** One choice in the ＋ menu. */
 class DialOption(val label: String, val icon: ImageVector, val tint: Color, val onClick: () -> Unit)
 
 /**
- * The Home ＋: tap it and it turns into ×, the screen dims and the labelled choices pop up one after
+ * The ＋: tap it and it turns into ×, the screen dims and the labelled choices pop up one after
  * another, nearest your thumb first. Tap one, × or anywhere outside to close. [options] are listed
  * from the bottom up.
  */
@@ -143,6 +146,52 @@ fun BoxScope.SpeedDial(open: Boolean, onOpenChange: (Boolean) -> Unit, options: 
         }
     }
 }
+
+/**
+ * 27 Dec The one ＋ on every bottom-bar tab (Home, My tasks, Follow-ups, Calendar, People): the same choices in the same
+ * order everywhere, from the bottom up. New demand, New plot file and New point for next meeting show only to those the
+ * website allows (web Phone app settings › ＋ button). [listId] = the My tasks list a new My task goes in.
+ */
+@Composable
+fun BoxScope.PlusMenu(
+    listId: Long,
+    onOpenDossierTab: () -> Unit,
+    onOpenStoreShop: () -> Unit,
+    onOpenNewPlotFile: () -> Unit,
+    onOpenMeetingPoint: () -> Unit,
+) {
+    val me by TeamRepo.me.collectAsState()
+    val team by TeamRepo.team.collectAsState()
+    val sop by PlotFiles.sop.collectAsState()
+    LaunchedEffect(me?.uid) { if (me?.active == true) PlotFiles.loadSop() }
+    var open by remember { mutableStateOf(false) }
+    var newTask by remember { mutableStateOf(false) }
+    var newCall by remember { mutableStateOf(false) }
+    SpeedDial(
+        open = open,
+        onOpenChange = { open = it },
+        options = buildList {
+            add(DialOption("My task", Icons.Rounded.TaskAlt, Tones.purple.fg) { newTask = true })
+            add(DialOption("Follow-up task", Icons.Rounded.Call, MaterialTheme.colorScheme.primary) { newCall = true })
+            if (StoreDemand.canOpen(me)) add(DialOption("New demand", Icons.Rounded.ShoppingCart, Tones.green.fg, onOpenStoreShop))
+            if (PlotFiles.canOpen(me, team, sop)) add(DialOption("New plot file", Icons.Rounded.HomeWork, Tones.amber.fg, onOpenNewPlotFile))
+            if (MeetingPoints.canAdd(me)) add(DialOption("New point for next meeting", Icons.Rounded.Groups, Tones.blue.fg, onOpenMeetingPoint))
+        },
+    )
+    if (newCall) FollowUpDialog(onDismiss = { newCall = false })
+    if (newTask) {
+        MyTaskDialog(
+            existing = null,
+            onDismiss = { newTask = false },
+            onSwitchKind = { newTask = false; onOpenDossierTab() }.takeUnless { TeamDossier.webOnly() },
+            listId = listId,
+        )
+    }
+}
+
+/** Keeps a tab's snackbars above the ＋ (it lies on top of the tabs, so Scaffold can't see it). */
+@Composable
+fun PlusSpace() = Spacer(Modifier.size(56.dp))
 
 // ---------------------------------------------------------------- Search
 

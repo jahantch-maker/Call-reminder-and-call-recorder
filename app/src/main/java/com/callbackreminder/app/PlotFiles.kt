@@ -71,7 +71,7 @@ import java.time.ZoneId
 /*
  * Plot files (Rafiq Builders): a file for each plot, from possession to completion. The steps, roles and time allowed
  * come only from the published SOP (teams/{t}/config/plotsop, imported on the web from the master Google Sheet).
- * The web watches the files; the phone opens them (New plot file, in Settings) and does the steps.
+ * The web watches the files; the phone opens them (＋ › New plot file) and does the steps.
  *
  * Data (the same shape the web reads, see web/plotfiles.js):
  *   plotfiles/{id}: plotNo, size (marla), name (plot owner), cnic (13 digits), wa, sim2 ("" = none; 03xx, or +code for another country),
@@ -149,7 +149,7 @@ object PlotFiles {
         return sop
     }
 
-    /** The owner, and whoever does the first step (Front Desk), see "New plot file" in Settings. */
+    /** The owner, and whoever does the first step (Front Desk), see "New plot file" under the ＋. */
     fun canOpen(me: TeamMember?, team: TeamInfo?, sop: Sop?): Boolean =
         // 27 Nov (S2.11) The website's "New plot file button on his phone" switch; until set, the owner and whoever does the first step.
         me != null && me.active && me.can("openPlot", team?.ownerUid == me.uid || sop?.first?.any { me.does(it.role) } == true)
@@ -289,43 +289,6 @@ object PlotFiles {
             )
         }
         return runCatching { batch.commit().await(); null }.getOrElse { it.message ?: "Could not save. Check the internet and try again." }
-    }
-}
-
-// ---------------------------------------------------------------- Settings row
-
-/** Settings › PLOT FILES › New plot file: a sand row right under the account card (owner and Front Desk only). */
-@Composable
-fun PlotFilesSettingsGroup(onOpen: () -> Unit) {
-    val me by TeamRepo.me.collectAsState()
-    val team by TeamRepo.team.collectAsState()
-    val sop by PlotFiles.sop.collectAsState()
-    LaunchedEffect(me?.uid) { if (me?.active == true) PlotFiles.loadSop() }
-    if (!PlotFiles.canOpen(me, team, sop)) return
-    val dark = LocalDarkTheme.current
-    val sand = CardColours.PALETTE.first { it.name == "Sand" }
-    val cs = MaterialTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        ChipHeading("PLOT FILES", modifier = Modifier.padding(start = 4.dp))
-        Card(
-            onClick = onOpen,
-            shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = sand.fill(dark)),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-            modifier = Modifier.border(1.dp, sand.edge(dark).copy(alpha = 0.6f), RoundedCornerShape(18.dp)),
-        ) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(sand.edge(dark).copy(alpha = 0.25f)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, tint = sand.ink(dark), modifier = Modifier.size(19.dp))
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("New plot file", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = sand.ink(dark))
-                    Text("Open a file for a new plot owner", fontSize = 12.5.sp, color = sand.ink(dark).copy(alpha = 0.8f), maxLines = 1)
-                }
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = cs.onSurfaceVariant)
-            }
-        }
     }
 }
 

@@ -30,7 +30,6 @@ import androidx.compose.material.icons.rounded.PhoneCallback
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.automirrored.rounded.Undo
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoMode
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Call
@@ -50,7 +49,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -459,13 +457,7 @@ private fun FollowUpsAll(
         containerColor = cs.background,
         snackbarHost = { SwipeSnackbarHost(snack) },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { showNew = true },
-                icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                text = { Text("Follow-up") },
-                containerColor = cs.primary,
-                contentColor = cs.onPrimary,
-            )
+            PlusSpace()
         }
     ) { padding ->
         PullRefresh(Modifier.fillMaxSize()) {
