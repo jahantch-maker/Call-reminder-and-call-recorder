@@ -198,6 +198,8 @@ object HelpRepo {
         _threads.value = list
         // PHONE33 ✓✓ This phone has the talk up to its last message: saved on the thread for the others' ticks.
         for (t in list) {
+            // PHONE42 A talk with a message you haven't seen: its photos and voice notes come down in the background.
+            if (t.lastMsgBy != me && t.lastMsgBy.isNotEmpty() && t.lastMsgAt > (_seen.value[t.id] ?: 0L) && (t.ownerUid == me || t.helper(me) != null)) TeamRepo.warmHelp(c, t.id)
             if (t.lastMsgBy == me || t.lastMsgAt <= (t.dlv[me] ?: 0L) || (t.ownerUid != me && t.helper(me) == null)) continue
             TeamRepo.helpsRef()?.document(t.id)?.update("dlv.$me", t.lastMsgAt)
         }
@@ -253,6 +255,7 @@ object HelpRepo {
                 val prev = taskLast[id]
                 taskLast[id] = task.lastMsgAt
                 if (prev == null || task.lastMsgAt <= prev || task.lastMsgBy == me || task.lastMsgBy.isEmpty()) return@watchTask
+                TeamRepo.warmTask(c, id, all = true)
                 if (TeamUi.timelineOf.value == id) return@watchTask
                 val who = TeamRepo.member(task.lastMsgBy)?.first ?: "Someone"
                 TeamSync.notify(c, "help:${th.id}", "🤝 $who · ${th.name}".take(80), task.lastMsgText, mine = null,

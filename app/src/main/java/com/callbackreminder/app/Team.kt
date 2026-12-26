@@ -10,11 +10,13 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.firestore.DocumentChange
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.MetadataChanges
+import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.Source
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -619,6 +621,7 @@ object TeamRepo {
     }
 
     private fun stopListening() {
+        synchronized(warm) { warm.values.forEach { it.remove() }; warm.clear() }
         listeners.forEach { it.remove() }
         inner.forEach { it.remove() }
         listeners = emptyList()
@@ -1719,6 +1722,39 @@ object TeamRepo {
                 )
             }.sortedBy { it.at })
         }
+    }
+
+    /**
+     * 26 Dec (PHONE42) Like WhatsApp: a Timeline with a message you haven't seen is listened to in the background, so its
+     * photos and voice notes are already on the phone when you open it (after the first time only new messages come down).
+     * Stored voice notes come down on any internet; documents and videos on Wi-Fi only (or on tap, as before).
+     */
+    private val warm = object : LinkedHashMap<String, ListenerRegistration>(16, 0.75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, ListenerRegistration>): Boolean =
+            (size > WARM_MAX).also { if (it) e.value.remove() }
+    }
+    private const val WARM_MAX = 30
+
+    private fun keepWarm(c: Context, key: String, q: Query) = synchronized(warm) {
+        if (warm[key] != null) return@synchronized
+        warm[key] = q.addSnapshotListener { s, _ ->
+            s?.documentChanges?.filter { it.type != DocumentChange.Type.REMOVED }?.forEach { ch ->
+                val d = ch.document
+                d.getString("url")?.takeIf { it.isNotBlank() }?.let { TeamFiles.prefetch(c, it, d.getString("kind") == Team.VOICE, d.getLong("size") ?: 0L) }
+            }
+        }
+    }
+
+    fun warmTask(c: Context, taskId: String, all: Boolean = false) {
+        val u = uid ?: return
+        if (teamId == null) return
+        keepWarm(c.applicationContext, "t:$taskId", if (all) msgs(taskId).orderBy("at") else msgs(taskId).whereArrayContains("viewers", u))
+    }
+
+    /** A help talk's photos and voice notes (they live on the talk itself). */
+    fun warmHelp(c: Context, id: String) {
+        val col = helpsRef() ?: return
+        keepWarm(c.applicationContext, "h:$id", col.document(id).collection("msgs").orderBy("at"))
     }
 
     /** Photos and voice notes of tasks you gave that closed over [Team.MEDIA_DAYS] days ago are removed (text stays). */

@@ -456,7 +456,7 @@ private fun StoredVoice(t: TeamTask, m: TeamMsg, fg: Color, end: @Composable Row
         m.id, bytes, m.durMs, m.wave, fg, modifier = Modifier.bubbleVoice(), onPlay = { TeamRepo.markPlayed(t.id, m) },
         onLoad = if (m.url.isBlank() || loading) null else ({
             loading = true
-            TeamFiles.bytes(m.url) { b ->
+            TeamFiles.bytes(ctx, m.url) { b ->
                 bytes = b
                 loading = false
                 if (b != null) { TeamMedia.play(ctx, m.id, b); TeamRepo.markPlayed(t.id, m) }

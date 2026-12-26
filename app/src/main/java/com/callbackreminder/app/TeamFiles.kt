@@ -163,8 +163,37 @@ object TeamFiles {
         FirebaseStorage.getInstance().getReferenceFromUrl(url).delete()
     }
 
-    /** A voice note kept in Storage, for the ▶ player. */
-    fun bytes(url: String, onDone: (ByteArray?) -> Unit) {
+    /** PHONE42 A file fetched in the background lives here (cache: the phone may clear it, then it comes down again). */
+    private fun local(c: Context, url: String) = File(c.cacheDir, "team/files/" +
+        java.security.MessageDigest.getInstance("SHA-256").digest(url.toByteArray()).joinToString("") { String.format(java.util.Locale.ROOT, "%02x", it.toInt() and 0xff) }.take(32))
+
+    private val busy = HashSet<String>()
+
+    /** PHONE42 Downloads a stored file once in the background: voice notes on any internet, documents and videos on Wi-Fi only. */
+    fun prefetch(c: Context, url: String, voice: Boolean, size: Long) {
+        val f = local(c, url)
+        if (f.exists() || size > Team.MAX_FILE || url in busy) return
+        val cm = c.getSystemService(android.net.ConnectivityManager::class.java)
+        if (!voice && cm?.isActiveNetworkMetered != false) return
+        busy += url
+        val dir = f.parentFile ?: return
+        dir.mkdirs()
+        trim(dir)
+        val part = File(dir, f.name + ".part")
+        FirebaseStorage.getInstance().getReferenceFromUrl(url).getFile(part)
+            .addOnCompleteListener { if (!it.isSuccessful || !part.renameTo(f)) part.delete(); busy -= url }
+    }
+
+    /** Keeps the background files under 300 MB: oldest go first. */
+    private fun trim(dir: File) {
+        val files = dir.listFiles()?.sortedByDescending { it.lastModified() } ?: return
+        var total = 0L
+        files.forEach { total += it.length(); if (total > 300L * 1024 * 1024) it.delete() }
+    }
+
+    /** A voice note kept in Storage, for the ▶ player (from the phone when it already came down). */
+    fun bytes(c: Context, url: String, onDone: (ByteArray?) -> Unit) {
+        local(c, url).takeIf { it.exists() }?.let { f -> runCatching { f.readBytes() }.getOrNull()?.let { onDone(it); return } }
         FirebaseStorage.getInstance().getReferenceFromUrl(url).getBytes(Team.MAX_FILE)
             .addOnSuccessListener { onDone(it) }.addOnFailureListener { onDone(null) }
     }
@@ -172,6 +201,15 @@ object TeamFiles {
     /** Opens a document or video in the phone's own app for it. */
     fun open(c: Context, m: TeamMsg) {
         if (m.url.isBlank()) return
+        // PHONE42 Already on the phone: opens at once, no internet needed.
+        local(c, m.url).takeIf { it.exists() }?.let { f ->
+            val ok = runCatching {
+                val uri = androidx.core.content.FileProvider.getUriForFile(c, "${c.packageName}.files", f)
+                c.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, m.mime.ifBlank { "*/*" })
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            }.isSuccess
+            if (ok) return
+        }
         runCatching { c.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(m.url), m.mime.ifBlank { "*/*" }).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             .recoverCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(m.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             .onFailure { Toast.makeText(c, "No app on this phone opens this file", Toast.LENGTH_SHORT).show() }
