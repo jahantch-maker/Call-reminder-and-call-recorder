@@ -1317,11 +1317,12 @@ object TeamRepo {
         update(t, mapOf("moreAt" to 0L, "moreDue" to 0L, "moreReason" to ""), "📅 Extension request taken back")
     }
 
-    fun answerMoreTime(t: TeamTask, ok: Boolean) {
+    /** [due]: the deadline approved; another time when the one he asked for has already passed. */
+    fun answerMoreTime(t: TeamTask, ok: Boolean, due: Long = t.moreDue) {
         // v0.51 Answering a request (yes or no) settles "Extended N×" in Needs you › Team until he extends again.
         if (::appCtx.isInitialized) TeamUi.extensionSeen(appCtx, t.id, if (ok) t.extCount + 1 else t.extCount)
-        if (ok) update(t, mapOf("due" to t.moreDue, "deadline" to maxOf(t.deadline, t.moreDue), "status" to Team.DATED, "moreAt" to 0L, "extCount" to t.extCount + 1),
-            "📅 ${t.fromFirst} approved · Deadline ${change(t.due, t.moreDue)}")
+        if (ok) update(t, mapOf("due" to due, "moreDue" to due, "deadline" to maxOf(t.deadline, due), "status" to Team.DATED, "moreAt" to 0L, "extCount" to t.extCount + 1),
+            "📅 ${t.fromFirst} approved · Deadline ${change(t.due, due)}" + if (due != t.moreDue) " (asked ${TeamUi.shortWhen(t.moreDue)}, already passed)" else "")
         else update(t, mapOf("moreAt" to 0L), "📅 ${t.fromFirst} kept the deadline · ${TeamUi.shortWhen(t.due)}")
     }
 

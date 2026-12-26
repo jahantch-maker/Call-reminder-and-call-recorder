@@ -29,6 +29,14 @@ object ChangeLog {
 
     val entries = listOf(
         Entry(
+            "0.80.1", "27 Dec",
+            new = emptyList(),
+            fixed = listOf(
+                "Approving a deadline that has already passed now asks for a new deadline first",
+                "A follow-up moved to a time that has already passed no longer rings at once; it waits in Overdue",
+            ),
+        ),
+        Entry(
             "0.80.0", "27 Dec",
             new = listOf(
                 "The same + button on every tab: Home, My tasks, Follow-ups, Calendar and People",

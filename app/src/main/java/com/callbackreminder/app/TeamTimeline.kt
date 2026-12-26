@@ -508,6 +508,25 @@ private fun TeamMsgInfo(t: TeamTask, m: TeamMsg, onDismiss: () -> Unit) {
 @Composable
 private fun TeamExtendRequest(t: TeamTask, me: String?, onAnswered: (String, TeamTask) -> Unit) {
     val purple = Tones.purple
+    val ctx = LocalContext.current
+    // 27 Dec The time he asked for has already passed: Approve asks for a new deadline instead of saving a past one.
+    var pickNew by remember(t.id) { mutableStateOf(false) }
+    if (pickNew) TimePickerDialog(
+        title = "Approve with a new deadline",
+        selected = null,
+        note = "${TeamUi.shortWhen(t.moreDue)} has already passed. Pick a new deadline.",
+        onPick = { ms ->
+            pickNew = false
+            if (ms <= System.currentTimeMillis()) {
+                Toast.makeText(ctx, "Pick a time that has not passed yet", Toast.LENGTH_SHORT).show()
+                return@TimePickerDialog
+            }
+            val before = t
+            TeamRepo.answerMoreTime(t, true, ms)
+            onAnswered("Approved · ${TeamUi.shortWhen(ms)}", before)
+        },
+        onDismiss = { pickNew = false },
+    )
     Surface(color = purple.bg, contentColor = purple.fg, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
@@ -517,6 +536,7 @@ private fun TeamExtendRequest(t: TeamTask, me: String?, onAnswered: (String, Tea
             )
             if (t.fromUid == me) { if (TeamAccess.ok("approveExt")) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 BarSlot(Icons.Rounded.Check, "Approve", Tones.done.pair, {
+                    if (t.moreDue <= System.currentTimeMillis()) { pickNew = true; return@BarSlot }
                     val before = t
                     TeamRepo.answerMoreTime(t, true)
                     onAnswered("Approved · ${TeamUi.shortWhen(t.moreDue)}", before)
