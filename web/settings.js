@@ -26,7 +26,7 @@
     const d = (S.stDirty[tab] = S.stDirty[tab] || {});
     const show = () => { const n = Object.keys(d).length; bar.classList.toggle("on", n > 0); root.querySelector("#stsn").textContent = n + (n === 1 ? " change" : " changes") + " not saved yet"; };
     root.querySelectorAll("[data-st]").forEach((i) => {
-      const k = i.dataset.st, row = i.closest(".st-f,.rrow,.pst");
+      const k = i.dataset.st, row = i.closest(".st-f,.rrow,.mtp");
       if (k in d) { i.value = d[k]; if (row) row.classList.add("chg"); }
       const was = i.defaultValue !== undefined && i.tagName === "INPUT" ? i.defaultValue : [...i.options].find((o) => o.defaultSelected)?.value;
       i.addEventListener("input", () => { if (i.value === was) delete d[k]; else d[k] = i.value; if (row) row.classList.toggle("chg", k in d); show(); });
@@ -70,10 +70,10 @@
   /** 27 Dec (L27, L31) Points on its own page: each box says when, and how many points for it. Same numbers as before (config/meeting.perf). */
   function pointsHtml() {
     const c = RB.tp.cfg(), P = c.pts, nb = (id, v, l) => `<input type="number" id="${id}" data-st="${id}" value="${v}" aria-label="${esc(l)}">`;
-    const row = (cl, when, id, v, l, sub) => `<div class="pst ${cl}">${when}<span class="pt"><span>gets</span>${nb(id, v, l)}<span>points</span></span>${sub || ""}</div>`;
+    const row = (cl, when, id, v, l, sub) => `<div class="mtp ${cl}">${when}<span class="pt"><span>gets</span>${nb(id, v, l)}<span>points</span></span>${sub || ""}</div>`;
     const box = (dot, t, inf, d, rows) => `<div class="card st-card ptb"><h4><i style="background:${dot}"></i>${t}${RB.stInfo(inf)}</h4><p>${d}</p>${rows}</div>`;
     return `<div class="stcols">${box("#3C9B5F", "Done on time", "Points for a task done by midnight of its due day. Extra days allowed: working days after the due day that still count as on time (off days and holidays are skipped). Example: 0 = the due day only; 1 = also by midnight of the next working day. They work for My tasks, Follow-ups, assigned tasks and daily dossier; not for plot file steps, and not for weekly or monthly dossier (they use Extra days to finish in Team Performance).", "Done by midnight of the due day.",
-        row("g", "On the due day", "tpp_on", P.on, "Points, done on time") + `<div class="pst g">Extra days allowed ${nb("tpallow", c.allow, "Extra days allowed")} <span>working days, still on time</span></div>`)}
+        row("g", "On the due day", "tpp_on", P.on, "Points, done on time") + `<div class="mtp g">Extra days allowed ${nb("tpallow", c.allow, "Extra days allowed")} <span>working days, still on time</span></div>`)}
       ${box("#9A9DA6", "Other", "No date: a task that never had a date and is open longer than these days. Example: over 5 days = -3. Date moved: added on top of the task's other points when its date was moved at least this many times. Example: 3 times = -2, so a task done late and moved 3 times gets its late points minus 2. The same two numbers decide the No date and Moved lists on Team Performance.", "Small minus points.",
         row("n", `No date for over ${nb("tpgrace", c.grace, "No date, days")} <span>days</span>`, "tpp_nodate", P.nodate, "Points, no date") + row("n", `Date moved ${nb("tpmoved", c.movedN, "Date moved, times")} <span>times or more</span>`, "tpp_moved", P.moved, "Points, date moved"))}
       ${box("#E0A33A", "Late done", "The task is finished, but after its due day. Only working days count (off days and holidays are skipped). The later, the fewer points. Example: due Saturday, done Monday with Sunday working = 2 days late.", "Finished, but after the due day. Working days only.",

@@ -35,8 +35,8 @@
   const lateBy = (ms) => { const h = Math.round(ms / 3600000); return h < 24 ? Math.max(1, h) + "h late" : pl(Math.round(h / 24), "day") + " late"; };
   const place = (r) => (r.d.refill ? "Store (refill)" : r.d.house || "");
   const items = (p) => { const l = (p.lines || []).filter((x) => x.qty > 0); return l.length === 1 ? num(l[0].qty) + " " + (l[0].unit || "") + " " + [l[0].name, l[0].size].filter(Boolean).join(" ") : pl(l.length, "item"); };
-  const linePic = (l) => { const u = l && RB.storePic ? RB.storePic(l.pic) : ""; return `<span class="mt-pic">${u ? `<img src="${u}" alt="" loading="lazy">` : ""}</span>`; };
-  const tag = (t, c) => `<span class="mt-tag t-${c}">${esc(t)}</span>`;
+  const linePic = (l) => { const u = l && RB.storePic ? RB.storePic(l.pic) : ""; return `<span class="md-pic">${u ? `<img src="${u}" alt="" loading="lazy">` : ""}</span>`; };
+  const tag = (t, c) => `<span class="md-tag t-${c}">${esc(t)}</span>`;
 
   const SORT = {
     no: (r) => r.d.no * 1000 + Number(r.no.split(".").pop()), loc: (r) => place(r).toLowerCase(), by: (r) => (r.d.conName || r.d.byName || "").toLowerCase(),
@@ -58,19 +58,19 @@
     const sel = (k, first, o) => `<select data-mtsel="${k}" aria-label="${first}"><option value="">${first}</option>${o.map(([v, t]) => `<option value="${esc(v)}" ${S[k] === v ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
     const head = (k, t) => `<button data-mtsort="${k}" class="${S.mdSort[0] === k ? "on" : ""}">${t} ${S.mdSort[0] === k ? (S.mdSort[1] > 0 ? "▲" : "▼") : "⬍"}</button>`;
     const cut = S.mdAll ? l : l.slice(0, 100);
-    return `<div class="card mt-list"><div class="subhead"><h3>Material demands</h3><div class="sp"></div><span class="sub">New demands are sent from the phone</span></div>
+    return `<div class="card md-list"><div class="subhead"><h3>Material demands</h3><div class="sp"></div><span class="sub">New demands are sent from the phone</span></div>
       <div class="plseg">${CHIPS.map(([k, t]) => `<button data-mtchip="${k}" class="${S.mdChip === k ? "on" : ""}">${t} <b>${all.filter((r) => inChip(r, k)).length}</b></button>`).join("")}</div>
       <div class="plsts"><span class="sub">Show only</span>${st("today", "peach", "Due today")}${st("late", "red", "Late")}${st("wait", "yel", "Waiting")}<span class="sp"></span>${sel("mdLoc", "All locations", locs.map((x) => [x, x]))}${sel("mdWho", "Everyone", Object.entries(who).sort((a, b) => String(a[1]).localeCompare(b[1])))}</div>
       <label class="plsearch"><span>⌕</span><input id="mtq" placeholder="Search demand number, item, location, vendor or GRN number" value="${esc(S.mdq || "")}" autocomplete="off"></label>
-      <div class="mr h">${head("no", "Demand")}${head("loc", "Location")}${head("by", "Raised by")}${head("step", "Step now")}${head("who", "Now with")}${head("due", S.mdChip === "end" ? "Finished" : "Due")}${head("st", "Status")}</div>
+      <div class="mtr h">${head("no", "Demand")}${head("loc", "Location")}${head("by", "Raised by")}${head("step", "Step now")}${head("who", "Now with")}${head("due", S.mdChip === "end" ? "Finished" : "Due")}${head("st", "Status")}</div>
       ${cut.map(row).join("") || `<div class="muted" style="padding:16px 4px">${all.length ? "No demand matches this." : "No demands yet. They come here the moment one is sent from a phone."}</div>`}
       ${l.length > cut.length ? `<button class="btnt" data-mtall="1">Show all ${num(l.length)}</button>` : `<div class="sub" style="padding:8px 8px 0">Showing ${num(l.length)} of ${num(chip.length)} · click a row to open it</div>`}</div>`;
   }
 
   function row(r) {
     const { d, p, t } = r, op = S.mdOpen === r.key, at = t ? BAR[t.mstep] : r.end ? 5 : 0;
-    return `<div class="mr ${r.late ? "late" : r.wait ? "wait" : ""} ${op ? "op" : ""}" data-mtrow="${esc(r.key)}" role="button" tabindex="0" aria-expanded="${op}">
-      <div class="mt-dm">${linePic((p.lines || [])[0])}<div><b>${esc(r.no)} · ${esc(p.sec)}</b><small>${esc(items(p))}</small></div></div>
+    return `<div class="mtr ${r.late ? "late" : r.wait ? "wait" : ""} ${op ? "op" : ""}" data-mtrow="${esc(r.key)}" role="button" tabindex="0" aria-expanded="${op}">
+      <div class="md-dm">${linePic((p.lines || [])[0])}<div><b>${esc(r.no)} · ${esc(p.sec)}</b><small>${esc(items(p))}</small></div></div>
       <div>📍 <b>${esc(place(r))}</b>${d.test ? " " + tag("TEST", "y") : ""}</div><div>${esc(d.conName || d.byName || "")}<small>${esc(d.by === d.con || !d.conName ? "" : "sent by " + (d.byName || ""))}</small></div>
       <div><div class="bars" aria-hidden="true">${[0, 1, 2, 3, 4].map((i) => `<i class="${i < at ? "d" : i === at ? "n" : ""}"></i>`).join("")}</div>${t ? esc(STEP[t.mstep]) + (r.more > 0 ? ` <span class="sub">+${r.more} more</span>` : "") : r.end ? "Finished" : "Sent"}</div>
       <div>${t ? `<b>${esc(t.toName || "")}</b><small>${esc(t.role || "")}</small>` : ""}</div><div>${t && t.due ? esc(day(t.due)) + "<small>" + time(t.due) + "</small>" : r.end ? esc(day(r.at)) : ""}</div><div>${tag(...r.tag)}</div></div>${op ? open(r) : ""}`;
@@ -86,13 +86,13 @@
     const bought = (k, l) => (chk && (isDone(chk) || val(chk, "sent") !== null) ? Math.max(0, l.qty - stock[k]) : 0);
     const cell = (n) => (n > 0 ? num(n) : "");
     const its = (p.lines || []).map((l, k) => { const b = bought(k, l), short = came[k] < b && came[k] > 0;
-      return `<div class="itb">${linePic(l)}<b>${esc([l.name, l.size].filter(Boolean).join(" "))}<small>${esc(l.unit || "")}</small></b><span>${l.qty ? num(l.qty) : "cancelled"}</span><span>${cell(stock[k])}</span><span>${cell(b)}</span><span>${short ? `<b class="mt-red">${num(came[k])}</b>` : cell(came[k])}</span></div>`; }).join("");
+      return `<div class="itb">${linePic(l)}<b>${esc([l.name, l.size].filter(Boolean).join(" "))}<small>${esc(l.unit || "")}</small></b><span>${l.qty ? num(l.qty) : "cancelled"}</span><span>${cell(stock[k])}</span><span>${cell(b)}</span><span>${short ? `<b class="md-red">${num(came[k])}</b>` : cell(came[k])}</span></div>`; }).join("");
     const left = (p.lines || []).reduce((n, l, k) => n + (came[k] > 0 || ts.some((t) => (t.batches || []).length) ? Math.max(0, bought(k, l) - came[k]) : 0), 0), shut = ts.find((t) => t.restClosed);
     const uniq = (l) => Array.from(new Set(l.filter(Boolean))), vend = uniq(ts.map((t) => (t.vendor || {}).n)), grn = uniq(ts.flatMap((t) => [val(t, "grn"), ...(t.batches || []).map((b) => b.grn)]));
     const chips = vend.map((v) => tag(v, "n")).concat(uniq(ts.map((t) => t.biltyNo || val(t, "biltyNo"))).map((v) => tag("Bilty " + v, "n")), uniq(ts.map((t) => t.amount)).map((v) => tag("Bilty Rs " + num(v), "n")), grn.map((v) => tag("GRN " + v, "n")),
       left && !shut ? [tag(num(left) + " still to come", "r")] : [], shut ? [tag("The rest is not coming: " + shut.restClosed, "r")] : []).join("");
     const photos = RB.pf.msgs(ts).filter((m) => m.kind === "photo" && !/^in:|^ver$/.test(m.checkLine || ""));
-    const li = (c, i, t, s) => `<div class="tl ${c}"><i>${i}</i><b>${t}</b><small>${s}</small></div>`;
+    const li = (c, i, t, s) => `<div class="mtv ${c}"><i>${i}</i><b>${t}</b><small>${s}</small></div>`;
     const took = (t) => { const m = Math.round((t.doneAt - t.createdAt) / 60000); return m < 60 ? m + "m" : m < 2880 ? Math.floor(m / 60) + "h" + (m % 60 ? " " + (m % 60) + "m" : "") : Math.round(m / 1440) + " days"; };
     const steps = li("", "✓", "Demand sent", esc(d.byName || "") + " · " + esc(day(d.at) + ", " + time(d.at))) + ts.map((t) => {
       const n = STEP[t.mstep], who = esc(t.toName || "");
@@ -102,12 +102,12 @@
       return li("n", "•", n + (t.waitAt ? " · waiting" : ""), `${who} · ${t.waitAt ? esc(t.waitReason || "") + (t.waitUntil ? " · comes " + esc(day(t.waitUntil)) : "") : t.due ? "due " + esc(day(t.due)) + ", " + time(t.due) : ""}`);
     }).join("") + (r.t && r.t.mstep !== "hand" && !d.refill && !p.site && !ts.some((t) => t.mstep === "hand") ? li("w", "", "Hand over", esc(d.conName || "He") + " collects from the store") : "");
     return `<div class="opn"><div><h5>Items</h5><div class="itb h"><span></span><span></span><span>Asked</span><span>In stock</span><span>Bought</span><span>Came</span></div>${its}
-        ${chips ? `<div class="mt-ch">${chips}</div>` : ""}${d.note ? `<div class="mt-note">“${esc(d.note)}”</div>` : ""}
-        ${photos.length ? `<div class="mt-ch">${photos.map((m) => RB.pf.photo(m)).join("")}</div>` : ""}
-        <div class="mt-ch"><button class="btnt" data-mttl="1">${S.mdTl ? "Close Timeline" : "Open Timeline"}</button>${(d.parts || []).length > 1 ? `<button class="btnt" data-mtwhole="${esc(d.id)}">Whole demand ${esc(d.id)}</button>` : ""}${d.test && RB.isOwner() ? `<button class="btnt mt-red" data-mtdel="${esc(d.id)}">Delete test demand</button>` : ""}</div></div>
+        ${chips ? `<div class="md-ch">${chips}</div>` : ""}${d.note ? `<div class="md-note">“${esc(d.note)}”</div>` : ""}
+        ${photos.length ? `<div class="md-ch">${photos.map((m) => RB.pf.photo(m)).join("")}</div>` : ""}
+        <div class="md-ch"><button class="btnt" data-mttl="1">${S.mdTl ? "Close Timeline" : "Open Timeline"}</button>${(d.parts || []).length > 1 ? `<button class="btnt" data-mtwhole="${esc(d.id)}">Whole demand ${esc(d.id)}</button>` : ""}${d.test && RB.isOwner() ? `<button class="btnt md-red" data-mtdel="${esc(d.id)}">Delete test demand</button>` : ""}</div></div>
       <div><h5>Steps</h5>${steps}</div>
-      ${S.mdTl ? `<div class="mt-tl"><h5>Timeline</h5>${ts.length ? RB.pf.timeline(ts, true) : '<div class="muted">Nothing on the Timeline yet.</div>'}</div>` : ""}
-      ${r.t ? `<div class="mt-tl">${RB.pf.noteBox(STEP[r.t.mstep])}</div>` : ""}</div>`;
+      ${S.mdTl ? `<div class="md-tl"><h5>Timeline</h5>${ts.length ? RB.pf.timeline(ts, true) : '<div class="muted">Nothing on the Timeline yet.</div>'}</div>` : ""}
+      ${r.t ? `<div class="md-tl">${RB.pf.noteBox(STEP[r.t.mstep])}</div>` : ""}</div>`;
   }
 
   RB.sections.material = {
@@ -133,15 +133,15 @@
 
   // ------------------------------------------------------------------ Contractors: the same list on this page (an office person) and in Settings › Material (owner)
   RB.conWaiting = () => (D.conIn || []).filter((c) => c.res === "wait");
-  const av = (n, i) => `<span class="mt-av" style="background:${["#CFE3D6", "#D8D3F2", "#F6D9B8", "#CBDDEA", "#F2CFCB"][i % 5]}">${esc((n || "?")[0].toUpperCase())}</span>`;
+  const av = (n, i) => `<span class="md-av" style="background:${["#CFE3D6", "#D8D3F2", "#F6D9B8", "#CBDDEA", "#F2CFCB"][i % 5]}">${esc((n || "?")[0].toUpperCase())}</span>`;
   RB.matAv = av;
   const last10 = (v) => String(v || "").replace(/\D/g, "").slice(-10);
   RB.matFind = (ph) => `<label class="fsr"><span>⌕</span><input id="mtf" placeholder="${ph}" value="${esc(S.mdf || "")}" autocomplete="off"></label>`;
   RB.contractorsHtml = () => {
     const q = (S.mdf || "").toLowerCase(), l = D.contractors.filter((c) => !q || [c.n, c.wa, RB.phoneShow(c.wa), ...(c.locs || [])].join(" ").toLowerCase().includes(q)).sort((a, b) => a.n.localeCompare(b.n));
-    const ask = RB.conWaiting().map((c) => `<div class="mt-ask"><div><b>${esc(c.name || "Contractor")} wants to sign in</b><small>${esc(RB.phoneShow(c.wa))} · ${esc(day(c.at))}, ${time(c.at)}${c.back ? " · he is already on another phone; Allow moves him to this one" : ""}</small><small>Call this number and ask if it is really him.</small></div><button class="btnt" data-conno="${esc(c.id)}">Not him</button><button class="btnp" data-conok="${esc(c.id)}">Allow</button></div>`).join("");
+    const ask = RB.conWaiting().map((c) => `<div class="md-ask"><div><b>${esc(c.name || "Contractor")} wants to sign in</b><small>${esc(RB.phoneShow(c.wa))} · ${esc(day(c.at))}, ${time(c.at)}${c.back ? " · he is already on another phone; Allow moves him to this one" : ""}</small><small>Call this number and ask if it is really him.</small></div><button class="btnt" data-conno="${esc(c.id)}">Not him</button><button class="btnp" data-conok="${esc(c.id)}">Allow</button></div>`).join("");
     return `<div class="card st-card">${ask}<div class="bar2"><h3>Contractors</h3>${RB.stInfo("The people who may send demands from their phone. Add his name, his WhatsApp number and his locations. On his phone he opens RB360, taps “I am a contractor” and types the same number; then he shows here with Allow and Not him. After Allow he sees only his own demands and cards, never this website. Example: Aslam, 0300 0000011, locations 19A and TRS.")}${RB.matFind("Search name, number or location")}<span class="sp"></span><button class="btnp" id="conadd">＋ Add contractor</button></div>
-      ${l.map((c, i) => `<div class="pr2 con">${av(c.n, i)}<div><b>${esc(c.n)}</b><small>Contractor</small></div><a class="mt-wa" href="https://wa.me/${esc(waNo(c.wa))}" target="_blank" rel="noopener"><b>WA</b> ${esc(RB.phoneShow(c.wa))}</a><div class="chs">${(c.locs || []).map((x) => `<span>📍 ${esc(x)}</span>`).join("") || '<span class="mt-red">No location yet</span>'}</div><div>${c.uid ? tag("App connected", "g") : tag("Not joined yet", "y")}</div><button class="btnt" data-conedit="${esc(c.id)}">✎ Edit</button></div>`).join("") || `<div class="muted">${D.contractors.length ? "Nobody matches." : "No contractors yet. Add the first one."}</div>`}</div>`;
+      ${l.map((c, i) => `<div class="pr2 con">${av(c.n, i)}<div><b>${esc(c.n)}</b><small>Contractor</small></div><a class="md-wa" href="https://wa.me/${esc(waNo(c.wa))}" target="_blank" rel="noopener"><b>WA</b> ${esc(RB.phoneShow(c.wa))}</a><div class="chs">${(c.locs || []).map((x) => `<span>📍 ${esc(x)}</span>`).join("") || '<span class="md-red">No location yet</span>'}</div><div>${c.uid ? tag("App connected", "g") : tag("Not joined yet", "y")}</div><button class="btnt" data-conedit="${esc(c.id)}">✎ Edit</button></div>`).join("") || `<div class="muted">${D.contractors.length ? "Nobody matches." : "No contractors yet. Add the first one."}</div>`}</div>`;
   };
   const waNo = (v) => { const d = String(v || "").replace(/\D/g, ""); return /^0/.test(d) ? "92" + d.slice(1) : d; };
   RB.waNo = waNo;
@@ -156,7 +156,7 @@
       if (twin) return "This number is already with " + twin.n + ".";
       await RB.Store.put("contractors", c ? c.id : RB.id(), { n, wa: v.wa, locs: v.locs }, true);
       RB.log("Contractor " + n + (c ? " changed" : " added"));
-    }, c ? '<button type="button" class="link mt-red" id="condel">Remove this contractor</button>' : "");
+    }, c ? '<button type="button" class="link md-red" id="condel">Remove this contractor</button>' : "");
     const del = document.getElementById("condel");
     if (del) del.onclick = () => RB.confirm(`Remove ${esc(c.n)}?${c.uid ? " His phone is signed out." : ""} His old demands stay.`, "Remove", async () => { await RB.Store.del("contractors", c.id); RB.log("Contractor " + c.n + " removed"); }, true);
   }
