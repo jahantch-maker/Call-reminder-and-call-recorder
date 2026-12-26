@@ -48,12 +48,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.OffsetMapping
-import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -293,22 +290,6 @@ object PlotFiles {
 }
 
 // ---------------------------------------------------------------- New plot file screen (locked mockup C)
-
-/** Shows digits with a separator before the given positions (CNIC 35202-1234567-1, phone 0300 1234567). */
-private class Grouped(private val cuts: List<Int>, private val sep: Char) : VisualTransformation {
-    override fun filter(text: AnnotatedString): TransformedText {
-        val s = text.text
-        val out = buildString { s.forEachIndexed { i, ch -> if (i in cuts) append(sep); append(ch) } }
-        return TransformedText(AnnotatedString(out), object : OffsetMapping {
-            override fun originalToTransformed(offset: Int) = offset + cuts.count { it < offset }
-            override fun transformedToOriginal(offset: Int): Int {
-                var o = offset
-                cuts.filter { it < s.length }.forEachIndexed { k, cut -> if (cut + k < offset) o-- }
-                return o.coerceIn(0, s.length)
-            }
-        })
-    }
-}
 
 private val CnicCuts = Grouped(listOf(5, 12), '-')
 
