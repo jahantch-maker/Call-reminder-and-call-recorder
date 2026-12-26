@@ -11,8 +11,10 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertTrue
@@ -79,8 +81,8 @@ class DisplaySizeTest(private val size: Int, private val phone: String) {
         runCatching { MyTaskStore.add("Call the bank about the guarantee", "", 0L, "", "") }
     }
 
-    private fun shoot(name: String, content: @Composable () -> Unit, open: String? = null) {
-        rule.setContent { CallbackTheme(dark = true) { content() } }
+    private fun shoot(name: String, content: @Composable () -> Unit, open: String? = null, dark: Boolean = true, act: () -> Unit = {}) {
+        rule.setContent { CallbackTheme(dark = dark) { content() } }
         rule.waitForIdle()
         if (open != null) {
             rule.onAllNodesWithText(open, substring = true).fetchSemanticsNodes().firstOrNull()?.let {
@@ -88,6 +90,8 @@ class DisplaySizeTest(private val size: Int, private val phone: String) {
                 rule.waitForIdle()
             }
         }
+        act()
+        rule.waitForIdle()
         val label = "$name-${Appearance.SIZES[size].first.replace(" ", "")}-$phone"
         val shot = runCatching {
             // Draw the window straight onto a picture (the test clock never lets a screen capture finish).
@@ -166,10 +170,22 @@ class DisplaySizeTest(private val size: Int, private val phone: String) {
     }
 
     @Test
-    fun storeFront() { storeData(); shoot("store-front", { StoreShopScreen({}, {}, {}) }) }
+    fun storeFront() { storeData(); shoot("store-front", { StoreShopScreen({}, {}, {}) }, dark = false) }
 
     @Test
-    fun storeDept() { storeData(); shoot("store-dept", { StoreShopScreen({}, {}, {}) }, open = "Plumbing") }
+    fun storeDept() { storeData(); shoot("store-dept", { StoreShopScreen({}, {}, {}) }, open = "Plumbing", dark = false) }
+
+    @Test
+    fun storeSizes() {
+        val s = storeData()
+        shoot("store-sizes", { SizesContent(s, s.items[1], StoreDemand.cart.value.lines) {} }, dark = false)
+    }
+
+    @Test
+    fun storeFind() {
+        storeData()
+        shoot("store-find", { StoreShopScreen({}, {}, {}) }, dark = false) { rule.onNode(hasSetTextAction()).performTextInput("25 mm elbow") }
+    }
 
     @Test
     fun storeCart() { storeData(); shoot("store-cart", { StoreShopScreen({}, {}, {}) }, open = "See cart") }

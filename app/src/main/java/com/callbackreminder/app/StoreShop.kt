@@ -159,7 +159,7 @@ private fun QtyControl(l: Line, qty: Int, wide: Boolean = false) {
     val cs = MaterialTheme.colorScheme
     var typing by remember { mutableStateOf(false) }
     val small = narrow()
-    val width = if (wide && !small) 170.dp else if (small) 118.dp else 150.dp
+    val width = if (wide && !small) 170.dp else if (small) 128.dp else 150.dp
     if (qty == 0) {
         Row(
             Modifier.width(if (wide) width else 84.dp).height(40.dp).clip(RoundedCornerShape(12.dp)).background(cs.primaryContainer)
@@ -454,37 +454,40 @@ private fun InsideDept(d: Dept, on: Section, lines: List<Line>, bottom: Dp, onSe
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SizesSheet(s: Section, i: Item, lines: List<Line>, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.background) {
+        KeepAppScale { SizesContent(s, i, lines, onDismiss) }
+    }
+}
+
+@Composable
+internal fun SizesContent(s: Section, i: Item, lines: List<Line>, onDismiss: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val total = inCart(lines, i)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = cs.background) {
-        KeepAppScale {
-            Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp + navBarMissing())) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    PicBox(i.pic, 108.dp, 81.dp)
-                    Spacer(Modifier.width(14.dp))
-                    Column {
-                        T(i.name, 19.sp, FontWeight.ExtraBold, maxLines = 2)
-                        Ur(i.ur, 14.sp)
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    i.sizes.ifEmpty { listOf("") }.forEach { z ->
-                        val l = StoreDemand.line(s, i, z)
-                        val q = lines.firstOrNull { it.key == l.key }?.qty ?: 0
-                        Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (q > 0) cs.primaryContainer else cs.surface).padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            T(z.ifEmpty { "How many ${i.unit}?" }, 16.sp, FontWeight.ExtraBold, modifier = Modifier.weight(1f), maxLines = 2)
-                            QtyControl(l, q, wide = true)
-                        }
-                    }
-                }
-                Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth().padding(top = 12.dp).height(50.dp), shape = RoundedCornerShape(14.dp)) {
-                    Text(if (total > 0) "Done · ${num(total)} ${i.unit}" else "Done", fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp + navBarMissing())) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            PicBox(i.pic, 108.dp, 81.dp)
+            Spacer(Modifier.width(14.dp))
+            Column {
+                T(i.name, 19.sp, FontWeight.ExtraBold, maxLines = 2)
+                Ur(i.ur, 14.sp)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            i.sizes.ifEmpty { listOf("") }.forEach { z ->
+                val l = StoreDemand.line(s, i, z)
+                val q = lines.firstOrNull { it.key == l.key }?.qty ?: 0
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (q > 0) cs.primaryContainer else cs.surface).padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    T(z.ifEmpty { "How many ${i.unit}?" }, 16.sp, FontWeight.ExtraBold, modifier = Modifier.weight(1f), maxLines = 2)
+                    QtyControl(l, q, wide = true)
                 }
             }
+        }
+        Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth().padding(top = 12.dp).height(50.dp), shape = RoundedCornerShape(14.dp)) {
+            Text(if (total > 0) "Done · ${num(total)} ${i.unit}" else "Done", fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
         }
     }
 }
