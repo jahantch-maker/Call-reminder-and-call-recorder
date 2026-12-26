@@ -7,7 +7,7 @@
  * Who gets a step, its time and what must be filled in: config/storeFlow (website Settings › Material › Steps and people).
  * A test demand (test: true) gives every step to the owner. Task ids are fixed by what caused them, so a retry makes nothing twice.
  */
-const { onDocumentWritten } = require("firebase-functions/v2/firestore");
+const { onDocumentWritten, onDocumentDeleted } = require("firebase-functions/v2/firestore");
 const { FieldValue } = require("firebase-admin/firestore");
 
 const STEPS = {
@@ -176,7 +176,7 @@ module.exports = ({ db, dueOf, FALLBACK }) => {
       await event.data.after.ref.update({ con: con.uid, conName: con.name, opened: Date.now() });
       for (let i = 0; i < a.parts.length; i++) {
         const p = a.parts[i], num1 = (a.test ? "T" : "") + a.no;
-        const base = { demand: no, pi: i, partNo: `${num1}.${i + 1}`, sec: p.sec, house: a.house || "", needBy: a.needBy || 0, note: a.note || "", refill: !!a.refill, test: !!a.test, con };
+        const base = { demand: no, pi: i, partNo: `${num1}.${i + 1}`, sec: p.sec, house: a.house || "", needBy: a.needBy || 0, note: a.note || "", notePhotos: a.notePhotos || [], voice: a.voice || null, refill: !!a.refill, test: !!a.test, con };
         await give(teamRef, x, `mt_${no}_${i}`, "check", base, { ...by, role2: c && c.uid === a.by ? "contractor" : by.designation || "" }, {
           lines: p.lines.map((l, k) => ({ ...l, k })), event: `Demand ${num1} sent by ${by.name}`, extra: { dest: p.site && !a.refill ? "site" : "store", ...(a.refill ? { how: "vendor" } : {}) },
         });
@@ -218,14 +218,16 @@ module.exports = ({ db, dueOf, FALLBACK }) => {
 
     if (doneNow || backNow || more.length) {
       const x = await load(teamRef), from = { ...(x.people.find((m) => m.uid === t.toUid) || { uid: t.toUid, name: t.toName, managers: [] }), role2: String(t.role || "").toLowerCase() };
-      const base = { demand: t.demand, pi: t.pi, partNo: t.partNo, sec: t.sec, house: t.house, needBy: t.needBy, note: t.note || "", refill: !!t.refill, test: !!t.test, con: t.con };
+      const base = { demand: t.demand, pi: t.pi, partNo: t.partNo, sec: t.sec, house: t.house, needBy: t.needBy, note: t.note || "", notePhotos: t.notePhotos || [], voice: t.voice || null, refill: !!t.refill, test: !!t.test, con: t.con };
       const go = (tail, step, o) => give(teamRef, x, `${id}-${tail}`, step, base, from, o);
       const v = t.vendor || {}, ev = `Opened when ${me} finished “${t.title}”`;
       /** Goods are on the way: to the site (contractor receives, store manager does bill + GRN) or to the store. */
       const coming = async (lines, dest) => {
         if (dest === "site" && !t.refill) {
           await go("bill", "bill", { lines, event: ev, extra: { vendor: v, dest } });
-          await go("site", "site", { lines, event: ev, extra: { vendor: { n: v.n || "" }, dest, billTask: `${id}-bill` } });
+          // The contractor can't read the office's settings or people: what his card needs travels with it.
+          const sm = doerOf(x, "recv", base).to || {};
+          await go("site", "site", { lines, event: ev, extra: { vendor: { n: v.n || "" }, dest, billTask: `${id}-bill`, sitePhoto: x.flow.sitePhoto !== false, office: { n: sm.name || "", wa: sm.wa || sm.phone || "" } } });
         } else await go("recv", "recv", { lines, event: ev, extra: { vendor: v, dest: "store" } });
         news.push(said(t.pi, t.sec, dest === "site" ? "ordered, it comes to your site" : "ordered"));
       };
@@ -286,7 +288,7 @@ module.exports = ({ db, dueOf, FALLBACK }) => {
   });
 
   /** A contractor signs in with his WhatsApp number only: the phone writes conIn/{uid} { wa, at }. A number of the Contractors list
-   *  waits (res "wait") until the owner answers (ans "ok" / "no"); allowed = this phone becomes his (status "contractor" lets it
+   *  waits (res "wait") until the office answers on the website (ans "ok" / "no"); allowed = this phone becomes his (status "contractor" lets it
    *  read only his own things). */
   const last10 = (n) => String(n || "").replace(/\D/g, "").slice(-10);
   const matIn = onDocumentWritten({ document: "teams/{team}/conIn/{uid}", region: "asia-south1" }, async (event) => {
@@ -312,6 +314,13 @@ module.exports = ({ db, dueOf, FALLBACK }) => {
     return say("ok");
   });
 
-  return { matDemand, matNext, matIn };
+  /** A contractor taken off the list: his phone is signed out (the website may not touch members). */
+  const matOut = onDocumentDeleted({ document: "teams/{team}/contractors/{id}", region: "asia-south1", retry: true }, async (event) => {
+    const uid = event.data.data().uid; if (!uid) return;
+    const ref = db.doc(`teams/${event.params.team}/members/${uid}`);
+    if (((await ref.get()).data() || {}).status === "contractor") await ref.delete();
+  });
+
+  return { matDemand, matNext, matIn, matOut };
 };
 Object.assign(module.exports, { split, missing, partStatus });

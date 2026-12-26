@@ -163,7 +163,7 @@ class DisplaySizeTest(private val size: Int, private val phone: String) {
         val lines = listOf(l(depts[0].sections[0], 0, "", 50), l(depts[0].sections[2], 0, "", 4000), l(pprc, 1, "25 mm", 12), l(pprc, 1, "32 mm", 4), l(pprc, 0, "25 mm", 20))
         StoreDemand.edit(ctx) { StoreDemand.Cart(lines, "House 19A") }
         val parts = StoreDemand.partsOf(lines).mapIndexed { i, ls ->
-            StoreDemand.Part("1000.${i + 1}", ls[0].section, ls[0].site, if (ls[0].site) StoreDemand.SITE_STEPS[i + 1].first else "sent", ls)
+            StoreDemand.Part("1000.${i + 1}", ls[0].section, ls[0].site, if (ls[0].site) "ordered" else "sent", ls, setOf(0), if (i == 0) "ordered, it comes to your site" else "")
         }
         StoreDemand.mine.value = listOf(StoreDemand.Demand(1000, "House 19A", System.currentTimeMillis(), parts))
         return pprc
@@ -192,6 +192,55 @@ class DisplaySizeTest(private val size: Int, private val phone: String) {
 
     @Test
     fun storeMine() { storeData(); shoot("store-mine", { MyDemandsScreen({}, {}) }) }
+
+    @Test
+    fun storeMineOpen() { storeData(); shoot("store-mine-open", { MyDemandsScreen(null, {}) }, open = "PPRC") }
+
+    @Test
+    fun contractorSignIn() = shoot("contractor-sign-in", { SignInGateScreen() }, open = "I am a contractor", dark = false)
+
+    /** One material card as the cloud makes it. */
+    private fun mat(step: String, city: String = "local", dest: String = "store", refill: Boolean = false, ticks: Map<String, String> = emptyMap(), batches: Int = 0): TeamTask {
+        val lines = listOf(MatLine(0, "PPRC elbow", "25 mm", "pcs", "", 40, 0, 0, emptyMap()), MatLine(1, "PPRC pipe", "32 mm", "ft", "", 1200, 0, 1100, emptyMap()))
+        val now = System.currentTimeMillis()
+        return TeamTask(id = "mt_$step", title = "${step}: PPRC pipes and fittings", fromUid = "a", fromName = "Contractor One", toUid = "b", toName = "Person Two", toPhone = "", viewers = listOf("a", "b"),
+            createdAt = now - 3_600_000L, deadline = now + 7_200_000L, urgent = false, dateBy = Team.GIVER_DATE, due = now + 7_200_000L, status = Team.DATED, seenAt = 1L, doneAt = 0L,
+            checkedAt = 0L, moreDue = 0L, moreReason = "", moreAt = 0L, reason = "", passedTo = "", events = emptyList(),
+            ticks = ticks.mapValues { PlotTick(now, "Person Two", it.value) },
+            mat = Mat(step, "1000", "1000.3", "PPRC pipes and fittings", "19A", now + 86_400_000L, "Send the long pieces first", emptyList(), null, refill, "a", "Contractor One", "03001234567",
+                lines, dest, "Bilal Sanitary Store", "03211234567", "4471", 1850, "", city, "", batches, "", 0L, "", emptyMap(), 0L, false, "", "", 0L, "Person Two", "03001234567", true))
+    }
+
+    private fun card(step: String, t: TeamTask) = shoot("mat-$step", {
+        androidx.compose.foundation.lazy.LazyColumn { item { MatTaskCard(t, System.currentTimeMillis(), false, 0L, false, RowPos.SINGLE, true, {}, {}) } }
+    }, dark = step == "buy" || step == "recv")
+
+    @Test fun matCheck() = card("check", mat("check", ticks = mapOf("L0" to "25")))
+    @Test fun matBuy() = card("buy", mat("buy", city = "other"))
+    @Test fun matBilty() = card("bilty", mat("bilty"))
+    @Test fun matPay() = card("pay", mat("pay"))
+    @Test fun matRecv() = card("recv", mat("recv", ticks = mapOf("L0" to "30")))
+    @Test fun matMatch() = card("match", mat("match"))
+    @Test fun matSite() = card("site", mat("site", dest = "site"))
+    @Test fun matVerify() = card("verify", mat("verify", dest = "site"))
+    @Test fun matBill() = card("bill", mat("bill", dest = "site"))
+    @Test fun matHand() = card("hand", mat("hand"))
+
+    /** What a card asks for before Done, and what is still to buy (the same rules as functions/material.js). */
+    @Test
+    fun matRules() {
+        val check = mat("check", ticks = mapOf("L0" to "25"))
+        assertTrue(MatFlow.toBuy(check).map { it.qty } == listOf(15, 1200) && MatFlow.blocked(check) != null)
+        assertTrue(MatFlow.blocked(mat("check", ticks = mapOf("sent" to ""))) == null)
+        assertTrue(MatFlow.blocked(mat("check", ticks = mapOf("L0" to "40", "L1" to "1200"))) == null)
+        // A refill never comes from the store itself.
+        assertTrue(MatFlow.toBuy(mat("check", refill = true, ticks = mapOf("L0" to "40"))).size == 2)
+        val all = mapOf("L0" to "40", "L1" to "1200", "match" to "")
+        assertTrue(MatFlow.blocked(mat("recv", ticks = all)) != null && MatFlow.blocked(mat("recv", ticks = all + ("grn" to "88"))) == null)
+        assertTrue(MatFlow.blocked(mat("recv", ticks = all + ("L0" to "10") + ("grn" to "88")))!!.startsWith("30 "))
+        assertTrue(MatFlow.blocked(mat("buy", ticks = mapOf("sent" to ""))) == null && MatFlow.blocked(mat("buy", city = "other", ticks = mapOf("sent" to ""))) != null)
+        assertTrue(MatFlow.count(mat("bill", ticks = mapOf("B0" to "40"))) == (1 to 3))
+    }
 
     @Test
     fun storeSearch() {

@@ -325,7 +325,7 @@ object ReviewData {
     fun tabSections(tab: Int): List<ReviewSection> =
         if (tab == 0) TABS.drop(1).flatMap { it.second } else TABS.getOrNull(tab)?.second.orEmpty()
 
-    /** Home's colours: m = My tasks, f = Follow-ups, a = Assigned to me (a My task a manager gave you). */
+    /** Home's colours: m = My tasks, f = Follow-ups, a = From team (a My task a manager gave you). */
     fun typeOf(ctx: Context, item: ReviewItem, tasks: List<TeamTask> = TeamRepo.tasks.value): Char = when {
         !item.isMine -> 'f'
         TeamRepo.activeNow && TeamUi.taskOfMyTask(ctx, item.id, tasks) != null -> 'a'
@@ -347,7 +347,7 @@ object ReviewData {
             val who = mode.substringAfter(':').substringAfter(':')
             return tabSections(tab).flatMap { all[it].orEmpty() }.distinctBy { it.key }.filter { ReviewSession.personOf(it) == who }
         }
-        // ▶ Start on a My tasks / Follow-ups / Assigned to me heading: "type:<tab>:<m|f|a>".
+        // ▶ Start on a My tasks / Follow-ups / From team heading: "type:<tab>:<m|f|a>".
         if (mode.startsWith("type:")) {
             val tab = mode.removePrefix("type:").substringBefore(':').toIntOrNull() ?: 0
             val ty = mode.substringAfterLast(':').firstOrNull()

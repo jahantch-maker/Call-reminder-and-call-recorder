@@ -132,6 +132,9 @@ object TaskAlarms {
         val at = if (t.waitTimed) t.waitUntil
             else TeamRules.duty(ctx, day)?.first ?: CalendarData.at(day, if (WorkHours.isSet(ctx)) WorkHours.start(ctx) else 11 * 60)
         if (at <= now) return cancelComes(ctx, t.id)
+        t.mat?.let { m ->
+            return setAlarm(ctx, at, comesAlarm(ctx, t.id, "⏳ ${MatFlow.waitsFor(t)?.replaceFirstChar { it.uppercase() } ?: "Goods"} expected today · Demand ${m.partNo}", "${t.waitReason}\n${t.title}", m.vendorWa), MainActivity.OPEN_TEAM)
+        }
         val who = t.ownerName.ifBlank { "The plot owner" }
         setAlarm(ctx, at, comesAlarm(ctx, t.id, "⏳ Plot ${t.plotNo} · $who said he would come " + if (t.waitTimed) "now" else "today",
             "${t.waitReason}\nStep ${t.step} · ${t.title}", t.ownerWa), MainActivity.OPEN_TEAM)
@@ -182,7 +185,7 @@ object TaskAlarms {
     fun showTask(ctx: Context, t: MyTask) {
         // 27 Nov (S2.1) A plot file step that is due follows the office's "Step due": Full screen (default) = the ringing
         // popup with its notification, Normal = the notification, Off = nothing.
-        // 13 Dec (PHONE24) Every other My task (own + Assigned to me) follows "My task due": Full screen (default) rings
+        // 13 Dec (PHONE24) Every other My task (own + From team) follows "My task due": Full screen (default) rings
         // the popup like a follow-up (✓ Done · Snooze · Open, Call if it has a person), Normal = the notification, Off = nothing.
         val isPlot = plot(ctx, t)
         val style = if (isPlot) WebRules.style(ctx, WebRules.N_PLOT_DUE) else myDueStyle(ctx)

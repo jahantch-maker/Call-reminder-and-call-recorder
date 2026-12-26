@@ -22,7 +22,7 @@ object Reopen {
         val me = TeamRepo.uid ?: return null
         val tid = TeamLinks.map(c, "given").entries.firstOrNull { it.value == r.linkId.toString() }?.key ?: return null
         return TeamRepo.tasks.value.firstOrNull {
-            it.id == tid && it.fromUid == me && it.toUid != me && !it.plot && (it.status == Team.DONE || it.status == Team.CHECKED)
+            it.id == tid && it.fromUid == me && it.toUid != me && !it.auto && (it.status == Team.DONE || it.status == Team.CHECKED)
         }
     }
 
@@ -62,7 +62,7 @@ object Reopen {
     fun allowed(c: Context, myTaskId: Long): Boolean = recvTask(c, myTaskId)?.let { it.open || cloudDone(it) } ?: true
 
     /** Done in the cloud and not checked yet (a task he gave himself, e.g. in a meeting, closes at Done: it may reopen too). */
-    fun cloudDone(t: TeamTask): Boolean = !t.plot && (t.status == Team.DONE || (t.status == Team.CHECKED && t.fromUid == t.toUid))
+    fun cloudDone(t: TeamTask): Boolean = !t.auto && (t.status == Team.DONE || (t.status == Team.CHECKED && t.fromUid == t.toUid))
 
     private fun tellTeam(c: Context, teamTaskId: String?) {
         teamTaskId ?: return

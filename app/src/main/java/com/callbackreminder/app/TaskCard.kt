@@ -95,6 +95,8 @@ fun TaskCard(
     late: Boolean = false,
     timeIcons: TimeIcons = TimeIcons.NONE,
     person: String? = null,
+    /** Material: 📍 before a location; else a person. */
+    personIcon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Rounded.Person,
     chips: List<RowChip> = emptyList(),
     note: String? = null,
     sub: String? = null,
@@ -177,7 +179,7 @@ fun TaskCard(
                     ) {
                         if (time != null || noTimeChip) TimeBox(time, late && !done, timeIcons)
                         if (!person.isNullOrBlank()) {
-                            TaskChip(person, CHIP_PLAIN, icon = { Icon(Icons.Rounded.Person, null, Modifier.size(14.dp).padding(end = 2.dp)) })
+                            TaskChip(person, CHIP_PLAIN, icon = { Icon(personIcon, null, Modifier.size(14.dp).padding(end = 2.dp)) })
                         }
                         chips.forEach { SmallChip(it) }
                     }

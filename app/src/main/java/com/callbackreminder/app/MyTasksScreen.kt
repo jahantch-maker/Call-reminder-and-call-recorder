@@ -134,7 +134,7 @@ object MyTasksUi {
     const val NEED_DEADLINE = 0
     const val NEED_SENT_BACK = 1
 
-    /** 13 Dec (PHONE23) Home's "📥 New task given to you": Assigned to me, scrolled to New, new ones outlined. */
+    /** 13 Dec (PHONE23) Home's "📥 New task given to you": From team, scrolled to New, new ones outlined. */
     val showNew = MutableStateFlow(false)
 
     /** N17 You left the tab (Home or another tab): next visit lands on All, with no Needs you filter. */
@@ -171,7 +171,7 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
     val dossier by DossierStore.tasks.collectAsState()
     val records by DossierStore.records.collectAsState()
     var sub by rememberSaveable { mutableIntStateOf(MyTasksUi.ONE_TIME) }
-    // All opens first; -2 is Assigned to me (team tasks given to you).
+    // All opens first; -2 is From team (team tasks given to you).
     var listSel by rememberSaveable { mutableLongStateOf(ALL_LISTS) }
     LaunchedEffect(listSel) { MyTasksUi.newList.value = listSel.takeIf { it >= 0 } ?: MyTaskStore.UNSORTED }
     var fromSel by rememberSaveable { mutableStateOf<String?>(null) }
@@ -238,8 +238,7 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
         highlightId = -id
     }
     val inTeam = TeamRepo.activeNow
-    if (listSel == MyTaskStore.UNSORTED || (listSel == ASSIGNED_LIST && !inTeam) || (listSel == HELPING_LIST && !inTeam) || (listSel == PLOT_LIST && !inTeam) ||
-        (listSel != ALL_LISTS && listSel != ASSIGNED_LIST && listSel != HELPING_LIST && listSel != PLOT_LIST && lists.none { it.id == listSel })) listSel = ALL_LISTS
+    if (listSel == MyTaskStore.UNSORTED || (listSel < ALL_LISTS && !inTeam) || (listSel >= 0 && lists.none { it.id == listSel })) listSel = ALL_LISTS
     // v0.53 🤝 Helping: tasks you were asked to help with, and the ones you asked help for.
     val helpThreads by HelpRepo.threads.collectAsState()
     val helpSeen by HelpRepo.seen.collectAsState()
@@ -284,25 +283,26 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
 
     val pending = tasks.filter { !it.done }
     val overdue = pending.filter { it.timed && it.dueAt <= now }
-    // 📥 Assigned to me: the tasks given to you, newest given first; FROM picks one giver.
+    // 📥 From team: the tasks given to you, newest given first; FROM picks one giver.
     val teamTasks by TeamRepo.tasks.collectAsState()
     val teamV by TeamSync.version.collectAsState()
     val teamOf = remember(tasks, teamTasks, teamV, inTeam) {
         if (!inTeam) emptyMap()
         else tasks.mapNotNull { t -> TeamUi.taskOfMyTask(ctx, t.id, teamTasks)?.let { t.id to it } }.toMap()
     }
-    val assignedNew = remember(teamOf, teamV) { teamOf.values.count { it.open && TeamSync.isNew(ctx, it.id) } }
-    val givers = remember(teamOf) { teamOf.values.map { it.fromFirst }.distinct().sorted() }
+    val assignedNew = remember(teamOf, teamV) { teamOf.values.count { teamListOf(it) == ASSIGNED_LIST && it.open && TeamSync.isNew(ctx, it.id) } }
+    val givers = remember(teamOf) { teamOf.values.filter { teamListOf(it) == ASSIGNED_LIST }.map { it.fromFirst }.distinct().sorted() }
     if (fromSel != null && fromSel !in givers) fromSel = null
     val inView = when (listSel) {
         ALL_LISTS -> tasks
-        ASSIGNED_LIST -> tasks.filter { t -> teamOf[t.id]?.let { fromSel == null || it.fromFirst == fromSel } == true }
+        ASSIGNED_LIST -> tasks.filter { t -> teamOf[t.id]?.let { teamListOf(it) == ASSIGNED_LIST && (fromSel == null || it.fromFirst == fromSel) } == true }
         HELPING_LIST -> emptyList()
-        PLOT_LIST -> tasks.filter { t -> teamOf[t.id]?.plot == true }
+        PLOT_LIST, MATERIAL_LIST, MEETING_LIST -> tasks.filter { t -> teamOf[t.id]?.let { teamListOf(it) } == listSel }
         else -> tasks.filter { it.listId == listSel }
     }
-    val plotCount = remember(teamOf) { teamOf.values.count { it.plot && it.open } }
-    if (listSel == PLOT_LIST && plotCount == 0) listSel = ALL_LISTS
+    // Open tasks in each of these tabs; a tab with none goes away.
+    val openIn = remember(teamOf) { teamOf.values.filter { it.open }.groupingBy { teamListOf(it) }.eachCount() }
+    if (listSel in listOf(PLOT_LIST, MATERIAL_LIST, MEETING_LIST) && openIn[listSel] == null) listSel = ALL_LISTS
     val newOnTop = listSel == ASSIGNED_LIST
     val liveNew = remember(teamOf, teamV) { teamOf.filterValues { it.open && TeamSync.isNew(ctx, it.id) }.keys }
     // v0.51 A new task stays in "New" while you are here, even after tapping it clears its banner, so the card never
@@ -313,7 +313,8 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
     LaunchedEffect(showNewReq) {
         if (!showNewReq) return@LaunchedEffect
         sub = MyTasksUi.ONE_TIME
-        listSel = ASSIGNED_LIST
+        // The tab of the newest new task: From team, Plot files, Material or Meetings.
+        listSel = liveNew.maxOrNull()?.let { teamOf[it] }?.let { teamListOf(it) } ?: ASSIGNED_LIST
         fromSel = null
         starredOnly = false
         // The top new task: the list scrolls to the New group (PHONE22 way), then all new ones are outlined.
@@ -462,7 +463,7 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
         PullRefresh(Modifier.fillMaxSize()) {
         // N18 The lists slide like Google Tasks: one page per list, the header above them.
         val oneTime = sub == MyTasksUi.ONE_TIME
-        val tabs = listTabs(lists, inTeam, assignedNew, inTeam, helpingNew, plotCount)
+        val tabs = listTabs(lists, inTeam, assignedNew, inTeam, helpingNew, openIn[PLOT_LIST] ?: 0, openIn[MATERIAL_LIST] ?: 0, openIn[MEETING_LIST] ?: 0)
         val selKey = if (oneTime) listSel.toString() else DOS_KEYS[dosTab.coerceIn(0, DOS_KEYS.size - 1)]
         val keys = when {
             !oneTime -> DOS_KEYS
@@ -591,9 +592,9 @@ fun MyTasksScreen(resumeKey: Int, onOpenToSchedule: () -> Unit = {}) {
         val current = lists.firstOrNull { it.id == sel }
         val inView = when (sel) {
             ALL_LISTS -> tasks
-            ASSIGNED_LIST -> tasks.filter { t -> teamOf[t.id]?.let { fromSel == null || it.fromFirst == fromSel } == true }
+            ASSIGNED_LIST -> tasks.filter { t -> teamOf[t.id]?.let { teamListOf(it) == ASSIGNED_LIST && (fromSel == null || it.fromFirst == fromSel) } == true }
             HELPING_LIST -> emptyList()
-            PLOT_LIST -> tasks.filter { t -> teamOf[t.id]?.plot == true }
+            PLOT_LIST, MATERIAL_LIST, MEETING_LIST -> tasks.filter { t -> teamOf[t.id]?.let { teamListOf(it) } == sel }
             else -> tasks.filter { it.listId == sel }
         }
         val newOnTop = sel == ASSIGNED_LIST

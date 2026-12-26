@@ -474,7 +474,7 @@ private fun SharePicker(
                 items(open, key = { it.id }) { t ->
                     Column(Modifier.fillMaxWidth().clickable { onPick(t) }.padding(horizontal = 20.dp, vertical = 12.dp)) {
                         Text(if (t.plot) "Plot ${t.plotNo} · ${t.title}" else t.title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(if (t.plot) "Plot file · Step ${t.step}" else if (t.toUid == me) "From ${t.fromFirst}" else "To ${t.toFirst}",
+                        Text(if (t.mat != null) "Demand ${t.mat.partNo} · ${t.mat.house}" else if (t.plot) "Plot file · Step ${t.step}" else if (t.toUid == me) "From ${t.fromFirst}" else "To ${t.toFirst}",
                             fontSize = 13.sp, color = cs.onSurfaceVariant)
                     }
                 }

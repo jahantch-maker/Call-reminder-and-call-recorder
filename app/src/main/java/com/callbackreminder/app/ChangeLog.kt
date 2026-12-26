@@ -29,6 +29,22 @@ object ChangeLog {
 
     val entries = listOf(
         Entry(
+            "0.81.0", "27 Dec",
+            new = listOf(
+                "Material demands now go from person to person by themselves: check and order, buy, bilty, payment, goods received, verify and hand over",
+                "Each step is a card with its item list to tick, WhatsApp and Call for the vendor, photos, a Waiting button and its Timeline",
+                "My tasks: material steps and meeting tasks have their own tabs, Material and Meetings",
+                "New demand: voice note, change or cancel an item before the store marks it, and what the store last said",
+                "The store manager can order for the store itself: pick Store (refill) as the location",
+                "Contractors sign in with only their WhatsApp number, once the office allows it, and see only their own demands and cards",
+                "Tasks can be given to a contractor by people the office allows",
+            ),
+            fixed = listOf(
+                "“Assigned to me” is now called “From team”",
+                "Demands say Location instead of House",
+            ),
+        ),
+        Entry(
             "0.80.2", "27 Dec",
             new = emptyList(),
             fixed = listOf(

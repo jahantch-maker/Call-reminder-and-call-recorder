@@ -1,6 +1,6 @@
 /* The whole life of a demand against the Firestore emulator:
  *   FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 GCLOUD_PROJECT=demo node material.test.js */
-const assert = require("node:assert"), { matDemand, matNext, matIn } = require("./index.js"), { getFirestore } = require("firebase-admin/firestore");
+const assert = require("node:assert"), { matDemand, matNext, matIn, matOut } = require("./index.js"), { getFirestore } = require("firebase-admin/firestore");
 const db = getFirestore(), T = db.doc("teams/t"), plain = (s) => ({ exists: s.exists, data: () => s.data(), ref: s.ref });
 const act = async (fn, ref, params, w) => { const before = plain(await ref.get()); await w(); const after = plain(await ref.get()); await fn.run({ params: { team: "t", ...params }, data: { before, after } }); };
 const demand = (no, d) => { const r = T.collection("demands").doc(no); return act(matDemand, r, { no }, () => (d === null ? r.delete() : d.chg ? r.update(d) : r.set(d))); };
@@ -66,5 +66,6 @@ const line = (n, qty) => ({ id: n, size: "", name: n, unit: "pieces", pic: "", q
   assert.equal((await T.collection("members").doc("p2").get()).exists, false); assert.equal(await ask("p2", "+923001234567"), "wait"); assert.equal(await answer("p2", "ok"), "ok");
   assert.equal((await T.collection("members").doc("p2").get()).data().status, "contractor"); assert.equal((await T.collection("members").doc("con").get()).exists, false);
   assert.equal((await T.collection("demands").doc("1002").get()).data().by, "p2"); assert.equal((await get("mt_1002_0-site")).toUid, "p2");
+  const c1 = await T.collection("contractors").doc("c1").get(); await matOut.run({ params: { team: "t", id: "c1" }, data: c1 }); assert.equal((await T.collection("members").doc("p2").get()).exists, false);
   console.log("material: all steps ok"); process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

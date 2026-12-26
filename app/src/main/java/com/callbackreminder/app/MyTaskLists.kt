@@ -108,8 +108,8 @@ internal val NoTimeBg: Color @Composable get() = Tones.amber.bg
 internal val NoTimeFg: Color @Composable get() = Tones.amber.fg
 
 /**
- * The list tabs under "Tasks": All, Plot files, 📥 Assigned to me (in a team; a blue dot counts the new ones),
- * 🤝 Helping, your lists, ＋ New list. Tasks in no list show only in All. [selected] -1 is All, -2 Assigned to me.
+ * The list tabs under "Tasks": All, Plot files, Material, Meetings (each only while it has tasks), 📥 From team (in a team; a blue dot counts the new ones),
+ * 🤝 Helping, your lists, ＋ New list. Tasks in no list show only in All. [selected] -1 is All, -2 From team.
  */
 @Composable
 internal fun ListTabs(tabs: List<UTab>, selected: Int, onSelect: (Int) -> Unit, pos: () -> Float, onNewList: () -> Unit) {
@@ -124,11 +124,13 @@ internal fun ListTabs(tabs: List<UTab>, selected: Int, onSelect: (Int) -> Unit, 
 
 /** The list tabs in their order (the same order swiping follows). */
 internal fun listTabs(
-    lists: List<TaskList>, assigned: Boolean, assignedNew: Int, helping: Boolean, helpingNew: Int, plotCount: Int,
+    lists: List<TaskList>, assigned: Boolean, assignedNew: Int, helping: Boolean, helpingNew: Int, plotCount: Int, matCount: Int, meetCount: Int,
 ): List<UTab> = buildList {
     add(UTab(ALL_LISTS.toString(), "All"))
     if (plotCount > 0) add(UTab(PLOT_LIST.toString(), "Plot files", plotCount))
-    if (assigned) add(UTab(ASSIGNED_LIST.toString(), "Assigned to me", assignedNew))
+    if (matCount > 0) add(UTab(MATERIAL_LIST.toString(), "Material", matCount))
+    if (meetCount > 0) add(UTab(MEETING_LIST.toString(), "Meetings", meetCount))
+    if (assigned) add(UTab(ASSIGNED_LIST.toString(), "From team", assignedNew))
     if (helping) add(UTab(HELPING_LIST.toString(), "🤝 Helping", helpingNew))
     lists.filter { it.id != MyTaskStore.UNSORTED }.forEach { l -> add(UTab(l.id.toString(), l.name)) }
 }
@@ -137,6 +139,16 @@ const val ALL_LISTS = -1L
 const val ASSIGNED_LIST = -2L
 const val HELPING_LIST = -3L
 const val PLOT_LIST = -4L
+const val MATERIAL_LIST = -5L
+const val MEETING_LIST = -6L
+
+/** 27 Dec The My tasks tab a team task belongs to: Plot files, Material and Meetings have their own; the rest was given by a person. */
+internal fun teamListOf(t: TeamTask): Long = when {
+    t.plot -> PLOT_LIST
+    t.mat != null -> MATERIAL_LIST
+    t.meeting -> MEETING_LIST
+    else -> ASSIGNED_LIST
+}
 
 /** N16 One text size for every tab row and filter chip row (My tasks lists, Follow-ups people). */
 internal val TAB_TEXT = 13.sp
@@ -316,6 +328,12 @@ internal fun MyTaskCard(
             kotlinx.coroutines.delay(60L)
             runCatching { bring.bringIntoView() }
         }
+    }
+    if (teamTask?.mat != null) {
+        Box(Modifier.bringIntoViewRequester(bring)) {
+            MatTaskCard(teamTask, now, t.done || finishing, t.doneAt, highlighted || backFlash, pos, expanded, onToggle, onTick, t.starred, onStar)
+        }
+        return
     }
     // Plot files: a plot step has its own card (sand tint, checklist, Done · Return · Waiting · Call · WhatsApp).
     if (teamTask?.plot == true) {

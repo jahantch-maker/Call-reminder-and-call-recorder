@@ -180,11 +180,12 @@ object TeamSync {
             val given = TeamLinks.map(c, "given")
             // Plot files: staff never open the New plot file screen, so the SOP is read here once a plot step reaches the phone.
             if (PlotFiles.sop.value == null && tasks.any { it.plot && it.toUid == me }) TeamRepo.scope.launch { PlotFiles.loadSop() }
+            if (TeamRepo.activeNow && tasks.any { it.mat != null && it.toUid == me && it.open }) MatFlow.load()
             cutPassedInTeam(tasks, recvFu, given)
             for (t in tasks) {
                 val before = last[t.id]
                 // Plot files: the step's due time follows the doer's own working hours and off day.
-                if (t.plot && t.toUid == me && t.open && !t.dueSet) TeamRepo.setPlotDue(t, PlotFiles.dueOf(c, t.timer, t.days, t.hours, t.createdAt))
+                if (t.auto && t.toUid == me && t.open && !t.dueSet) TeamRepo.setPlotDue(t, PlotFiles.dueOf(c, t.timer, t.days, t.hours, t.createdAt))
                 // Plot files: CC on this step (SOP Notify columns): one notification for Started, Late and Done.
                 PlotUi.ccStatus(t, me, System.currentTimeMillis())?.let { st ->
                     val told = TeamLinks.set(c, "ccTold")
@@ -270,18 +271,18 @@ object TeamSync {
             t.open -> {
                 if (local == null) {
                     val made = MyTaskStore.add(
-                        title = t.title, note = "", dueAt = if (t.plot) t.due else 0L, name = "", number = "",
+                        title = t.title, note = "", dueAt = if (t.auto) t.due else 0L, name = "", number = "",
                         urgent = t.urgent,
                         // 27 Nov (S2.1) A plot step also gets the office's heads-up before it is due (default 1 hour).
-                        remindBefore = if (t.plot && WebRules.style(c, WebRules.N_PLOT_HEADS) != WebRules.OFF) listOf(WebRules.int(c, "plotHeadsMin")).filter { it > 0 } else emptyList(),
+                        remindBefore = if (t.auto && WebRules.style(c, WebRules.N_PLOT_HEADS) != WebRules.OFF) listOf(WebRules.int(c, "plotHeadsMin")).filter { it > 0 } else emptyList(),
                     )
                     recv[t.id] = made.id.toString()
-                    if (t.plot) TeamLinks.putSet(c, "plotLocal", TeamLinks.set(c, "plotLocal") + made.id.toString())
+                    if (t.auto) TeamLinks.putSet(c, "plotLocal", TeamLinks.set(c, "plotLocal") + made.id.toString())
                 } else {
                     // Plot files: the step's due time is its time on this phone (Overdue, Next up, the alarm).
-                    if (t.plot && !local.done && t.due > 0L && local.dueAt != t.due) MyTaskStore.setDue(local.id, t.due)
+                    if (t.auto && !local.done && t.due > 0L && local.dueAt != t.due) MyTaskStore.setDue(local.id, t.due)
                     // N11 The giver changed the wording: his copy, his search and his notification follow it.
-                    if (!t.plot && t.title.isNotBlank() && local.title != t.title) {
+                    if (!t.auto && t.title.isNotBlank() && local.title != t.title) {
                         MyTaskStore.setTitle(local.id, t.title)
                         if (before != null) tell(c, t, t.fromFirst, "✎ Task changed · ${t.title}")
                     }
@@ -313,8 +314,8 @@ object TeamSync {
                 tell(c, t, from, line,
                     head = (if (t.urgent) "🔴 Urgent task" else "New task") + " from $from",
                     // 28 Nov A new plot file step has its own row (Full screen by default); other tasks follow "New task".
-                    web = if (t.plot) WebRules.N_PLOT_NEW else WebRules.N_NEW_TASK,
-                    plot = if (!t.plot) null else PlotRow(t.id, t.title,
+                    web = if (t.auto) WebRules.N_PLOT_NEW else WebRules.N_NEW_TASK,
+                    plot = t.mat?.let { m -> PlotRow(t.id, t.title, "Demand ${m.partNo}", m.house, line, "From $from", mat = true) } ?: if (!t.plot) null else PlotRow(t.id, t.title,
                         listOf(if (t.plotNo.isBlank()) "" else "Plot ${t.plotNo}", t.ownerName, "Stage ${t.step.substringBefore('.')}").filter { it.isNotBlank() }.joinToString(" · "),
                         if (t.step.contains('.')) "Step ${t.step.substringAfter('.')}" else "",
                         line, "From $from" + if (t.fromRole.isBlank()) "" else " · ${t.fromRole}"))
@@ -424,7 +425,7 @@ object TeamSync {
         // 27 Nov (S6.2) Urgent with no date: the receiver's own web rule (after N working hours, N times, same gap).
         val urgentDue = mutableListOf<TeamTask>()
         // Plot step tasks have their own rules (the SOP's time allowed): no "no date" reminders or SMS.
-        for (t in tasks.filter { it.fromUid == me && it.open && !it.plot }) {
+        for (t in tasks.filter { it.fromUid == me && it.open && !it.auto }) {
             val waited = TeamRules.minutesSince(c, t.createdAt, now)
             if (t.urgent && t.due == 0L && !t.stuck && inHours) {
                 val u = TeamRules.urgentOf(TeamRepo.member(t.toUid)?.setPerms)
@@ -468,7 +469,7 @@ object TeamSync {
         // His phone: an urgent task waiting for his deadline reminds him with his web rule; a normal one once, the next morning.
         val mine = TeamRules.urgentMine(c)
         val pickDue = mutableListOf<TeamTask>()
-        for (t in tasks.filter { it.toUid == me && it.open && !it.plot && it.hisDate && it.due == 0L && !it.stuck }) {
+        for (t in tasks.filter { it.toUid == me && it.open && !it.auto && it.hisDate && it.due == 0L && !it.stuck }) {
             if (t.urgent) {
                 val k = "hu:${t.id}"
                 val n = chase[k]?.toIntOrNull() ?: 0
@@ -490,9 +491,10 @@ object TeamSync {
                 open = Open.TIMELINE, web = WebRules.N_NO_DATE, style = mine.style)
         }
         // Plot files: a step waiting for the plot owner whose SOP says "every working day": one reminder a working day, in working hours.
-        for (t in tasks.filter { it.toUid == me && it.plot && it.open && it.waitAt > 0 }) {
+        for (t in tasks.filter { it.toUid == me && it.auto && it.open && it.waitAt > 0 }) {
             // N6 He said when he would come: that day's reminder instead; the daily one starts again if the day passes.
             TaskAlarms.scheduleComes(c, t, now)
+            if (t.mat != null) continue
             if (t.waitUntil > 0L && now < java.time.Instant.ofEpochMilli(t.waitUntil).atZone(java.time.ZoneId.systemDefault())
                     .toLocalDate().plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()) continue
             val every = PlotFiles.sop.value?.step(t.step)?.reminder.orEmpty()
@@ -820,7 +822,7 @@ object TeamSync {
      * after 2 minutes (a task given just now gets its link a moment later). Plot steps and meeting tasks have no follow-up.
      */
     private fun adoptLost(c: Context, t: TeamTask, given: MutableMap<String, String>) {
-        if (t.plot || t.meeting || !(t.open || t.status == Team.DONE) || System.currentTimeMillis() - t.createdAt < 2 * 60_000L) return
+        if (t.auto || t.meeting || !(t.open || t.status == Team.DONE) || System.currentTimeMillis() - t.createdAt < 2 * 60_000L) return
         val seen = TeamLinks.set(c, "lostCheck")
         if (!seen.add(t.id)) return
         TeamLinks.putSet(c, "lostCheck", seen)
