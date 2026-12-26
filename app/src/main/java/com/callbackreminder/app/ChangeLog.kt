@@ -29,6 +29,14 @@ object ChangeLog {
 
     val entries = listOf(
         Entry(
+            "0.78.0", "26 Dec",
+            new = listOf(
+                "Timeline photos and voice notes download in the background as soon as a message comes, so they show at once when you open it",
+                "Documents and videos on the Timeline download by themselves on Wi-Fi and then open without internet",
+            ),
+            fixed = emptyList(),
+        ),
+        Entry(
             "0.77.0", "22 Dec",
             new = listOf(
                 "All your tasks, settings, Timeline photos and voice notes are now kept online too, quietly in the background",

@@ -222,6 +222,8 @@ object TeamSync {
                     }
                 }
                 if (t.lastMsgBy != me && t.lastMsgAt > (t.msgDel[me] ?: 0L)) TeamRepo.markMsgDelivered(t)
+                // PHONE42 Its photos and voice notes come down now, so the Timeline opens with them already there.
+                if (t.lastMsgBy != me && t.lastMsgBy.isNotEmpty() && t.lastMsgAt > (t.msgSeen[me] ?: 0L)) TeamRepo.warmTask(c, t.id)
                 last[t.id] = sig(t)
             }
             // Tasks that left his list (read from the server): the giver gave them to someone else.
