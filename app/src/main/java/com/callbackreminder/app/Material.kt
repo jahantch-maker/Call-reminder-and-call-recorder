@@ -250,6 +250,9 @@ object MatFlow {
         return all.filter { it.uid in list }.ifEmpty { all.filter { it.designation in list } }.ifEmpty { all.filter { m -> m.also.any { it in list } } }
     }
 
+    /** The store manager takes Urgent off; the steps that follow copy it from this card. */
+    fun notUrgent(t: TeamTask) = TeamRepo.plotUpdate(t, mapOf("urgent" to false), "Marked not urgent")
+
     fun toPurchaser(t: TeamTask, buyer: TeamMember?) =
         TeamRepo.plotUpdate(t, mapOf("how" to "buyer", "buyer" to buyer?.uid.orEmpty(), "ticks.sent" to FieldValue.delete()), "➜ To purchaser" + (buyer?.let { " ${it.first}" } ?: ""))
 

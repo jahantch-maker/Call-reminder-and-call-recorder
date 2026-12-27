@@ -574,6 +574,18 @@ private fun OtherItem(start: String, onDone: (Boolean) -> Unit) {
 
 private val ShortDay = DateTimeFormatter.ofPattern("EEE d", Locale.ENGLISH)
 
+/** A yes/no row of the cart, tinted while it is on. */
+@Composable
+private fun CartSwitch(title: String, sub: String, on: Boolean, tint: Color, onChange: (Boolean) -> Unit) = Surface(shape = Card16, color = if (on) tint else MaterialTheme.colorScheme.surface, shadowElevation = 1.dp) {
+    Row(Modifier.fillMaxWidth().clickable { onChange(!on) }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            T(title, 14.sp, FontWeight.Bold)
+            T(sub, 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3)
+        }
+        Switch(checked = on, onCheckedChange = onChange)
+    }
+}
+
 /** Cart, date and Send on one screen. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -589,6 +601,7 @@ private fun CartPage(cart: StoreDemand.Cart, onBack: () -> Unit, onAddMore: () -
     val me by TeamRepo.me.collectAsState()
     // L32 The owner tries the whole flow alone: every card comes to his own phone and nobody else sees anything.
     var test by rememberSaveable { mutableStateOf(false) }
+    var urgent by rememberSaveable { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
     val pick = rememberTeamPhotoPicker(multi = true) { b -> StoreDemand.edit(ctx) { it.copy(notePhotos = it.notePhotos + StoreDemand.keepPhoto(ctx, b)) } }
 
@@ -596,7 +609,7 @@ private fun CartPage(cart: StoreDemand.Cart, onBack: () -> Unit, onAddMore: () -
         busy = true
         problem = null
         scope.launch {
-            val r = runCatching { StoreDemand.send(ctx, day.atTime(23, 59).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), test) }
+            val r = runCatching { StoreDemand.send(ctx, day.atTime(23, 59).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), test, urgent) }
             busy = false
             r.onSuccess {
                 Toast.makeText(ctx, "Demand $it sent", Toast.LENGTH_SHORT).show()
@@ -692,17 +705,9 @@ private fun CartPage(cart: StoreDemand.Cart, onBack: () -> Unit, onAddMore: () -
                     }
                 }
             }
-            if (me?.role == Team.OWNER && me?.active == true) item {
-                Surface(shape = Card16, color = if (test) Tones.amber.bg else cs.surface, shadowElevation = 1.dp) {
-                    Row(Modifier.fillMaxWidth().clickable { test = !test }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                            T("Test demand", 14.sp, FontWeight.Bold)
-                            T("Every card comes only to your phone. Nobody in the team sees it.", 12.sp, color = cs.onSurfaceVariant, maxLines = 3)
-                        }
-                        Switch(checked = test, onCheckedChange = { test = it })
-                    }
-                }
-            }
+            item { CartSwitch("🔴 Urgent", "Only when work is waiting for this material. The office sees it marked urgent.", urgent, Tones.late.bg) { urgent = it } }
+            if (me?.role == Team.OWNER && me?.active == true)
+                item { CartSwitch("Test demand", "Every card comes only to your phone. Nobody in the team sees it.", test, Tones.amber.bg) { test = it } }
             if (cart.notePhotos.isNotEmpty()) item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(cart.notePhotos, key = { it }) { p ->

@@ -1292,6 +1292,7 @@ object TeamRepo {
         (f["extCount"] as? Int)?.let { x = x.copy(extCount = it) }
         (f["firstDue"] as? Long)?.let { x = x.copy(firstDue = it) }
         (f["reminderAt"] as? Long)?.let { x = x.copy(reminderAt = it) }
+        (f["urgent"] as? Boolean)?.let { x = x.copy(urgent = it) }
         (f["waitAt"] as? Long)?.let { x = x.copy(waitAt = it) }
         (f["waitReason"] as? String)?.let { x = x.copy(waitReason = it) }
         (f["waitUntil"] as? Long)?.let { x = x.copy(waitUntil = it) }

@@ -102,7 +102,7 @@ module.exports = ({ db, dueOf, FALLBACK }) => {
     const label = step === "check" && base.refill ? "Order" : TITLE[step] || STEPS[step].t;
     const doc = {
       title: `${label}: ${base.sec}`, fromUid: from.uid, fromName: from.name || "", toUid: to.uid, toName: to.name || "", toPhone: to.phone || "",
-      viewers: base.test ? [x.owner] : viewers, createdAt: now, updatedAt: now, deadline: due, urgent: false, dateBy: "giver", due, firstDue: due, status: "dated",
+      viewers: base.test ? [x.owner] : viewers, createdAt: now, updatedAt: now, deadline: due, urgent: !!base.urgent, dateBy: "giver", due, firstDue: due, status: "dated",
       seenAt: 0, doneAt: 0, checkedAt: 0, moreDue: 0, moreReason: "", moreAt: 0, reason: "", passedTo: "",
       askAt: 0, stuckAt: 0, stuckText: "", lastMsgAt: 0, lastMsgBy: "", lastMsgText: "", photoProof: false, proofAt: 0, deliveredAt: 0,
       locked: true, freeExt: 0, extCount: 0, reminderAt: 0, nPhoto: 0, nVoice: 0, nBy: {},
@@ -176,7 +176,7 @@ module.exports = ({ db, dueOf, FALLBACK }) => {
       await event.data.after.ref.update({ con: con.uid, conName: con.name, opened: Date.now() });
       for (let i = 0; i < a.parts.length; i++) {
         const p = a.parts[i], num1 = (a.test ? "T" : "") + a.no;
-        const base = { demand: no, pi: i, partNo: `${num1}.${i + 1}`, sec: p.sec, house: a.house || "", needBy: a.needBy || 0, note: a.note || "", notePhotos: a.notePhotos || [], voice: a.voice || null, refill: !!a.refill, test: !!a.test, con };
+        const base = { demand: no, pi: i, partNo: `${num1}.${i + 1}`, sec: p.sec, house: a.house || "", needBy: a.needBy || 0, note: a.note || "", notePhotos: a.notePhotos || [], voice: a.voice || null, refill: !!a.refill, test: !!a.test, urgent: !!a.urgent, con };
         await give(teamRef, x, `mt_${no}_${i}`, "check", base, { ...by, role2: c && c.uid === a.by ? "contractor" : by.designation || "" }, {
           lines: p.lines.map((l, k) => ({ ...l, k })), event: `Demand ${num1} sent by ${by.name}`, extra: { dest: p.site && !a.refill ? "site" : "store", ...(a.refill ? { how: "vendor" } : {}) },
         });
@@ -218,7 +218,7 @@ module.exports = ({ db, dueOf, FALLBACK }) => {
 
     if (doneNow || backNow || more.length) {
       const x = await load(teamRef), from = { ...(x.people.find((m) => m.uid === t.toUid) || { uid: t.toUid, name: t.toName, managers: [] }), role2: String(t.role || "").toLowerCase() };
-      const base = { demand: t.demand, pi: t.pi, partNo: t.partNo, sec: t.sec, house: t.house, needBy: t.needBy, note: t.note || "", notePhotos: t.notePhotos || [], voice: t.voice || null, refill: !!t.refill, test: !!t.test, con: t.con };
+      const base = { demand: t.demand, pi: t.pi, partNo: t.partNo, sec: t.sec, house: t.house, needBy: t.needBy, note: t.note || "", notePhotos: t.notePhotos || [], voice: t.voice || null, refill: !!t.refill, test: !!t.test, urgent: !!t.urgent, con: t.con };
       const go = (tail, step, o) => give(teamRef, x, `${id}-${tail}`, step, base, from, o);
       const v = t.vendor || {}, ev = `Opened when ${me} finished “${t.title}”`;
       /** Goods are on the way: to the site (contractor receives, store manager does bill + GRN) or to the store. */

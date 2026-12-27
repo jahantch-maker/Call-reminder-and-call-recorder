@@ -25,6 +25,11 @@ object WebRules {
     const val N_PLOT_HEADS = "n_plotHeads"
     const val N_PLOT_WAIT = "n_plotWait"
     const val N_PLOT_FOLLOW = "n_plotFollow"
+    // 27 Dec (L36) Material steps: not urgent and urgent, when one arrives and at its due time.
+    const val N_MAT_NEW = "n_matNew"
+    const val N_MAT_DUE = "n_matDue"
+    const val N_MAT_NEW_URG = "n_matNewU"
+    const val N_MAT_DUE_URG = "n_matDueU"
     const val N_NEW_TASK = "n_newTask"
     const val N_MENTION = "n_mention"
     const val N_NO_DATE = "n_noDate"
@@ -43,6 +48,7 @@ object WebRules {
         "rev1On" to true, "rev1Min" to -480, "rev2On" to true, "rev2Min" to -180,
         // Notifications.
         N_PLOT_NEW to FULL, N_PLOT_DUE to FULL, "plotHeadsMin" to 60, N_PLOT_HEADS to NORMAL, N_PLOT_WAIT to NORMAL, N_PLOT_FOLLOW to NORMAL,
+        N_MAT_NEW to NORMAL, N_MAT_DUE to NORMAL, N_MAT_NEW_URG to FULL, N_MAT_DUE_URG to FULL,
         N_NEW_TASK to NORMAL, N_MENTION to NORMAL, N_NO_DATE to NORMAL, N_DONE_CHECK to NORMAL, N_EXTEND to NORMAL,
         N_TIMELINE to NORMAL, N_DOSSIER to NORMAL,
         // 28 Nov Call-back reminders (read only on his phone): style, full-screen seconds, popup sound repeats.

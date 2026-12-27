@@ -244,7 +244,7 @@ object StoreDemand {
     fun partsOf(lines: List<Line>): List<List<Line>> = lines.groupBy { it.section to it.site }.values.toList()
 
     /** Saves the cart as one demand and empties it. Needs internet, because the number is the next one of the whole office. */
-    suspend fun send(c: Context, needBy: Long, test: Boolean = false): String {
+    suspend fun send(c: Context, needBy: Long, test: Boolean = false, urgent: Boolean = false): String {
         val team = TeamRepo.teamRef() ?: error("Sign in to the team first.")
         val me = TeamRepo.me.value ?: error("Sign in to the team first.")
         val cart = _cart.value
@@ -269,7 +269,7 @@ object StoreDemand {
             val ref = team.collection("demands").document(id)
             t.set(counter, mapOf("n" to n))
             t.set(ref, mapOf(
-                "no" to n, "test" to test, "refill" to refill, "con" to me.uid, "house" to (if (refill) "" else cart.house), "by" to me.uid, "byName" to me.name, "at" to System.currentTimeMillis(),
+                "no" to n, "test" to test, "urgent" to urgent, "refill" to refill, "con" to me.uid, "house" to (if (refill) "" else cart.house), "by" to me.uid, "byName" to me.name, "at" to System.currentTimeMillis(),
                 "needBy" to needBy, "note" to cart.note.trim(), "notePhotos" to note, "parts" to parts,
             ) + (if (voice == null) emptyMap() else mapOf("voice" to mapOf("i" to voice, "ms" to cart.voiceMs))))
             photos.forEachIndexed { i, b -> t.set(ref.collection("photos").document(i.toString()), mapOf("b" to Blob.fromBytes(b))) }

@@ -81,6 +81,9 @@ object TaskAlarms {
     /** A plot file step: one of his My tasks made from it (Settings › Notifications › Plot files decides its alerts). */
     private fun plot(ctx: Context, t: MyTask) = t.id.toString() in TeamLinks.set(ctx, "plotLocal")
 
+    /** A material step among them: it follows the website's Material demands rows. */
+    private fun mat(ctx: Context, t: MyTask) = t.id.toString() in TeamLinks.set(ctx, "matLocal")
+
     /** 27 Nov A plot step's heads-up always follows the office's newest "Heads-up before due" (Off, or how long before). */
     private fun before(ctx: Context, t: MyTask): List<Int> =
         if (!plot(ctx, t)) t.remindBefore
@@ -177,7 +180,7 @@ object TaskAlarms {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(openApp(ctx, MainActivity.OPEN_MY_TASKS, TASK_BEFORE_BASE + t.id.toInt(), t.id))
             .setAutoCancel(true)
-        if (style == WebRules.FULL) plotPopup(ctx, t, "Plot file step soon", b, TASK_BEFORE_BASE + 70_000 + t.id.toInt())
+        if (style == WebRules.FULL) plotPopup(ctx, t, if (mat(ctx, t)) "Material task soon" else "Plot file step soon", b, TASK_BEFORE_BASE + 70_000 + t.id.toInt())
         Notify.post(ctx, NotifType.MY_TASK, NotifIds.taskBefore(t.id), b)
     }
 
@@ -188,10 +191,11 @@ object TaskAlarms {
         // 13 Dec (PHONE24) Every other My task (own + From team) follows "My task due": Full screen (default) rings
         // the popup like a follow-up (✓ Done · Snooze · Open, Call if it has a person), Normal = the notification, Off = nothing.
         val isPlot = plot(ctx, t)
-        val style = if (isPlot) WebRules.style(ctx, WebRules.N_PLOT_DUE) else myDueStyle(ctx)
+        val isMat = mat(ctx, t)
+        val style = if (isMat) WebRules.style(ctx, if (t.urgent) WebRules.N_MAT_DUE_URG else WebRules.N_MAT_DUE) else if (isPlot) WebRules.style(ctx, WebRules.N_PLOT_DUE) else myDueStyle(ctx)
         if (style == WebRules.OFF) return
         val popup = { b: NotificationCompat.Builder?, req: Int ->
-            if (isPlot) plotPopup(ctx, t, "Plot file step due", b, req) else myPopup(ctx, t, b, req)
+            if (isPlot) plotPopup(ctx, t, if (!isMat) "Plot file step due" else if (t.urgent) "Urgent material task due" else "Material task due", b, req) else myPopup(ctx, t, b, req)
         }
         if (!Notifier.canNotify(ctx)) {
             if (style == WebRules.FULL) popup(null, 0)
