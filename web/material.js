@@ -71,7 +71,7 @@
     const { d, p, t } = r, op = S.mdOpen === r.key, at = t ? BAR[t.mstep] : r.end ? 5 : 0;
     return `<div class="mtr ${r.late ? "late" : r.wait ? "wait" : ""} ${op ? "op" : ""}" data-mtrow="${esc(r.key)}" role="button" tabindex="0" aria-expanded="${op}">
       <div class="md-dm">${linePic((p.lines || [])[0])}<div><b>${esc(r.no)} · ${esc(p.sec)}</b><small>${esc(items(p))}</small></div></div>
-      <div>📍 <b>${esc(place(r))}</b>${d.test ? " " + tag("TEST", "y") : ""}</div><div>${esc(d.conName || d.byName || "")}<small>${esc(d.by === d.con || !d.conName ? "" : "sent by " + (d.byName || ""))}</small></div>
+      <div>📍 <b>${esc(place(r))}</b>${d.test ? " " + tag("TEST", "y") : ""}${t && t.urgent ? " " + tag("Urgent", "r") : ""}</div><div>${esc(d.conName || d.byName || "")}<small>${esc(d.by === d.con || !d.conName ? "" : "sent by " + (d.byName || ""))}</small></div>
       <div><div class="bars" aria-hidden="true">${[0, 1, 2, 3, 4].map((i) => `<i class="${i < at ? "d" : i === at ? "n" : ""}"></i>`).join("")}</div>${t ? esc(STEP[t.mstep]) + (r.more > 0 ? ` <span class="sub">+${r.more} more</span>` : "") : r.end ? "Finished" : "Sent"}</div>
       <div>${t ? `<b>${esc(t.toName || "")}</b><small>${esc(t.role || "")}</small>` : ""}</div><div>${t && t.due ? esc(day(t.due)) + "<small>" + time(t.due) + "</small>" : r.end ? esc(day(r.at)) : ""}</div><div>${tag(...r.tag)}</div></div>${op ? open(r) : ""}`;
   }

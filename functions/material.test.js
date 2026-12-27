@@ -55,6 +55,9 @@ const line = (n, qty) => ({ id: n, size: "", name: n, unit: "pieces", pic: "", q
 
   // Test demand: everything to the owner, and nothing is left when it is deleted.
   await demand("T1", dem(1, [line("tap", 2)], { by: "own", byName: "own", test: true })); t = await get("mt_T1_0"); assert.deepEqual([t.toUid, t.viewers, t.partNo], ["own", ["own"], "T1.1"]);
+  await demand("T2", dem(2, [line("tap", 2), line("pipe", 1)], { by: "own", byName: "own", test: true, urgent: true })); assert.equal((await get("mt_T2_0")).urgent, true);
+  await task("mt_T2_0", done({ how: "buyer" })); assert.equal((await get("mt_T2_0-buy")).urgent, true);
+  await task("mt_T2_0-buy", { urgent: false }); await task("mt_T2_0-buy", done({ ticks: { sent: v("") } })); assert.equal((await get("mt_T2_0-buy-recv")).urgent, false); assert.equal(t.urgent, false);
   await task("mt_T1_0", done({ how: "buyer", buyer: "pu" })); assert.equal((await get("mt_T1_0-buy")).toUid, "own");
   await demand("T1", null); assert.equal((await T.collection("tasks").where("demand", "==", "T1").get()).size, 0);
 

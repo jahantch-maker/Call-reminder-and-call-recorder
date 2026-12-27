@@ -234,7 +234,8 @@ object MatFlow {
         val m = t.mat!!
         val f = mutableMapOf<String, Any>("ticks.sent" to if (!on) FieldValue.delete() else mapOf("at" to System.currentTimeMillis(), "name" to me()?.name.orEmpty(), "value" to ""))
         if (m.step == "check") f["how"] = if (on) "vendor" else ""
-        TeamRepo.plotUpdate(t, f, if (on) "📦 Order sent" + if (m.vendorName.isBlank()) "" else " to ${m.vendorName}" else "Order not sent yet")
+        // Ticking and unticking leaves one line at most.
+        TeamRepo.plotUpdate(t, f, if (on) "📦 Order sent" + (if (m.vendorName.isBlank()) "" else " to ${m.vendorName}") else null) { it.startsWith("📦 Order sent") || it == "Order not sent yet" }
     }
 
     fun set(t: TeamTask, field: String, value: String) = TeamRepo.plotUpdate(t, mapOf(field to value), null)
@@ -249,6 +250,9 @@ object MatFlow {
         val list = (who as? List<*>)?.map(::str) ?: listOf(str(who))
         return all.filter { it.uid in list }.ifEmpty { all.filter { it.designation in list } }.ifEmpty { all.filter { m -> m.also.any { it in list } } }
     }
+
+    /** The store manager takes Urgent off; the steps that follow copy it from this card. */
+    fun notUrgent(t: TeamTask) = TeamRepo.plotUpdate(t, mapOf("urgent" to false), "Marked not urgent")
 
     fun toPurchaser(t: TeamTask, buyer: TeamMember?) =
         TeamRepo.plotUpdate(t, mapOf("how" to "buyer", "buyer" to buyer?.uid.orEmpty(), "ticks.sent" to FieldValue.delete()), "➜ To purchaser" + (buyer?.let { " ${it.first}" } ?: ""))

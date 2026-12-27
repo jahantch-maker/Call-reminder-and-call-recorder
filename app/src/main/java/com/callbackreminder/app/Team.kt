@@ -261,6 +261,10 @@ object Team {
     const val ADMIN = "admin"
     const val MEMBER = "member"
 
+    /** The Timeline lines a new one replaces: what [undo] picks, and the same line written in the last 10 minutes with nothing after it. */
+    fun goneLines(all: List<TaskEvent>, new: String?, now: Long, undo: (String) -> Boolean): List<TaskEvent> =
+        (all.filter { undo(it.text) } + listOfNotNull(all.maxByOrNull { it.at }?.takeIf { it.text == new && now - it.at < 600_000L })).distinct()
+
     const val HIS_DATE = "his"
     const val GIVER_DATE = "giver"
 
@@ -1236,21 +1240,25 @@ object TeamRepo {
         return if (m < 60) "${m}m" else "${m / 60}h" + if (m % 60 > 0) " ${m % 60}m" else ""
     }
 
-    private fun update(t: TeamTask, fields: Map<String, Any>, event: String?) {
+    private fun update(t: TeamTask, fields: Map<String, Any>, event: String?, undo: (String) -> Boolean = { false }) {
         if (teamId == null) return
         val all = fields.toMutableMap()
-        all["updatedAt"] = System.currentTimeMillis()
+        val now = System.currentTimeMillis()
+        all["updatedAt"] = now
+        // 27 Dec One line for one thing: an unticked box takes its line away, the same line again right after itself replaces it.
+        val gone = Team.goneLines(_tasks.value.find { it.id == t.id }?.events ?: t.events, event, now, undo)
+        if (gone.isNotEmpty()) tasksRef().document(t.id).update("events", FieldValue.arrayRemove(*gone.map { mapOf("at" to it.at, "text" to it.text) }.toTypedArray()))
         // The first deadline ever set is kept for the on-time mark; later moves only count as extensions.
         val due = fields["due"] as? Long ?: 0L
         if (t.firstDue == 0L && due > 0L && "firstDue" !in all) all["firstDue"] = due
-        if (event != null) all["events"] = FieldValue.arrayUnion(ev(event))
+        if (event != null) all["events"] = FieldValue.arrayUnion(mapOf("at" to now, "text" to event))
         // Plot ticks: held on this phone until the server has them, so an older copy of the task arriving
         // meanwhile can't put an unticked line back ticked on screen.
         val ticks = all.filterKeys { it.startsWith("ticks.") }.mapKeys { "${t.id}|${it.key}" }
         pendingTicks.putAll(ticks)
         tasksRef().document(t.id).update(all).addOnCompleteListener { ticks.forEach { (k, v) -> pendingTicks.remove(k, v) } }
         // Shown at once, before the server answers.
-        _tasks.value = _tasks.value.map { if (it.id == t.id) applyLocal(it, all, event) else it }
+        _tasks.value = _tasks.value.map { if (it.id == t.id) applyLocal(it.copy(events = it.events - gone.toSet()), all, event) else it }
     }
 
     private val pendingTicks = java.util.concurrent.ConcurrentHashMap<String, Any>()
@@ -1292,6 +1300,7 @@ object TeamRepo {
         (f["extCount"] as? Int)?.let { x = x.copy(extCount = it) }
         (f["firstDue"] as? Long)?.let { x = x.copy(firstDue = it) }
         (f["reminderAt"] as? Long)?.let { x = x.copy(reminderAt = it) }
+        (f["urgent"] as? Boolean)?.let { x = x.copy(urgent = it) }
         (f["waitAt"] as? Long)?.let { x = x.copy(waitAt = it) }
         (f["waitReason"] as? String)?.let { x = x.copy(waitReason = it) }
         (f["waitUntil"] as? Long)?.let { x = x.copy(waitUntil = it) }
@@ -1307,14 +1316,14 @@ object TeamRepo {
                 if (m == null) remove(no) else put(no, PlotTick((m["at"] as? Number)?.toLong() ?: 0L, m["name"]?.toString().orEmpty(), m["value"]?.toString().orEmpty(), m["web"]?.toString().orEmpty()))
             }
         })
-        if (event != null) x = x.copy(events = x.events + TaskEvent(System.currentTimeMillis(), event))
+        if (event != null) x = x.copy(events = x.events + TaskEvent(f["updatedAt"] as? Long ?: System.currentTimeMillis(), event))
         return x
     }
 
     private val seenWritten = mutableMapOf<String, Long>()
 
     /** Plot files: any change to a plot step (ticks, Done, Return, waiting), with its Timeline line. */
-    fun plotUpdate(t: TeamTask, fields: Map<String, Any>, event: String?) = update(t, fields, event)
+    fun plotUpdate(t: TeamTask, fields: Map<String, Any>, event: String?, undo: (String) -> Boolean = { false }) = update(t, fields, event, undo)
 
     /** Plot files: the step's due time, set on the doer's phone from his own working hours. */
     fun setPlotDue(t: TeamTask, due: Long) = update(t, mapOf("due" to due, "firstDue" to due, "deadline" to due, "dueSet" to true), null)

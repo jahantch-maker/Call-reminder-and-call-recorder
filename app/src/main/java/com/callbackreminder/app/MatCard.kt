@@ -115,6 +115,7 @@ internal fun MatTaskCard(
         person = if (m.refill) "Store" else m.house,
         personIcon = Icons.Rounded.Place,
         chips = listOfNotNull(
+            RowChip("🔴 Urgent", ChipTone.RED).takeIf { !done && tt.urgent },
             RowChip("Needed ${MatFlow.day(m.needBy)}", ChipTone.ORANGE).takeIf { !done && m.needBy > 0L && m.step in setOf("check", "buy") },
             RowChip("Bilty ${m.biltyNo}", ChipTone.MUTED).takeIf { m.step == "pay" && m.biltyNo.isNotBlank() },
             when (m.step) {
@@ -144,7 +145,7 @@ internal fun MatTaskCard(
     ) { MatPanel(tt, m, open = tt.open && !done, onDone = onTick) }
 }
 
-private enum class MatAsk { WAIT, CHANGE, CLOSE_REST, NOT_CORRECT, ASK_BUYER, PICK_BUYER }
+private enum class MatAsk { WAIT, CHANGE, CLOSE_REST, NOT_CORRECT, ASK_BUYER, PICK_BUYER, NOT_URGENT }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -306,6 +307,7 @@ private fun MatPanel(t: TeamTask, m: Mat, open: Boolean, onDone: () -> Unit) {
     FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         PlotLink(TeamUi.timelineLabel(t)) { TeamUi.openTimeline(t.id) }
         if (open && m.step in setOf("recv", "match") && buyer.isNotBlank()) PlotLink("Ask purchaser") { ask = MatAsk.ASK_BUYER }
+        if (open && m.step == "check" && t.urgent) PlotLink("Not urgent") { ask = MatAsk.NOT_URGENT }
         if (open && still > 0 && m.restClosed.isBlank()) PlotLink("Close the rest") { ask = MatAsk.CLOSE_REST }
         if (open && m.step in setOf("check", "buy", "recv", "match", "bill")) Text("Change or cancel", color = cs.error, fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
             modifier = Modifier.clickable { ask = MatAsk.CHANGE }.padding(vertical = 5.dp))
@@ -331,6 +333,12 @@ private fun MatPanel(t: TeamTask, m: Mat, open: Boolean, onDone: () -> Unit) {
             listOf("Quantity is less", "Quality is bad", "Goods not there"), "Not correct", close) { r, extras -> close(); sendExtras(t, extras); MatFlow.notCorrect(t, r.trim()) }
         MatAsk.CHANGE -> MatChange(t, m, close)
         MatAsk.ASK_BUYER -> MatAskBuyer(t, m, buyer, close)
+        MatAsk.NOT_URGENT -> AlertDialog(
+            onDismissRequest = close, title = { Text("Not urgent?") },
+            text = { Text("This card and every next step of it stop being urgent. You can't switch it back on.") },
+            confirmButton = { Button(onClick = { close(); MatFlow.notUrgent(t) }) { Text("Not urgent") } },
+            dismissButton = { TextButton(onClick = close) { Text("Cancel") } },
+        )
         MatAsk.PICK_BUYER -> MatPickBuyer(t.test, MatFlow.buyers(), close) { b -> close(); MatFlow.toPurchaser(t, b.takeUnless { t.test }); onDone() }
         null -> Unit
     }

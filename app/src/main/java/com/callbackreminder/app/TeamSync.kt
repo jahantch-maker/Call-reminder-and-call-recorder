@@ -278,7 +278,10 @@ object TeamSync {
                     )
                     recv[t.id] = made.id.toString()
                     if (t.auto) TeamLinks.putSet(c, "plotLocal", TeamLinks.set(c, "plotLocal") + made.id.toString())
+                    if (t.mat != null) TeamLinks.putSet(c, "matLocal", TeamLinks.set(c, "matLocal") + made.id.toString())
                 } else {
+                    // Material steps that came before 0.82.0 get their mark too (their own alert settings).
+                    if (t.mat != null) TeamLinks.set(c, "matLocal").let { if (local.id.toString() !in it) TeamLinks.putSet(c, "matLocal", it + local.id.toString()) }
                     // Plot files: the step's due time is its time on this phone (Overdue, Next up, the alarm).
                     if (t.auto && !local.done && t.due > 0L && local.dueAt != t.due) MyTaskStore.setDue(local.id, t.due)
                     // N11 The giver changed the wording: his copy, his search and his notification follow it.
@@ -314,7 +317,7 @@ object TeamSync {
                 tell(c, t, from, line,
                     head = (if (t.urgent) "🔴 Urgent task" else "New task") + " from $from",
                     // 28 Nov A new plot file step has its own row (Full screen by default); other tasks follow "New task".
-                    web = if (t.auto) WebRules.N_PLOT_NEW else WebRules.N_NEW_TASK,
+                    web = if (t.mat != null) (if (t.urgent) WebRules.N_MAT_NEW_URG else WebRules.N_MAT_NEW) else if (t.auto) WebRules.N_PLOT_NEW else WebRules.N_NEW_TASK,
                     plot = t.mat?.let { m -> PlotRow(t.id, t.title, "Demand ${m.partNo}", m.house, line, "From $from", mat = true) } ?: if (!t.plot) null else PlotRow(t.id, t.title,
                         listOf(if (t.plotNo.isBlank()) "" else "Plot ${t.plotNo}", t.ownerName, "Stage ${t.step.substringBefore('.')}").filter { it.isNotBlank() }.joinToString(" · "),
                         if (t.step.contains('.')) "Step ${t.step.substringAfter('.')}" else "",
