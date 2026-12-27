@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -34,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -93,6 +95,7 @@ fun SignInGateScreen() {
     val back = SignInGate.everJoined(ctx)
     var busy by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
+    var contractor by rememberSaveable { mutableStateOf(TeamRepo.contractorAsking) }
     val notInvited = user != null && msg == TeamRepo.NOT_ADDED
 
     fun signIn() {
@@ -100,7 +103,7 @@ fun SignInGateScreen() {
         busy = true
         msg = null
         scope.launch {
-            msg = if (TeamRepo.user.value != null) TeamRepo.autoJoin() else TeamRepo.signIn(act)
+            msg = if (TeamRepo.user.value?.isAnonymous == false) TeamRepo.autoJoin() else TeamRepo.signIn(act)
             busy = false
         }
     }
@@ -122,7 +125,8 @@ fun SignInGateScreen() {
                 color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 16.sp, textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(28.dp))
-            if (notInvited) {
+            if (contractor) ContractorSignIn { contractor = false }
+            else if (notInvited) {
                 Surface(shape = RoundedCornerShape(14.dp), color = Color(0xFFFFF1D6), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp)) {
                         Text("This Gmail isn't invited yet", color = Color(0xFF7A4B00), fontWeight = FontWeight.Bold)
@@ -154,7 +158,12 @@ fun SignInGateScreen() {
                     Text(it, color = MaterialTheme.colorScheme.error, fontSize = 14.sp, textAlign = TextAlign.Center)
                 }
             }
-            if (!back) {
+            if (!contractor) OutlinedButton(
+                onClick = { contractor = true }, enabled = !busy, shape = RoundedCornerShape(26.dp),
+                modifier = Modifier.padding(top = 14.dp).fillMaxWidth().heightIn(min = 52.dp),
+            ) { Text("I am a contractor", color = Brand, fontSize = 16.sp) }
+            if (contractor) Unit
+            else if (!back) {
                 Spacer(Modifier.height(24.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     HorizontalDivider(Modifier.weight(1f))
@@ -174,7 +183,7 @@ fun SignInGateScreen() {
                     fontSize = 14.sp, textAlign = TextAlign.Center)
             }
             Spacer(Modifier.height(40.dp))
-            if (!back) Text("You can sign in later from Settings.", color = MaterialTheme.colorScheme.outline, fontSize = 13.sp)
+            if (!back && !contractor) Text("You can sign in later from Settings.", color = MaterialTheme.colorScheme.outline, fontSize = 13.sp)
             Spacer(Modifier.height(12.dp))
             Text(buildAnnotatedString {
                 append("Built by ")

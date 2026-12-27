@@ -157,7 +157,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             CallbackTheme {
               androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
-                AppRoot(
+                // 27 Dec A contractor never sees the office app. Signed in without Google = a contractor, also before his row is read.
+                val signedIn by TeamRepo.user.collectAsState()
+                val teamMe by TeamRepo.me.collectAsState()
+                if (teamMe?.contractor == true || (signedIn?.isAnonymous == true && TeamRepo.teamId != null)) ContractorApp(openTabTick.intValue) { openScreens.also { openScreens = emptyList() } }
+                else AppRoot(
                     resumeKey = resumeTick.intValue,
                     openMessagesKey = openMessagesTick.intValue,
                     openTabKey = openTabTick.intValue,
@@ -176,8 +180,6 @@ class MainActivity : ComponentActivity() {
                 val mustUpdate by AppUpdate.required.collectAsState()
                 mustUpdate?.let { UpdateRequiredScreen(it) }
                 // 27 Nov (S12) The first-open sign-in screen (new installs), and Sign in only after a team phone signs out.
-                val signedIn by TeamRepo.user.collectAsState()
-                val teamMe by TeamRepo.me.collectAsState()
                 val gate by SignInGate.version.collectAsState()
                 val ctxGate = androidx.compose.ui.platform.LocalContext.current
                 if (mustUpdate == null && androidx.compose.runtime.remember(signedIn, teamMe, gate) { SignInGate.needed(ctxGate) }) SignInGateScreen()
@@ -415,7 +417,7 @@ private fun settingScreen(key: String): Int? = when (key) {
  * (the icons at the top right) and setting pages slide in over it from the right like a phone's own
  * settings app.
  */
-private object Screen {
+internal object Screen {
     const val HOME = 0
     const val QUICK_TIMES = 3
     const val SETUP = 4

@@ -19,6 +19,10 @@ service cloud.firestore {
     function appSw(t, k) { return member(t).get('perms', {}).get('app', {}).get(k, false) == true; }
     // v0.59.1 Team Performance with "how far" = everyone (an auditor, a GM outside the chart): reads everyone's phone data, view only.
     function seesAll(t) { return isActive(t) && lvl(t, 'app') != 'none' && member(t).get('perms', {}).get('portal', {}).get('appScope', 'own') == 'all'; }
+    // 27 Dec A contractor signed in with his WhatsApp number and allowed by the office: status 'contractor', never 'active', so he reads
+    // nothing of the office. He gets only what is allowed to isCon below: the item list, his demands and his own cards.
+    function isCon(t) { return isMember(t) && member(t).status == 'contractor'; }
+    function canDemand(t) { return isCon(t) || (isActive(t) && (isOwner(t) || appSw(t, 'storeDemand'))); }
     function otherMember(t, u) { return get(/databases/$(database)/documents/teams/$(t)/members/$(u)).data; }
 
     // Join codes: anyone signed in can look one up; made once with the team.
@@ -170,6 +174,17 @@ service cloud.firestore {
         // Plot files: only the owner may delete a plot step task (the web "Delete file" button: test files at once, real files after typing the plot number).
         allow delete: if signedIn() && isActive(t) && isOwner(t) && resource.data.get('plot', false) == true;
 
+        // 27 Dec Material steps (mat: true). A contractor reads and works on his own cards only. Whoever sees the Material page
+        // reads every step (test demands: the owner alone); a note from the web only touches the "last message" counters.
+        allow read: if signedIn() && isCon(t) && resource.data.toUid == me();
+        allow update: if signedIn() && isCon(t) && resource.data.toUid == me() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'seenAt',
+          'deliveredAt', 'doneAt', 'checkedAt', 'askAt', 'stuckAt', 'updatedAt', 'events', 'ticks', 'due', 'deadline', 'firstDue', 'dueSet', 'reminderAt', 'proofAt',
+          'waitAt', 'waitReason', 'waitUntil', 'waitTimed', 'waits', 'moreDue', 'moreReason', 'moreAt', 'extCount',
+          'lastMsgAt', 'lastMsgBy', 'lastMsgText', 'nBy', 'nPhoto', 'nVoice', 'msgSeen', 'played', 'msgDel']);
+        allow read: if signedIn() && resource.data.get('mat', false) == true && resource.data.test == false && portalSee(t, 'material');
+        allow update: if signedIn() && resource.data.get('mat', false) == true && resource.data.test == false && portalSee(t, 'material')
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastMsgAt', 'lastMsgBy', 'lastMsgText', 'nBy', 'nPhoto', 'helpers']);
+
         // Timeline talk: text, voice notes and photos, seen by the same people as the task.
         // Only the sender writes a message; anyone who sees it may clear old media (after 90 days).
         match /msgs/{m} {
@@ -196,6 +211,18 @@ service cloud.firestore {
           allow create: if signedIn() && portalEdit(t, 'plot') && request.resource.data.fromUid == me()
             && get(/databases/$(database)/documents/teams/$(t)/tasks/$(task)).data.get('plot', false) == true;
         }
+      }
+
+      // 27 Dec The Timeline of a material step: the contractor on his own cards, and whoever sees the Material page.
+      match /tasks/{task}/msgs/{m} {
+        function mt() { return get(/databases/$(database)/documents/teams/$(t)/tasks/$(task)).data; }
+        allow read: if signedIn() && isCon(t) && mt().toUid == me();
+        allow create: if signedIn() && isCon(t) && mt().toUid == me() && request.resource.data.fromUid == me();
+        allow update: if signedIn() && isCon(t) && mt().toUid == me()
+          && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seenBy', 'playedBy'])
+            || (resource.data.fromUid == me() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['data', 'text', 'url'])));
+        allow read: if signedIn() && portalSee(t, 'material') && mt().get('mat', false) == true && mt().get('test', false) == false;
+        allow create: if signedIn() && portalSee(t, 'material') && request.resource.data.fromUid == me() && mt().get('mat', false) == true && mt().get('test', false) == false;
       }
 
       // v0.53 Help threads (@mentions on a Timeline): the person who asked and the people he asked, nobody else.
@@ -262,7 +289,7 @@ service cloud.firestore {
       // v0.48 Late reasons, red lines and meeting steps: the owner sets them in the web app; every member reads them.
       // v0.49 designations: Team editors; reasons: Settings editors (locked 25 Nov: the reason list is edited on the web only); the rest: Settings editors.
       match /config/{doc} {
-        allow read: if signedIn() && isActive(t);
+        allow read: if signedIn() && (isActive(t) || (doc == 'store' && isCon(t)));
         allow write: if signedIn() && isActive(t) && (isOwner(t)
           || (doc == 'designations' && lvl(t, 'team') == 'edit')
           || (doc == 'reasons' && lvl(t, 'settings') == 'edit')
@@ -274,30 +301,57 @@ service cloud.firestore {
         // config/plotsteps (Plot files rules and timing) is written by the owner only (isOwner above).
       }
 
-      // 27 Dec Store demands. A contractor (switch "New demand on his phone") sends his own, numbered one after the other from
-      // 1000; the number, the demand and its photos are saved together or not at all. Only he and the owner read them.
+      // 27 Dec Store demands. A contractor (or a member with "New demand on his phone") sends his own, numbered one after the other
+      // from 1000; the number, the demand and its photos are saved together or not at all. The owner's test demands are T1, T2…
+      // The cloud (functions/material.js) opens the tasks and keeps the parts' status; he may only ask for a change (chg).
       match /demands/{d} {
-        allow read: if signedIn() && isActive(t) && (resource.data.by == me() || isOwner(t));
-        allow create: if signedIn() && isActive(t) && (isOwner(t) || appSw(t, 'storeDemand')) && request.resource.data.by == me()
-          && d == string(request.resource.data.no)
-          && getAfter(/databases/$(database)/documents/teams/$(t)/demandNo/n).data.n == request.resource.data.no;
+        function mine() { return resource.data.by == me() || resource.data.get('con', '') == me(); }
+        allow read: if signedIn() && ((isCon(t) && mine()) || (isActive(t) && (mine() || isOwner(t))));
+        allow read: if signedIn() && resource.data.test == false && portalSee(t, 'material');
+        allow create: if signedIn() && canDemand(t) && request.resource.data.by == me() && !('opened' in request.resource.data)
+          && (request.resource.data.get('test', false) == true
+            ? isOwner(t) && d == 'T' + string(request.resource.data.no) && getAfter(/databases/$(database)/documents/teams/$(t)/demandNo/t).data.n == request.resource.data.no
+            : d == string(request.resource.data.no) && getAfter(/databases/$(database)/documents/teams/$(t)/demandNo/n).data.n == request.resource.data.no);
+        allow update: if signedIn() && (isCon(t) || isActive(t)) && mine() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['chg']);
+        // A test demand, or one from before the store tasks existed: the owner deletes it, the cloud removes its tasks and photos.
+        allow delete: if signedIn() && isActive(t) && isOwner(t) && (resource.data.get('test', false) == true || !('opened' in resource.data));
         match /photos/{p} {
-          allow read: if signedIn() && isActive(t) && (isOwner(t) || get(/databases/$(database)/documents/teams/$(t)/demands/$(d)).data.by == me());
-          allow create: if signedIn() && isActive(t) && !exists(/databases/$(database)/documents/teams/$(t)/demands/$(d))
+          allow read: if signedIn() && (isActive(t) || (isCon(t) && me() in [get(/databases/$(database)/documents/teams/$(t)/demands/$(d)).data.by, get(/databases/$(database)/documents/teams/$(t)/demands/$(d)).data.get('con', '')]));
+          allow create: if signedIn() && canDemand(t) && !exists(/databases/$(database)/documents/teams/$(t)/demands/$(d))
             && getAfter(/databases/$(database)/documents/teams/$(t)/demands/$(d)).data.by == me();
         }
       }
       match /demandNo/{x} {
-        allow read: if signedIn() && isActive(t) && (isOwner(t) || appSw(t, 'storeDemand'));
-        allow create: if signedIn() && isActive(t) && (isOwner(t) || appSw(t, 'storeDemand')) && x == 'n' && request.resource.data.n == 1000
-          && existsAfter(/databases/$(database)/documents/teams/$(t)/demands/$(string(request.resource.data.n)));
-        allow update: if signedIn() && isActive(t) && (isOwner(t) || appSw(t, 'storeDemand')) && request.resource.data.n == resource.data.n + 1
-          && existsAfter(/databases/$(database)/documents/teams/$(t)/demands/$(string(request.resource.data.n)));
+        function first() { return x == 'n' ? 1000 : 1; }
+        function its() { return /databases/$(database)/documents/teams/$(t)/demands/$((x == 'n' ? '' : 'T') + string(request.resource.data.n)); }
+        allow read: if signedIn() && canDemand(t);
+        allow create: if signedIn() && canDemand(t) && (x == 'n' || (x == 't' && isOwner(t))) && request.resource.data.n == first() && existsAfter(its());
+        allow update: if signedIn() && canDemand(t) && (x == 'n' || (x == 't' && isOwner(t))) && request.resource.data.n == resource.data.n + 1 && existsAfter(its());
       }
       // Pictures of store items added on the website (the list itself is config/store).
       match /storePics/{p} {
-        allow read: if signedIn() && isActive(t);
+        allow read: if signedIn() && (isActive(t) || isCon(t));
         allow write: if signedIn() && isActive(t) && isOwner(t);
+      }
+      // Vendors (website Settings › Material). A new one typed on a phone joins the list marked New until the owner checks it.
+      match /vendors/{v} {
+        allow read: if signedIn() && isActive(t);
+        allow create: if signedIn() && isActive(t) && (isOwner(t) || (request.resource.data.by == me() && request.resource.data.isNew == true));
+        allow update, delete: if signedIn() && isActive(t) && isOwner(t);
+      }
+      // Contractors: name, WhatsApp number, locations, and the phone that signed in (uid, written by the cloud).
+      match /contractors/{c} {
+        allow read: if signedIn() && (isActive(t) || (isCon(t) && resource.data.get('uid', '') == me()));
+        allow create: if signedIn() && portalEdit(t, 'contractors') && !('uid' in request.resource.data);
+        allow update: if signedIn() && portalEdit(t, 'contractors') && request.resource.data.get('uid', '') == resource.data.get('uid', '');
+        allow delete: if signedIn() && portalEdit(t, 'contractors');
+      }
+      // His sign-in: he writes his number, the cloud looks it up and waits (res) for the office's answer on the website (ans).
+      match /conIn/{u} {
+        allow read: if signedIn() && (u == me() || portalEdit(t, 'contractors'));
+        allow create, update: if signedIn() && u == me() && request.resource.data.keys().hasOnly(['wa', 'at'])
+          && request.resource.data.wa is string && request.resource.data.wa.size() < 20 && request.resource.data.at is number;
+        allow update: if signedIn() && portalEdit(t, 'contractors') && resource.data.get('res', '') == 'wait' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ans']);
       }
 
       // 6 Dec Announcements (📢 on the website, top card on the phone's Home). Every active member reads them (the phone shows

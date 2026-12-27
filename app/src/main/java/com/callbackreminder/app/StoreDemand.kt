@@ -6,6 +6,8 @@ import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.google.firebase.firestore.Blob
+import com.google.firebase.firestore.DocumentReference
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.Source
@@ -21,7 +23,7 @@ import java.io.File
 import java.util.UUID
 
 /*
- * Store demands (construction material): a contractor fills a cart like an online shop and sends it for one house.
+ * Store demands (construction material): a contractor fills a cart like an online shop and sends it for one location.
  * The list of items comes from the website (Settings › Store items):
  *   teams/{t}/config/store: houses [names], depts [{ id, n, ur, c (#colour), pic, secs [{ id, n, ur, pic, items [{ id, n, ur, u (unit), s [sizes], site, pic }] }] }]
  *   teams/{t}/storePics/{id}: b (a picture added on the website). Any other picture name is a file of web/storeitems, built into the app.
@@ -44,15 +46,28 @@ object StoreDemand {
         val key get() = "$id|$size"
     }
 
-    data class Part(val no: String, val section: String, val site: Boolean, val status: String, val lines: List<Line>)
-    data class Demand(val no: Long, val house: String, val needBy: Long, val parts: List<Part>)
+    /** [held]: lines he can't change any more (in stock, ordered or with the purchaser). [news]: the newest thing the store said about it. */
+    data class Part(val no: String, val section: String, val site: Boolean, val status: String, val lines: List<Line>, val held: Set<Int> = emptySet(), val news: String = "")
+    data class Demand(val no: Long, val house: String, val needBy: Long, val parts: List<Part>, val id: String = "$no", val test: Boolean = false, val refill: Boolean = false)
 
     const val MAX_QTY = 99_999
     const val OTHER = "Other items"
-    val SITE_STEPS = listOf("sent" to "Sent", "ordered" to "Ordered", "atsite" to "At your site", "received" to "Received")
-    val STORE_STEPS = listOf("sent" to "Sent", "checking" to "Checking", "ready" to "Come and collect", "collected" to "Collected")
+    const val REFILL = "Store (refill)"
 
-    fun canOpen(me: TeamMember?): Boolean = me != null && me.active && me.can("storeDemand", false)
+    /** The four steps he sees; the third says what really happens now (functions/material.js partStatus). */
+    fun steps(p: Part, refill: Boolean): Pair<List<String>, Int> = when {
+        refill -> listOf("Sent", if (p.status == "buyer") "With purchaser" else "Ordering", "Ordered", "In store") to when (p.status) { "sent" -> 0; "checking", "buyer" -> 1; "ordered" -> 2; else -> 3 }
+        p.site -> listOf("Sent", if (p.status == "buyer") "With purchaser" else "Checking", "Ordered", "Received") to when (p.status) { "sent" -> 0; "checking", "buyer" -> 1; "ordered" -> 2; else -> 3 }
+        else -> listOf("Sent", when (p.status) { "buyer" -> "With purchaser"; "ordered" -> "Ordered"; else -> "Checking" }, "Come and collect", "Collected") to
+            when (p.status) { "sent" -> 0; "checking", "buyer", "ordered" -> 1; "ready" -> 2; else -> 3 }
+    }
+
+    fun canOpen(me: TeamMember?): Boolean = me != null && (me.contractor || (me.active && me.can("storeDemand", false)))
+    /** The store manager orders for the store itself (L15); the owner can too. */
+    fun canRefill(me: TeamMember?): Boolean = me != null && me.active && (me.role == Team.OWNER || me.does("Store manager"))
+
+    /** A contractor sees only his own locations (set on the website); everyone else sees all. */
+    val myLocs = MutableStateFlow<List<String>?>(null)
 
     // ---------------------------------------------------------------- the list of items
     private fun str(v: Any?) = v?.toString().orEmpty()
@@ -86,6 +101,13 @@ object StoreDemand {
         if (_catalogue.value == null) _catalogue.value = default(c)
         return TeamRepo.teamRef()?.collection("config")?.document("store")?.healingListener { s, _ ->
             if (s != null && s.exists()) _catalogue.value = catalogueOf(s.data.orEmpty())
+        }
+    }
+
+    fun listenLocs(): ListenerRegistration? {
+        val me = TeamRepo.me.value?.takeIf { it.contractor } ?: run { myLocs.value = null; return null }
+        return TeamRepo.teamRef()?.collection("contractors")?.whereEqualTo("uid", me.uid)?.healingListener { s, _ ->
+            if (s != null) myLocs.value = s.documents.flatMap { strs(it.get("locs")) }.distinct()
         }
     }
 
@@ -136,14 +158,23 @@ object StoreDemand {
                     val d = runCatching { ref.get(Source.CACHE).await() }.getOrNull()?.takeIf { it.exists() } ?: ref.get().await()
                     d.getBlob("b")!!.toBytes()
                 }
+                // An item he added by photo: "d_1000_0" = photo 0 of demand 1000.
+                key.startsWith("d_") -> key.drop(2).let { photo(it.substringBeforeLast('_'), it.substringAfterLast('_').toInt())!! }
                 else -> c.assets.open("$key.webp").use { it.readBytes() }
             }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size).asImageBitmap().also { pics.put(key, it) }
         }.getOrNull()
     }
 
+    /** One photo (or the voice note) kept with a demand. */
+    suspend fun photo(demand: String, i: Int): ByteArray? = runCatching {
+        val ref = TeamRepo.teamRef()!!.collection("demands").document(demand).collection("photos").document("$i")
+        val d = runCatching { ref.get(Source.CACHE).await() }.getOrNull()?.takeIf { it.exists() } ?: ref.get().await()
+        d.getBlob("b")?.toBytes()
+    }.getOrNull()
+
     // ---------------------------------------------------------------- the cart (kept when the app closes)
-    data class Cart(val lines: List<Line> = emptyList(), val house: String = "", val note: String = "", val notePhotos: List<String> = emptyList())
+    data class Cart(val lines: List<Line> = emptyList(), val house: String = "", val note: String = "", val notePhotos: List<String> = emptyList(), val voice: String = "", val voiceMs: Long = 0L)
 
     private val _cart = MutableStateFlow(Cart())
     val cart: StateFlow<Cart> = _cart.asStateFlow()
@@ -157,7 +188,7 @@ object StoreDemand {
         loaded = true
         runCatching {
             val o = plain(JSONObject(prefs(c).getString("cart", null) ?: return)) as Map<*, *>
-            _cart.value = Cart(maps(o["lines"]).map(::lineOf), str(o["house"]), str(o["note"]), strs(o["photos"]))
+            _cart.value = Cart(maps(o["lines"]).map(::lineOf), str(o["house"]), str(o["note"]), strs(o["photos"]), str(o["voice"]), (o["voiceMs"] as? Number)?.toLong() ?: 0L)
         }
     }
 
@@ -175,7 +206,7 @@ object StoreDemand {
         _cart.value = new
         prefs(c).edit().putString("cart", JSONObject()
             .put("lines", JSONArray(new.lines.map { JSONObject(saved(it) + ("photo" to it.photo)) }))
-            .put("house", new.house).put("note", new.note).put("photos", JSONArray(new.notePhotos)).toString()).apply()
+            .put("house", new.house).put("note", new.note).put("photos", JSONArray(new.notePhotos)).put("voice", new.voice).put("voiceMs", new.voiceMs).toString()).apply()
     }
 
     fun line(section: Section, item: Item, size: String) = Line(item.id, size, item.name, item.ur, item.unit, section.name, item.site, item.pic, 0)
@@ -198,6 +229,13 @@ object StoreDemand {
     fun keepPhoto(c: Context, bytes: ByteArray): String = "f_${UUID.randomUUID()}.jpg".also { file(c, it).writeBytes(bytes) }
     fun dropPhoto(c: Context, name: String) { edit(c) { it.copy(notePhotos = it.notePhotos - name) }; file(c, name).delete() }
 
+    fun setVoice(c: Context, bytes: ByteArray?, ms: Long = 0L) {
+        _cart.value.voice.takeIf { it.isNotEmpty() }?.let { file(c, it).delete() }
+        val name = bytes?.let { b -> "f_${UUID.randomUUID()}.voice".also { file(c, it).writeBytes(b) } }.orEmpty()
+        edit(c) { it.copy(voice = name, voiceMs = ms) }
+    }
+    fun voice(c: Context): ByteArray? = _cart.value.voice.takeIf { it.isNotEmpty() }?.let { runCatching { file(c, it).readBytes() }.getOrNull() }
+
     fun addOther(c: Context, name: String, qty: Int, photo: String) =
         setQty(c, Line("other-${UUID.randomUUID()}", "", name.trim().ifEmpty { "Item in the photo" }, "", "pieces", OTHER, false, photo, 0, photo), qty)
 
@@ -206,49 +244,97 @@ object StoreDemand {
     fun partsOf(lines: List<Line>): List<List<Line>> = lines.groupBy { it.section to it.site }.values.toList()
 
     /** Saves the cart as one demand and empties it. Needs internet, because the number is the next one of the whole office. */
-    suspend fun send(c: Context, needBy: Long): Long {
+    suspend fun send(c: Context, needBy: Long, test: Boolean = false): String {
         val team = TeamRepo.teamRef() ?: error("Sign in to the team first.")
         val me = TeamRepo.me.value ?: error("Sign in to the team first.")
         val cart = _cart.value
         val photos = mutableListOf<ByteArray>()
         fun add(name: String): Int? = name.takeIf { it.isNotEmpty() }?.let { runCatching { file(c, it).readBytes() }.getOrNull() }?.let { photos += it; photos.size - 1 }
-        val (parts, note) = withContext(Dispatchers.IO) {
-            partsOf(cart.lines).map { ls ->
+        val refill = cart.house == REFILL
+        val (body, voice) = withContext(Dispatchers.IO) {
+            // One list for all photos; the voice note is the last of them.
+            val parts = partsOf(if (refill) cart.lines.map { it.copy(site = false) } else cart.lines).map { ls ->
                 mapOf("sec" to ls[0].section, "site" to ls[0].site, "status" to "sent", "lines" to ls.map { l ->
                     val p = add(l.photo)
                     (if (l.photo.isEmpty()) saved(l) else saved(l) + ("pic" to "")) + (if (p == null) emptyMap<String, Any>() else mapOf<String, Any>("photo" to p))
                 })
-            } to cart.notePhotos.mapNotNull { add(it) }
+            }
+            (parts to cart.notePhotos.mapNotNull { add(it) }) to add(cart.voice)
         }
-        val counter = team.collection("demandNo").document("n")
+        val (parts, note) = body
+        val counter = team.collection("demandNo").document(if (test) "t" else "n")
         val no = FirebaseFirestore.getInstance().runTransaction { t ->
-            val n = (t.get(counter).getLong("n") ?: 999L) + 1
-            val ref = team.collection("demands").document(n.toString())
+            val n = (t.get(counter).getLong("n") ?: if (test) 0L else 999L) + 1
+            val id = if (test) "T$n" else "$n"
+            val ref = team.collection("demands").document(id)
             t.set(counter, mapOf("n" to n))
             t.set(ref, mapOf(
-                "no" to n, "house" to cart.house, "by" to me.uid, "byName" to me.name, "at" to System.currentTimeMillis(),
+                "no" to n, "test" to test, "refill" to refill, "con" to me.uid, "house" to (if (refill) "" else cart.house), "by" to me.uid, "byName" to me.name, "at" to System.currentTimeMillis(),
                 "needBy" to needBy, "note" to cart.note.trim(), "notePhotos" to note, "parts" to parts,
-            ))
+            ) + (if (voice == null) emptyMap() else mapOf("voice" to mapOf("i" to voice, "ms" to cart.voiceMs))))
             photos.forEachIndexed { i, b -> t.set(ref.collection("photos").document(i.toString()), mapOf("b" to Blob.fromBytes(b))) }
-            n
+            id
         }.await()
         edit(c) { Cart(house = it.house) }
-        (cart.lines.map { it.photo } + cart.notePhotos).filter { it.isNotEmpty() }.forEach { file(c, it).delete() }
+        (cart.lines.map { it.photo } + cart.notePhotos + cart.voice).filter { it.isNotEmpty() }.forEach { file(c, it).delete() }
         return no
     }
 
     val mine = MutableStateFlow<List<Demand>>(emptyList())
 
+    private var sentByMe = emptyList<Demand>()
+    private var forMe = emptyList<Demand>()
+
+    /** The demands he sent and the ones the office sent for his location (L15). */
     fun listenMine(): ListenerRegistration? {
         val me = TeamRepo.me.value?.uid ?: return null
-        return TeamRepo.teamRef()?.collection("demands")?.whereEqualTo("by", me)?.healingListener { s, _ ->
-            s ?: return@healingListener
-            mine.value = s.documents.map { d ->
-                val no = d.getLong("no") ?: 0L
-                Demand(no, d.getString("house").orEmpty(), d.getLong("needBy") ?: 0L, maps(d.get("parts")).mapIndexed { i, p ->
-                    Part("$no.${i + 1}", str(p["sec"]), p["site"] == true, str(p["status"]), maps(p["lines"]).map(::lineOf))
-                })
-            }.sortedByDescending { it.no }
+        val col = TeamRepo.teamRef()?.collection("demands") ?: return null
+        fun show() { mine.value = (sentByMe + forMe).distinctBy { it.id }.sortedWith(compareByDescending<Demand> { it.test }.thenByDescending { it.no }) }
+        val a = col.whereEqualTo("by", me).healingListener { s, _ -> if (s != null) { sentByMe = s.documents.map(::demandOf); show() } }
+        val b = col.whereEqualTo("con", me).healingListener { s, _ -> if (s != null) { forMe = s.documents.map(::demandOf); show() } }
+        return ListenerRegistration { a.remove(); b.remove() }
+    }
+
+    fun demandOf(d: DocumentSnapshot): Demand {
+        val no = d.getLong("no") ?: 0L
+        val test = d.getBoolean("test") == true
+        val news = maps(d.get("news"))
+        return Demand(no, d.getString("house").orEmpty(), d.getLong("needBy") ?: 0L, maps(d.get("parts")).mapIndexed { i, p ->
+            Part("${d.id}.${i + 1}", str(p["sec"]), p["site"] == true, str(p["status"]), maps(p["lines"]).map(::lineOf),
+                (p["held"] as? List<*>)?.mapNotNull { (it as? Number)?.toInt() }?.toSet() ?: maps(p["lines"]).indices.toSet(),
+                news.lastOrNull { (it["pi"] as? Number)?.toInt() == i }?.let { str(it["text"]).removePrefix("${str(p["sec"])}: ") }.orEmpty())
+        }, d.id, test, d.getBoolean("refill") == true)
+    }
+
+    /** He changes or cancels (0) a line himself while the store hasn't marked it yet (L16); the cloud does it and says so. */
+    fun change(d: Demand, part: Int, line: Int, to: Int, reason: String) {
+        TeamRepo.teamRef()?.collection("demands")?.document(d.id)
+            ?.update("chg", mapOf("at" to System.currentTimeMillis(), "pi" to part, "k" to line, "to" to to, "reason" to reason))
+            ?.addOnFailureListener { CrashLog.record(TeamRepo.ctx(), it, "Demand change") }
+    }
+
+    /** A test demand goes with all its cards (the cloud removes them). */
+    fun deleteTest(d: Demand) {
+        if (d.test) TeamRepo.teamRef()?.collection("demands")?.document(d.id)?.delete()?.addOnFailureListener { CrashLog.record(TeamRepo.ctx(), it, "Test demand") }
+    }
+
+    // ---------------------------------------------------------------- news for the contractor ("ready, come and collect")
+    fun listenNews(c: Context, team: DocumentReference, me: String): ListenerRegistration =
+        team.collection("demands").whereEqualTo("con", me).healingListener { s, _ -> if (s != null && !s.metadata.isFromCache) tellNews(c, s.documents) }
+
+    /** One notification for each new line, once (the listener and the 15-minute check share the mark). */
+    @Synchronized
+    fun tellNews(c: Context, docs: List<DocumentSnapshot>) {
+        val p = prefs(c)
+        val seen = p.getLong("news", 0L)
+        val now = System.currentTimeMillis()
+        val new = docs.filter { it.getBoolean("test") != true }.flatMap { d -> maps(d.get("news")).map { Triple(d, (it["at"] as? Number)?.toLong() ?: 0L, str(it["text"])) } }
+            // A phone that just signed in hears only what is new from now on.
+            .filter { it.second > if (seen == 0L) now - 60_000L else seen }.sortedBy { it.second }
+        if (new.isEmpty()) { if (seen == 0L) p.edit().putLong("news", now).apply(); return }
+        p.edit().putLong("news", new.last().second).apply()
+        new.forEach { (d, at, text) ->
+            TeamSync.notify(c, "demand:${d.id}:$at", "${d.getString("house").orEmpty()} · Demand ${d.id}", text, mine = null, open = TeamSync.Open.CARD, web = WebRules.N_NEW_TASK, style = WebRules.NORMAL, timed = true)
         }
     }
 }

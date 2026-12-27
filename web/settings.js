@@ -26,7 +26,7 @@
     const d = (S.stDirty[tab] = S.stDirty[tab] || {});
     const show = () => { const n = Object.keys(d).length; bar.classList.toggle("on", n > 0); root.querySelector("#stsn").textContent = n + (n === 1 ? " change" : " changes") + " not saved yet"; };
     root.querySelectorAll("[data-st]").forEach((i) => {
-      const k = i.dataset.st, row = i.closest(".st-f,.rrow");
+      const k = i.dataset.st, row = i.closest(".st-f,.rrow,.mtp");
       if (k in d) { i.value = d[k]; if (row) row.classList.add("chg"); }
       const was = i.defaultValue !== undefined && i.tagName === "INPUT" ? i.defaultValue : [...i.options].find((o) => o.defaultSelected)?.value;
       i.addEventListener("input", () => { if (i.value === was) delete d[k]; else d[k] = i.value; if (row) row.classList.toggle("chg", k in d); show(); });
@@ -50,24 +50,13 @@
       ${num("tpwa", c.wA, "Inside tasks: Assigned to him", "%", "Tasks given to him by others, plot file steps too. The three inside weights should add up to 100. A type with no tasks in the period gives its weight to the other two. Example: 40.")}${num("tpwf", c.wF, "Inside tasks: Follow-ups", "%", "His follow-ups, and the tasks he gave team members (team work he must follow up). Example: 40.")}${num("tpwm", c.wM, "Inside tasks: My tasks", "%", "His own My tasks. Example: 20.")}
       ${num("tpred", c.redBelow, "Red row when the score is under", "%", "A person's row turns red on Team Performance when the score is under this. Example: 70 = a score of 69 shows red.")}${num("tpweak", c.weakDay, "Red dossier day when under", "%", "A day on the dossier calendar turns red when less than this share of that day's dossier tasks was ticked.")}
       ${RB.stSwitch("rank", "Show positions (1st, 2nd, 3rd)", "On: each person's position (★1st, ★2nd, 3rd…) shows next to the score on Team Performance, its person list and the meeting step. Off: only the score % shows. People with nothing done or due in the period never get a position.", 'data-tpranks="1"', c.ranks)}</div>
-      <div class="card st-card"><h4 class="st-h">Points · <span>a change counts from the day you save it</span></h4>
-      ${num("tpp_on", P.on, "Done on time", "points", "Points for a task done by midnight of its due day (plus the extra days below). Older tasks keep the points of their time. Example: 10.")}
-      ${num("tpp_d1", P.d1, "Late: up to", "working days", "First step of the late scale. Example: 1 = done 1 working day late gets the points below.")}${num("tpp_l1", P.l1, "Late points, first step", "points", "Example: +5 for a task done 1 working day late.")}
-      ${num("tpp_d2", P.d2, "Late: then up to", "working days", "Second step. Example: 3 = done 2 or 3 working days late.")}${num("tpp_l2", P.l2, "Late points, second step", "points", "Example: +2 for 2-3 working days late.")}
-      ${num("tpp_d3", P.d3, "Late: then up to", "working days", "Third step. Example: 7 = done 4 to 7 working days late. More than this is the last step.")}${num("tpp_l3", P.l3, "Late points, third step", "points", "Example: 0 for 4-7 working days late.")}${num("tpp_l4", P.l4, "Late points, more than that", "points", "Example: -5 for 8 or more working days late.")}
-      ${num("tpp_over", P.over, "Overdue points, first step, or dossier Not done", "points", "A task whose date has passed and is still not done (it becomes Late done once done), overdue up to the days below; also a dossier task not done by its last day. Example: -5.")}
-      ${num("tpp_od1", P.od1, "Overdue: up to", "working days", "First step of the overdue scale. Example: 7 = a task 1 to 7 working days overdue gets the first-step points above.")}
-      ${num("tpp_od2", P.od2, "Overdue: then up to", "working days", "Second step. Example: 14 = 8 to 14 working days overdue gets the points below. More than this is the last step.")}${num("tpp_o2", P.o2, "Overdue points, second step", "points", "Example: -8 for 8-14 working days overdue, so old overdue work hurts more and finishing it always helps.")}${num("tpp_o3", P.o3, "Overdue points, more than that", "points", "Example: -10 for 15 or more working days overdue.")}
-      ${num("tpp_nodate", P.nodate, "No date", "points", "A task that never had a date, open longer than the No date days below. Example: -3.")}
-      ${num("tpp_moved", P.moved, "Moved many times: extra", "points", "Added on top for a task whose date was moved at least the Moved list times below. Example: -2, so a late task moved 3 times gets its late points minus 2.")}
-      ${num("tpallow", c.allow, "Extra days before a task counts late", "days", "Working days after the due day before a task counts late (off days and holidays are skipped). 0 = done by midnight of its due day is on time. 1 = by midnight of the next working day. For My tasks, Follow-ups, assigned tasks and daily dossier; not plot file steps (they keep their SOP time) and not weekly or monthly dossier (they use Extra days to finish). Counts from the day you save it.")}</div>
       <div class="card st-card"><h4 class="st-h">Extra days to finish a missed dossier task</h4>
       ${num("tpx_w", X.w, "Weekly", "working days", "A missed weekly dossier task stays in Today with a red 1 day late / 2 days late / Last day chip for this many working days, and still rings. Ticked then = Late done. Never into the next copy. 0 = Not done the same day. Example: 4.")}
       ${num("tpx_w2", X.w2, "Every 2 weeks", "working days", "The same for a task every 2 weeks. Example: 4.")}${num("tpx_w34", X.w34, "Every 3-4 weeks", "working days", "The same for a task every 3 or 4 weeks. Example: 4.")}
       ${num("tpx_m", X.m, "Monthly", "working days", "The same for a monthly task. Example: 5. Daily tasks get none.")}</div>
       <div class="card st-card"><h4 class="st-h">Lists</h4>
-      ${num("tpgrace", c.grace, "No date counts after", "days", "A task with no date for longer than this")}${num("tpolder", c.older, "Oldest overdue list shows tasks over", "days", "The Oldest overdue list shows only tasks overdue for more days than this.")}
-      ${num("tpmoved", c.movedN, "Moved list: date moved at least", "times", "A task shows in the Moved list once its date was moved this many times or more.")}${num("tpoldn", c.oldOverN, "Oldest overdue: rows before Show all", "rows", "How many tasks the Oldest overdue list shows before a Show all link.")}${num("tpneedn", c.needsN, "Needs help: people shown", "people", "How many people with the lowest score the Needs help box shows.")}
+      ${num("tpolder", c.older, "Oldest overdue list shows tasks over", "days", "The Oldest overdue list shows only tasks overdue for more days than this.")}
+      ${num("tpoldn", c.oldOverN, "Oldest overdue: rows before Show all", "rows", "How many tasks the Oldest overdue list shows before a Show all link.")}${num("tpneedn", c.needsN, "Needs help: people shown", "people", "How many people with the lowest score the Needs help box shows.")}
       ${num("tpweeks", c.weeks, "Score line shows the last", "weeks", "How many weeks back the score line (week by week) goes.")}
       ${RB.stField("Period when the page opens", "The time span Team Performance shows when it first opens. You can still change it on the page.", `<select id="tpperiod" data-st="tpperiod" aria-label="Period when the page opens">${RB.tp.PERIODS.map(([k, l]) => `<option value="${k}" ${c.period === k ? "selected" : ""}>${l}</option>`).join("")}</select>`)}
       <button class="edit-only st-hidden" id="tpsave" data-st-save="1">Save</button></div>
@@ -76,6 +65,22 @@
       <div class="card st-card"><h4 class="st-h">Hide people · <span>ticked people are left out (for example the owner or a driver)</span></h4>
       <div class="st-tk">${ppl.map((m) => `<label class="${c.hidden.includes(m.uid) ? "on" : ""}"><input type="checkbox" data-tphide="${esc(m.uid)}" ${c.hidden.includes(m.uid) ? "checked" : ""}>${RB.lineIcon("user")}${esc(RB.first(m.name))}</label>`).join("")}</div></div>
       <div class="card st-card"><div class="tp-box"><b>How the numbers work</b><div class="hint" style="line-height:1.6;margin-top:4px">· Every counted task gets points (see Points). <b>Tasks %</b> = points ÷ (tasks × ${P.on}), never below 0, for Assigned, Follow-ups and My tasks, mixed by the inside weights. The first due date counts; moving a date later doesn't reset it.<br>· A team task done late with an outside reason (material, payment, client) waits for the giver: Accept = on time, Reject = late.<br>· Tasks given by a manager use their current deadline, because only the giver or a manager can change it.<br>· <b>Dossier %</b> = the same points over the dossier days: on its day, late in its extra days, or Not done. A reason the manager accepted counts nowhere. Today never pulls it down until the day ends. No dossier counts as 0.<br>· <b>Score</b> = both together by the weights above; the rank always follows the score.<br>· The week starts on Saturday. Weekly off days come from each person's timetable, holidays from Settings › Holidays.</div></div></div></div>`;
+  }
+
+  /** 27 Dec (L27, L31) Points on its own page: each box says when, and how many points for it. Same numbers as before (config/meeting.perf). */
+  function pointsHtml() {
+    const c = RB.tp.cfg(), P = c.pts, nb = (id, v, l) => `<input type="number" id="${id}" data-st="${id}" value="${v}" aria-label="${esc(l)}">`;
+    const row = (cl, when, id, v, l, sub) => `<div class="mtp ${cl}">${when}<span class="pt"><span>gets</span>${nb(id, v, l)}<span>points</span></span>${sub || ""}</div>`;
+    const box = (dot, t, inf, d, rows) => `<div class="card st-card ptb"><h4><i style="background:${dot}"></i>${t}${RB.stInfo(inf)}</h4><p>${d}</p>${rows}</div>`;
+    return `<div class="stcols">${box("#3C9B5F", "Done on time", "Points for a task done by midnight of its due day. Extra days allowed: working days after the due day that still count as on time (off days and holidays are skipped). Example: 0 = the due day only; 1 = also by midnight of the next working day. They work for My tasks, Follow-ups, assigned tasks and daily dossier; not for plot file steps, and not for weekly or monthly dossier (they use Extra days to finish in Team Performance).", "Done by midnight of the due day.",
+        row("g", "On the due day", "tpp_on", P.on, "Points, done on time") + `<div class="mtp g">Extra days allowed ${nb("tpallow", c.allow, "Extra days allowed")} <span>working days, still on time</span></div>`)}
+      ${box("#9A9DA6", "Other", "No date: a task that never had a date and is open longer than these days. Example: over 5 days = -3. Date moved: added on top of the task's other points when its date was moved at least this many times. Example: 3 times = -2, so a task done late and moved 3 times gets its late points minus 2. The same two numbers decide the No date and Moved lists on Team Performance.", "Small minus points.",
+        row("n", `No date for over ${nb("tpgrace", c.grace, "No date, days")} <span>days</span>`, "tpp_nodate", P.nodate, "Points, no date") + row("n", `Date moved ${nb("tpmoved", c.movedN, "Date moved, times")} <span>times or more</span>`, "tpp_moved", P.moved, "Points, date moved"))}
+      ${box("#E0A33A", "Late done", "The task is finished, but after its due day. Only working days count (off days and holidays are skipped). The later, the fewer points. Example: due Saturday, done Monday with Sunday working = 2 days late.", "Finished, but after the due day. Working days only.",
+        row("g", `1 to ${nb("tpp_d1", P.d1, "Late step 1, days")} <span>days late</span>`, "tpp_l1", P.l1, "Points, late step 1") + row("y", `then up to ${nb("tpp_d2", P.d2, "Late step 2, days")} <span>days late</span>`, "tpp_l2", P.l2, "Points, late step 2") + row("o", `then up to ${nb("tpp_d3", P.d3, "Late step 3, days")} <span>days late</span>`, "tpp_l3", P.l3, "Points, late step 3") + row("r", "Later than that", "tpp_l4", P.l4, "Points, later than that"))}
+      ${box("#D9534F", "Overdue", "The due day has passed and the task is still not done. Working days only. When he finishes it, it becomes Late done and gets those points instead, so finishing old work always helps. The first line also counts for a dossier task that was not done.", "Still not done. Working days only.",
+        row("y", `1 to ${nb("tpp_od1", P.od1, "Overdue step 1, days")} <span>days overdue</span>`, "tpp_over", P.over, "Points, overdue step 1") + row("o", `then up to ${nb("tpp_od2", P.od2, "Overdue step 2, days")} <span>days overdue</span>`, "tpp_o2", P.o2, "Points, overdue step 2") + row("r", "More than that", "tpp_o3", P.o3, "Points, more than that") + '<p>The first line also counts for a dossier task that was not done.</p>')}
+      <button class="edit-only st-hidden" id="tpsave" data-st-save="1">Save</button></div>`;
   }
 
   // ------------------------------------------------------------------ Holidays (office closed days; locked 25 Nov: Import Pakistan holidays,
@@ -198,9 +203,9 @@
   }, 700);
   // Left menu (J1): [group, [[tab, label, icon, one line shown under the big name]]]. Only tabs this person may open show.
   const GROUPS = [
-    ["Team work", [["red", "Red lines", "red", "When a number on the Meetings screens turns red."], ["ranking", "Ranking", "rank", "One fair score and rank for the team."], ["perf", "Team Performance", "chart", "These numbers decide how Team Performance counts and colours. Changes show for everyone at once."]]],
+    ["Team work", [["red", "Red lines", "red", "When a number on the Meetings screens turns red."], ["ranking", "Ranking", "rank", "One fair score and rank for the team."], ["perf", "Team Performance", "chart", "These numbers decide how Team Performance counts and colours. Changes show for everyone at once."], ["points", "Points", "steps", "What each task earns or loses. A change counts from the day you save it."]]],
     ["Meetings and reading", [["steps", "Meetings", "steps", "The steps of the daily and weekly meeting with the minutes for each, the days and time of each meeting, and who joins it."], ["docs", "Reading deadline", "read", "How many days new people get to finish their reading list."]]],
-    ["Office", [["holidays", "Holidays", "cal", "Public holidays and other days the office is closed. Due times in every SOP and dossier days skip these dates. Weekly days off are set per timetable, in Team › Timetables.<span class=\"phtag\">📱 Used on phones: due times, reminders and dossier days skip these dates</span>"], ["store", "Store items", "box", "The material, pictures, sizes and houses a contractor sees in “New demand” on his phone. Only owners see this page."]]],
+    ["Office", [["holidays", "Holidays", "cal", "Public holidays and other days the office is closed. Due times in every SOP and dossier days skip these dates. Weekly days off are set per timetable, in Team › Timetables.<span class=\"phtag\">📱 Used on phones: due times, reminders and dossier days skip these dates</span>"], ["store", "Material", "box", "Items, locations, vendors and contractors for store demands, and who gets each step. Changes reach the phones in a few seconds. Only owners see this page."]]],
     ["Help", [["rules", "Rules", "rules", "How every rule of the app and the website works, in plain words. Read only. Updated with every new version."], ["log", "Change log", "log", "Every access, chart, seat and offboarding change. Only owners see it and nobody can edit or delete a line."], ["updates", "Updates", "upd", "A new version is published after every change. When one is ready, a bar at the bottom of the screen shows <b>Update</b> and stays until you press it."]]],
     ["My view", [["look", "Appearance", "look", "Your own choice. It follows you to any laptop you sign in on. “Same as device” follows your computer's light or dark setting."]]],
   ];
@@ -224,8 +229,8 @@
   RB.sections.settings = {
     // 28 Nov (SETTINGS-REGROUP) Phone app settings (named like the phone's Settings) and Permissions sit first, owners only.
     // 28 Nov (B5, his idea) Left menu has one "Phone app settings" and one "Permissions"; their pages sit in a second menu beside the page.
-    groups: (tabs) => [["Phone and access", [[S.phLast || "ph_" + RB.PHONE[0].id, "Phone app settings", "phone", ""], [S.permLast || "acc_team", "Permissions", "people", ""]]]].concat(GROUPS).map(([g, it]) => [g, it.filter((x) => tabs.some((t) => t[0] === x[0])).map(([k, l, ic, d]) => [k, l, RB.lineIcon(ic), d])]).filter((g) => g[1].length),
-    tabs: () => { const ok = RB.settingsTabs(); return (RB.isOwner() ? RB.PHONE.map((p) => ["ph_" + p.id, p.title]).concat(RB.access.menu().map((x) => [x[0], x[1]])) : []).concat(TABS.filter((t) => ok.includes(t[0])).concat([["holidays", "Holidays"]]).concat(RB.mySwitch("seeRules") ? [["rules", "Rules"]] : []).concat(RB.isOwner() ? [["store", "Store items"], ["log", "Change log"]] : []).concat([["updates", "Updates"], ["look", "Appearance"]])); },
+    groups: (tabs) => [["Phone and access", [[S.phLast || "ph_" + RB.PHONE[0].id, "Phone app settings", "phone", ""], [S.permLast || "acc_team", "Permissions", "people", ""]]]].concat(GROUPS).map(([g, it]) => [g, it.filter((x) => tabs.some((t) => t[0] === x[0])).map(([k, l, ic, d]) => [k, l, RB.lineIcon(ic), d, "", k === "store" ? RB.conWaiting().length : 0])]).filter((g) => g[1].length),
+    tabs: () => { const ok = RB.settingsTabs(); return (RB.isOwner() ? RB.PHONE.map((p) => ["ph_" + p.id, p.title]).concat(RB.access.menu().map((x) => [x[0], x[1]])) : []).concat(TABS.filter((t) => ok.includes(t[0])).concat(ok.includes("perf") ? [["points", "Points"]] : []).concat([["holidays", "Holidays"]]).concat(RB.mySwitch("seeRules") ? [["rules", "Rules"]] : []).concat(RB.isOwner() ? [["store", "Material"], ["log", "Change log"]] : []).concat([["updates", "Updates"], ["look", "Appearance"]])); },
     render(tab) {
       let html, side = "";
       if (tab.startsWith("ph_") || tab.startsWith("acc_")) {
@@ -254,6 +259,7 @@
         const days = (D.cfg && D.cfg.readingDays) || 7;
         html = `<div class="card st-card">${RB.stField("New people finish their reading in", "Counted from the day he starts in the seat. The phone reminds him before it.", `<input class="num" type="number" min="1" max="60" id="rdays" data-st="rdays" value="${days}" aria-label="Days"><span>days</span>`)}<button class="edit-only st-hidden" id="rsave" data-st-save="1">Save</button></div>`;
       } else if (tab === "perf") html = perfHtml();
+      else if (tab === "points") html = pointsHtml();
       else if (tab === "rules") html = RB.rulesHtml();
       else if (tab === "store") html = RB.storeHtml();
       else { S.settingsTab = tab; html = RB.meet.html("settings"); }
@@ -276,9 +282,11 @@
       if (S.tab.settings === "holidays") holBind(root, side);
       const ps = root.querySelector("#tpsave");
       if (ps) ps.onclick = async () => {
-        const v = (id, lo, hi) => Math.max(lo, Math.min(hi, Math.round(Number(root.querySelector(id).value)) || 0));
-        const show = RB.tp.cfg().show;
-        const old = RB.tp.cfg(), pts = {};
+        const old = RB.tp.cfg(), pts = {}, show = old.show;
+        // Points and Team Performance are two pages over the same settings: what isn't on this page stays as it was.
+        const was = { "#tpallow": old.allow, "#tpgrace": old.grace, "#tpolder": old.older, "#tpmoved": old.movedN, "#tpwa": old.wA, "#tpwf": old.wF, "#tpwm": old.wM, "#tpwon": old.wOn, "#tpwdos": old.wDos, "#tpred": old.redBelow, "#tpweak": old.weakDay, "#tpweeks": old.weeks, "#tpoldn": old.oldOverN, "#tpneedn": old.needsN };
+        Object.keys(old.pts).forEach((k) => (was["#tpp_" + k] = old.pts[k])); Object.keys(old.extra).forEach((k) => (was["#tpx_" + k] = old.extra[k]));
+        const v = (id, lo, hi) => { const el = root.querySelector(id); return Math.max(lo, Math.min(hi, Math.round(Number(el ? el.value : was[id])) || 0)); };
         [["on", 0, 100], ["l1", -100, 100], ["l2", -100, 100], ["l3", -100, 100], ["l4", -100, 100], ["d1", 1, 60], ["d2", 1, 60], ["d3", 1, 60], ["over", -100, 100], ["od1", 1, 60], ["od2", 1, 60], ["o2", -100, 100], ["o3", -100, 100], ["nodate", -100, 100], ["moved", -100, 100]]
           .forEach(([k, lo, hi]) => (pts[k] = v("#tpp_" + k, lo, hi)));
         if (!(pts.d1 < pts.d2 && pts.d2 < pts.d3)) return RB.alertBox("The late days must go up: first step less than the second, second less than the third.");
@@ -289,12 +297,12 @@
         const changed = JSON.stringify(pts) !== JSON.stringify(old.pts) || allow !== (Number(old.allow) || 0);
         const hist = (old.hist.length || !changed ? old.hist : [{ at: 0, pts: old.pts, allow: Number(old.allow) || 0 }]).concat(changed ? [{ at: Date.now(), pts, allow }] : []).slice(-40);
         const perf = { pts, allow, extra, hist, wA: v("#tpwa", 0, 100), wF: v("#tpwf", 0, 100), wM: v("#tpwm", 0, 100), wOn: v("#tpwon", 0, 100), wDos: v("#tpwdos", 0, 100), grace: v("#tpgrace", 1, 60), older: v("#tpolder", 1, 60), movedN: v("#tpmoved", 1, 20), redBelow: v("#tpred", 0, 100), weakDay: v("#tpweak", 0, 100),
-          weeks: v("#tpweeks", 4, 26), oldOverN: v("#tpoldn", 1, 20), needsN: v("#tpneedn", 1, 20), period: root.querySelector("#tpperiod").value, show,
-          hidden: [...root.querySelectorAll("[data-tphide]")].filter((b) => b.checked).map((b) => b.dataset.tphide) };
+          weeks: v("#tpweeks", 4, 26), oldOverN: v("#tpoldn", 1, 20), needsN: v("#tpneedn", 1, 20), period: (root.querySelector("#tpperiod") || { value: old.period }).value, show,
+          hidden: root.querySelector("#tpperiod") ? [...root.querySelectorAll("[data-tphide]")].filter((b) => b.checked).map((b) => b.dataset.tphide) : old.hidden };
         if (perf.wOn + perf.wDos === 0) return RB.alertBox("At least one weight must be more than 0.");
         if (perf.wA + perf.wF + perf.wM !== 100) return RB.alertBox("Assigned + Follow-ups + My tasks must add up to 100 (now " + (perf.wA + perf.wF + perf.wM) + ").");
         await RB.Store.saveConfig("meeting", Object.assign({}, D.cfg || {}, { perf }));
-        await RB.log("Team Performance settings changed");
+        await RB.log(S.tab.settings === "points" ? "Points changed" : "Team Performance settings changed");
         RB.stDone();
       };
       // Show/hide switches and Hide people ticks save at once (J3), next to the numbers as last saved.
@@ -312,7 +320,7 @@
       if (S.tab.settings === "rules") RB.rulesBind(root);
       if (S.tab.settings === "store") RB.storeBind(root);
       if (!root.classList.contains("ro")) draftBind(root, S.tab.settings);
-      if (!["log", "docs", "updates", "look", "holidays", "perf", "rules", "store"].includes(S.tab.settings)) RB.meet.bind(root);
+      if (!["log", "docs", "updates", "look", "holidays", "perf", "points", "rules", "store"].includes(S.tab.settings)) RB.meet.bind(root);
     },
   };
 })();

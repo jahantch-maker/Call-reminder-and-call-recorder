@@ -3,7 +3,7 @@
  */
 (function () {
   "use strict";
-  const RB = (window.RB = { D: { plot: [], plotTasks: [], plotSop: null, plotSopX: null, plotSopV: [], holidays: null, me: null, team: null, members: [], seats: [], docs: [], reading: {}, changelog: [], tasks: [], own: {}, reasons: null, cfg: null, meetings: [], points: [], desig: null, dossier: {}, days: {} }, S: {}, DEMO: /[?&]demo\b/.test(location.search) });
+  const RB = (window.RB = { D: { demands: [], matTasks: [], vendors: [], contractors: [], conIn: [], plot: [], plotTasks: [], plotSop: null, plotSopX: null, plotSopV: [], holidays: null, me: null, team: null, members: [], seats: [], docs: [], reading: {}, changelog: [], tasks: [], own: {}, reasons: null, cfg: null, meetings: [], points: [], desig: null, dossier: {}, days: {} }, S: {}, DEMO: /[?&]demo\b/.test(location.search) });
   const D = RB.D;
   const DAY = 86400000;
   RB.DAY = DAY;
@@ -75,6 +75,7 @@
     ["openPlot", "New plot file button on his phone", "Shows “New plot file” under ＋ on his phone", false],
     ["meetPoint", "New point for next meeting on his phone", "Shows “New point for next meeting” under ＋ on his phone", true],
     ["storeDemand", "New demand button on his phone", "Shows “New demand” (store material) under ＋ on his phone", false],
+    ["giveCon", "Give tasks to contractors", "Contractors show after the team when he picks a person", false],
     ["people", "People tab on his phone", "Shows the People tab in his phone's bottom bar", false],
     ["seeHealth", "See phone health", "Team › People: each phone's permissions", false],
     ["seeRules", "See Rules", "Settings › Rules: how every rule works", false],
@@ -88,13 +89,13 @@
     remStyle: "full", remSecs: 15, remRepeat: true,
   };
   const DEF_SET = RB.DEF_SET;
-  RB.SECTIONS = [["app", "Team Performance"], ["meetings", "Meetings"], ["team", "Team"], ["plot", "Plot files"], ["docs", "Documents"], ["settings", "Settings"], ["announce", "Announcements"]];
+  RB.SECTIONS = [["app", "Team Performance"], ["meetings", "Meetings"], ["team", "Team"], ["plot", "Plot files"], ["material", "Material"], ["contractors", "Contractors"], ["docs", "Documents"], ["settings", "Settings"], ["announce", "Announcements"]];
   const DEF_APP = {}; RB.APP_SW.forEach((s) => (DEF_APP[s[0]] = s[3]));
   /** v0.50 Portal pages and the tabs inside Team and Settings. App view is On/Off ("none"/"view") with a "how far" scope. */
   RB.TEAM_TABS = [["people", "People"], ["chart", "Chart"], ["desig", "Departments & designations"], ["timetables", "Timetables"]];
   RB.SET_TABS = [["red", "Red lines"], ["steps", "Meetings"], ["ranking", "Ranking"], ["docs", "Reading deadline"], ["perf", "Team Performance"]];
   RB.SCOPES = [["own", "Own only"], ["team", "Own + team below"], ["all", "Whole RB"]];
-  const DEF_PORTAL = { app: "none", appScope: "own", meetings: "none", team: "none", teamTabs: RB.TEAM_TABS.map((t) => t[0]), docs: "view", settings: "none", plot: "none", oldPlot: "none", dossier: "none", announce: "none", settingsTabs: [] };
+  const DEF_PORTAL = { app: "none", appScope: "own", meetings: "none", team: "none", teamTabs: RB.TEAM_TABS.map((t) => t[0]), docs: "view", settings: "none", plot: "none", oldPlot: "none", material: "none", contractors: "none", dossier: "none", announce: "none", settingsTabs: [] };
   /** Access checks made before this moment do not count: the new settings (how far, tab ticks) need one look from the owner. */
   RB.CHECK_AFTER = Date.parse("2026-11-01T19:00:00Z");
   RB.isChecked = (d) => !!d && (d.checkedAt || 0) > RB.CHECK_AFTER;
@@ -204,7 +205,7 @@
   };
 
   // ------------------------------------------------------------------ store (Firebase or demo)
-  const COLL = { members: "members", seats: "seats", docs: "docs", changelog: "changelog", tasks: "tasks", meetings: "meetings", points: "points", plotfiles: "plot", plotsopv: "plotSopV" };
+  const COLL = { members: "members", seats: "seats", docs: "docs", changelog: "changelog", tasks: "tasks", meetings: "meetings", points: "points", plotfiles: "plot", plotsopv: "plotSopV", demands: "demands", vendors: "vendors", contractors: "contractors" };
   // WEB10 A save shows at once (Firestore applies it on this page straight away) and the window closes without waiting for the
   // server. If the server refuses it, the change goes back and this message says so.
   // Background writes (seat sync, history lines) stay quiet: the message only follows something the person just did.
@@ -215,7 +216,7 @@
       if (coll === "docs" && !RB.DEMO) { const ex = D.docs.find((x) => x.id === id); coll = (data.type || (ex && ex.type)) === "policy" ? "policies" : "docs"; }
       if (RB.DEMO) {
         RB.savedSoon();
-        if (coll === "config") { if (id === "holimport") { D.holimport = data; RB.demoHolImport && RB.demoHolImport(data); return id; } if (id === "holidays") D.holidays = data; else if (id === "store") D.store = data; else if (id === "waSent") D.waSent = Object.assign({}, D.waSent || {}, data); else if (id === "plotsop") D.plotSop = data; else if (id === "reasons") D.reasons = data; else if (id === "meeting") D.cfg = merge ? Object.assign({}, D.cfg || {}, data) : data; else if (id === "designations") D.desig = merge ? Object.assign({}, D.desig || {}, data) : data; return id; }
+        if (coll === "config") { if (id === "holimport") { D.holimport = data; RB.demoHolImport && RB.demoHolImport(data); return id; } if (id === "holidays") D.holidays = data; else if (id === "store") D.store = data; else if (id === "storeFlow") D.storeFlow = data; else if (id === "waSent") D.waSent = Object.assign({}, D.waSent || {}, data); else if (id === "plotsop") D.plotSop = data; else if (id === "reasons") D.reasons = data; else if (id === "meeting") D.cfg = merge ? Object.assign({}, D.cfg || {}, data) : data; else if (id === "designations") D.desig = merge ? Object.assign({}, D.desig || {}, data) : data; return id; }
         if (coll === "reading") { D.reading[id] = merge ? Object.assign({}, D.reading[id] || {}, data) : data; return id; }
         if (coll === "dossier") { D.dossier[id] = data; return id; }
         const arr = D[COLL[coll]]; const i = arr.findIndex((x) => x.id === id || x.uid === id && coll === "members");
@@ -320,7 +321,7 @@
   // The history line never blocks a save: if it can't be written, the change still stands.
   RB.log = (text) => RB.Store.add("changelog", { at: Date.now(), by: uid || "", byName: (D.me && D.me.name) || "Owner", text }).catch((e) => console.warn("log", e));
 
-  RB.member = (u) => D.members.find((m) => m.uid === u);
+  RB.member = (u) => D.members.find((m) => m.uid === u) || (D.conMembers || []).find((m) => m.uid === u);
 
   /** Staff cannot list policies (owners only): config/policyIndex tells each designation which policy ids it may read. */
   async function reindex(id, shareWith) {
@@ -339,7 +340,7 @@
         const g = { source: "server" };
         const [ss, ms, ds] = await Promise.all([teamRef.collection("seats").get(g), teamRef.collection("members").get(g), teamRef.collection("config").doc("designations").get(g)]);
         D.seats = ss.docs.map((d) => Object.assign({ id: d.id }, d.data()));
-        D.members = ms.docs.map((d) => Object.assign({ uid: d.id }, d.data()));
+        D.members = ms.docs.map((d) => Object.assign({ uid: d.id }, d.data())).filter((m) => m.status !== "contractor");
         if (ds.exists) D.desig = ds.data();
       } catch (e) { console.warn("sync skipped: server not reached", e); return; }
     }
@@ -519,7 +520,9 @@
     const dMem = once("members");
     teamRef.collection("members").onSnapshot((s) => {
       dMem();
-      D.members = s.docs.map((d) => Object.assign({ uid: d.id }, d.data()));
+      // 27 Dec A contractor signed in on the phone has a member row too, but he is not staff: he shows in no list of people.
+      const everyone = s.docs.map((d) => Object.assign({ uid: d.id }, d.data()));
+      D.members = everyone.filter((m) => m.status !== "contractor"); D.conMembers = everyone.filter((m) => m.status === "contractor");
       D.me = RB.member(uid) || D.me;
       // WEB9 keep my Google photo on my member row for the avatars (its own write, so older rules only skip it).
       const ph = (firebase.auth().currentUser || {}).photoURL || "";
@@ -552,14 +555,22 @@
     // v0.59.1 Team Performance for everyone (rules seesAll): the whole list, view only.
     const allTp = RB.level("app") !== "none" && ((D.me && D.me.perms && D.me.perms.portal) || {}).appScope === "all";
     const tq = RB.isOwner() || allTp ? teamRef.collection("tasks") : teamRef.collection("tasks").where("viewers", "array-contains", uid);
-    on(tq, "tasks", (s) => { D.tasks = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); RB.soft(); }, onErr);
-    on(teamRef.collection("config"), "config", (s) => { D.plotSop = null; D.plotSopX = null; D.holidays = null; s.docs.forEach((d) => { if (d.id === "holimport") D.holimport = d.data(); if (d.id === "holidays") D.holidays = d.data(); if (d.id === "reasons") D.reasons = d.data(); if (d.id === "meeting") D.cfg = d.data(); if (d.id === "designations") D.desig = d.data(); if (d.id === "policyIndex") RB.watchPolicies(d.data().byDesig); if (d.id === "plotsop") D.plotSop = d.data(); if (d.id === "plotsopx") D.plotSopX = d.data(); if (d.id === "waSent") D.waSent = d.data(); if (d.id === "home") D.home = d.data(); if (d.id === "store") D.store = d.data(); if (d.id === "top3") D.top3 = d.data(); }); RB.soft(); }, onErr);
+    on(tq, "tasks", (s) => { const l = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); if (RB.isOwner()) D.matTasks = l.filter((t) => t.mat); D.tasks = l.filter((t) => !t.test); RB.soft(); }, onErr);
+    on(teamRef.collection("config"), "config", (s) => { D.plotSop = null; D.plotSopX = null; D.holidays = null; s.docs.forEach((d) => { if (d.id === "holimport") D.holimport = d.data(); if (d.id === "holidays") D.holidays = d.data(); if (d.id === "reasons") D.reasons = d.data(); if (d.id === "meeting") D.cfg = d.data(); if (d.id === "designations") D.desig = d.data(); if (d.id === "policyIndex") RB.watchPolicies(d.data().byDesig); if (d.id === "plotsop") D.plotSop = d.data(); if (d.id === "plotsopx") D.plotSopX = d.data(); if (d.id === "waSent") D.waSent = d.data(); if (d.id === "home") D.home = d.data(); if (d.id === "store") D.store = d.data(); if (d.id === "storeFlow") D.storeFlow = d.data(); if (d.id === "top3") D.top3 = d.data(); }); RB.soft(); }, onErr);
     // 6 Dec Announcements (📢): the people who post them read all, with their quiet "seen" marks.
     if (RB.isOwner() || RB.level("announce") === "edit") on(teamRef.collection("announce").orderBy("at", "desc").limit(300), "announce", (s) => { D.ann = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); RB.soft(); }, onErr);
     // Plot files: the files themselves.
     if (RB.level("plot") !== "none") snap("plotfiles", (s) => (D.plot = s.docs.map((d) => Object.assign({ id: d.id }, d.data()))));
     // Plot files: the step tasks of every file (the rules let Plot files access read tasks marked plot: true).
     if (RB.level("plot") !== "none") on(teamRef.collection("tasks").where("plot", "==", true), "plotTasks", (s) => { D.plotTasks = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); RB.soft(); }, onErr);
+    // Material (27 Dec): every demand and its step tasks. Test demands are the owner's alone; the contractors list and who waits to sign in.
+    const all = (s) => s.docs.map((d) => Object.assign({ id: d.id }, d.data()));
+    if (RB.isOwner()) { snap("demands", (s) => (D.demands = all(s))); snap("vendors", (s) => (D.vendors = all(s))); }
+    else if (RB.level("material") !== "none") {
+      on(teamRef.collection("demands").where("test", "==", false), "demands", (s) => (D.demands = all(s)));
+      on(teamRef.collection("tasks").where("mat", "==", true).where("test", "==", false), "matTasks", (s) => (D.matTasks = all(s)));
+    }
+    if (RB.canEdit("contractors")) { snap("contractors", (s) => (D.contractors = all(s))); on(teamRef.collection("conIn").where("res", "==", "wait"), "conIn", (s) => (D.conIn = all(s))); }
     if (RB.isOwner()) snap("plotsopv", (s) => (D.plotSopV = s.docs.map((d) => Object.assign({ id: d.id }, d.data()))));
     // 29 Nov Points for the next meeting (staff note them on the phone; the meeting handles them). Meeting runners read all.
     if (RB.level("meetings") === "edit" || RB.isOwner()) on(teamRef.collection("points"), "points", (s) => { D.points = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); RB.soft(); }, onErr);

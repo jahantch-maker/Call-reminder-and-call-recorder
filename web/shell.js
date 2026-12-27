@@ -4,11 +4,11 @@
   const RB = window.RB, D = RB.D, S = RB.S, esc = RB.esc;
   RB.sections = {};
   const ICONS = { app: "▦", meetings: "◷", team: "♙", plot: "▣", docs: "▤", settings: "⚙" };
-  const NAMES = { app: "Team Performance", meetings: "Meetings", team: "Team", plot: "Plot files", docs: "Docs", settings: "Settings" };
+  const NAMES = { app: "Team Performance", meetings: "Meetings", team: "Team", plot: "Plot files", material: "Material", contractors: "Contractors", docs: "Docs", settings: "Settings" };
   S.sec = null; S.tab = { team: "people", plot: "files", docs: "reading", settings: "red" }; S.views = { app: "people", meetings: "home" }; S.q = "";
 
   /** Sections this person may open. Docs is open to everyone with access; staff see their reading list. */
-  RB.allowed = () => ["app", "meetings", "team", "plot", "docs", "settings"].filter((k) => (RB.level(k) !== "none" || (k === "team" && RB.canDossier()) || (k === "settings" && RB.anyAccess())));
+  RB.allowed = () => ["app", "meetings", "team", "plot", "material", "contractors", "docs", "settings"].filter((k) => !(k === "contractors" && RB.isOwner()) && (RB.level(k) !== "none" || (k === "team" && RB.canDossier()) || (k === "settings" && RB.anyAccess())));
   RB.go = (sec, tab) => {
     if (S.sec && S.sec !== sec && (S.sec === "app" || S.sec === "meetings")) S.views[S.sec] = S.view;
     S.sec = sec;
@@ -43,6 +43,9 @@
 
   // Amber count on Team: people who have no timetable yet (their due times use 11 AM - 9 PM, Friday off until set).
   const badge = (k) => (k === "team" && RB.level("team") === "edit" && RB.noTimetable ? RB.noTimetable().length : 0);
+
+  // Red count: contractors waiting for Allow. The owner has the list in Settings › Material, an office person as its own page.
+  const waits = (k) => ((k === "contractors" || (k === "settings" && RB.isOwner())) && RB.conWaiting ? RB.conWaiting().length : 0);
 
   function tabsFor(sec) {
     const lvl = RB.level(sec);
@@ -95,7 +98,7 @@
     const hi = "Hi, " + esc(RB.first(meRow.name || (D.team.ownerUid === RB.uidOf() ? "Jahanzaib" : "there")));
     const working = D.seats.filter((s) => s.status === "filled").length;
     const live = RB.meet.running();   // M3 a running meeting: green dot on the Meetings icon; on its page only the main menu stays
-    const rail = allowed.map((k) => `<button class="ri-w" data-sec="${k}" title="${NAMES[k]}"><span class="ri ${k === sec ? "on" : ""}">${ICONS[k]}${badge(k) ? `<b class="bd amb" title="No timetable">${badge(k)}</b>` : ""}${k === "meetings" && live ? '<i class="mlive" aria-label="Meeting running"></i>' : ""}</span><span class="tip">${NAMES[k]}</span></button>`).join("");
+    const rail = allowed.map((k) => `<button class="ri-w" data-sec="${k}" title="${NAMES[k]}"><span class="ri ${k === sec ? "on" : ""}">${ICONS[k]}${badge(k) ? `<b class="bd amb" title="No timetable">${badge(k)}</b>` : ""}${waits(k) ? `<b class="bd red" title="Contractors waiting to sign in">${waits(k)}</b>` : ""}${k === "meetings" && live ? '<i class="mlive" aria-label="Meeting running"></i>' : ""}</span><span class="tip">${NAMES[k]}</span></button>`).join("");
     const running = RB.meet.running() && sec !== "meetings" ? `<div class="banner">Meeting running · <a href="#" class="link" data-sec="meetings">back to the meeting</a></div>` : "";
     // Fade in only when the page itself changes (section or tab); a click on the same page redraws without any flash.
     const sig = sec + "/" + tab, anim = sig !== RB._sig; RB._sig = sig;
@@ -177,6 +180,8 @@
     undo: '<path d="M9 7 4.5 11.5 9 16"/><path d="M4.5 11.5H15a4.5 4.5 0 0 1 0 9h-2"/>',
   };
   RB.lineIcon = (k) => `<svg class="li" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${LI[k] || ""}</svg>`;
+
+  ICONS.material = RB.lineIcon("box"); ICONS.contractors = RB.lineIcon("people");
 
   /** WEB16 Slim top (locked 24 Nov): the moment the page is scrolled its top folds (a plot file: into its slim line), and it
    *  opens again back at the very top. It folds only when the page is long enough to stay scrolled once folded, so it never

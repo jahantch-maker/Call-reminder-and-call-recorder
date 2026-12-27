@@ -214,7 +214,7 @@ private fun whenLabel(at: Long, now: Long): String {
  * 5 Dec (Home redesign) The Review page: tabs All · Needs you · Overdue · No date that slide with the finger, the
  * start button that follows the tab ("▶ Start review session" on All, "▶ Review Overdue" on Overdue…), and the
  * order (Parts or 👤 By person). Parts: All and Needs you show each part with ▶ Start; Overdue and No date show My
- * tasks / Follow-ups / Assigned to me with ▶ Start. A Needs you row on Home lands here, scrolled to its part with
+ * tasks / Follow-ups / From team with ▶ Start. A Needs you row on Home lands here, scrolled to its part with
  * all its tasks highlighted.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -397,8 +397,8 @@ fun ReviewPage(resumeKey: Int, onBack: () -> Unit, onOpenSettings: () -> Unit, o
                         return@LazyColumn
                     }
                     if (page >= 2) {
-                        // Overdue / No date: My tasks, Follow-ups, Assigned to me.
-                        listOf('m' to "MY TASKS", 'f' to "FOLLOW-UPS", 'a' to "ASSIGNED TO ME").forEach { (ty, label) ->
+                        // Overdue / No date: My tasks, Follow-ups, From team.
+                        listOf('m' to "MY TASKS", 'f' to "FOLLOW-UPS", 'a' to "FROM TEAM").forEach { (ty, label) ->
                             val list = all.filter { ReviewData.typeOf(ctx, it, teamTasks) == ty }
                             if (list.isEmpty()) return@forEach
                             head("h-$page-$ty", "$label · ${list.size}", kindColors.getValue(ty), "type:$page:$ty", dot = kindColors.getValue(ty))
@@ -435,7 +435,7 @@ fun ReviewPage(resumeKey: Int, onBack: () -> Unit, onOpenSettings: () -> Unit, o
     editFor?.let { t -> FollowUpDialog(onDismiss = { editFor = null }, item = t) }
 }
 
-/** Home and Review's colours for the three kinds of task (m My tasks, f Follow-ups, a Assigned to me). */
+/** Home and Review's colours for the three kinds of task (m My tasks, f Follow-ups, a From team). */
 @Composable
 internal fun typeColor(ty: Char): Color {
     val dark = LocalDarkTheme.current

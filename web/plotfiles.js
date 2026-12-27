@@ -412,19 +412,21 @@
       ${waitsOf(t).length ? `<div class="card plwaits"><div class="subhead"><h3>Waiting for plot owner</h3><span class="sub">${waitSum(t)} · duty hours only</span></div>${waitsOf(t).map(waitLine).join("")}</div>` : ""}
       <div class="card pltl"><div class="subhead"><h3>Timeline of step ${esc(s.id)}</h3><span class="sub">only this step</span></div>
         ${t ? timeline([t], false) : '<div class="muted">Not started yet.</div>'}
-        ${canNote ? noteBox(s) : t && (t.doneAt || ret(t)) ? '<div class="sub" style="margin-top:10px">This step is ' + (t.doneAt ? "done" : "returned") + ', so its Timeline is closed. Write a remark in the current step and mention this one (for example "about ' + esc(s.id) + '").</div>' : ""}</div></div>`;
+        ${canNote ? noteBox("step " + s.id) : t && (t.doneAt || ret(t)) ? '<div class="sub" style="margin-top:10px">This step is ' + (t.doneAt ? "done" : "returned") + ', so its Timeline is closed. Write a remark in the current step and mention this one (for example "about ' + esc(s.id) + '").</div>' : ""}</div></div>`;
   }
 
-  const noteBox = (s) => `<div class="plnote"><div class="plnin"><textarea id="pfnote" rows="2" placeholder="Write a note… type @ to ask someone" aria-label="Note for step ${esc(s.id)}">${esc(S.pfDraft || "")}</textarea>
+  const noteBox = (label) => `<div class="plnote"><div class="plnin"><textarea id="pfnote" rows="2" placeholder="Write a note… type @ to ask someone" aria-label="Note for ${esc(label)}">${esc(S.pfDraft || "")}</textarea>
       <label class="plclip" title="Send a photo from this computer"><input type="file" id="pfphoto" accept="image/*" hidden>📎</label><button class="plsend" id="pfsend" aria-label="Send">➤</button></div>
-      <div id="pfat" class="plat" hidden></div><div class="sub">Your note goes into step ${esc(s.id)} on the phone. To ask someone, type @ and pick a name (names cannot be typed).</div><div class="err" id="pferr"></div></div>`;
+      <div id="pfat" class="plat" hidden></div><div class="sub">Your note goes into ${esc(label)} on the phone. To ask someone, type @ and pick a name (names cannot be typed).</div><div class="err" id="pferr"></div></div>`;
 
   /** Timeline lines for these tasks (+ the file's detail edits when all), newest first, grouped by day. */
   function timeline(tasks, all, f) {
     const L = [];
     tasks.forEach((t) => {
-      (t.events || []).forEach((e) => L.push({ at: e.at, s: t.step, h: esc(RB.oneDate(e.text)) }));
-      (M[t.id] || []).forEach((m) => L.push({ at: m.at, s: t.step, h: msgHtml(m) }));
+      const st = t.mat ? RB.matStep(t) : t.step;
+      (t.events || []).forEach((e) => L.push({ at: e.at, s: st, h: esc(RB.oneDate(e.text)) }));
+      // "in:…" is a photo of an earlier material step, copied so the next card shows it: it is on the Timeline already.
+      (M[t.id] || []).forEach((m) => /^in:|^ver$/.test(m.checkLine || "") || L.push({ at: m.at, s: st, h: msgHtml(m) }));
     });
     if (all && f) (f.edits || []).forEach((e) => L.push({ at: e.at, s: "Details", h: `<b>${esc(first(e.name))}</b> edited <b>${esc(e.field)}</b>: ${esc(e.from || "—")} → ${esc(e.to || "—")}` }));
     if (!L.length) return '<div class="muted">Nothing on the Timeline yet.</div>';
@@ -595,7 +597,7 @@
   });
 
   /** Note (text or photo) into this step's Timeline; @ names also get a help request, like the phone. */
-  async function send(t, text, photo, picked) {
+  async function send(t, title, text, photo, picked) {
     const me = D.me || { name: "Owner" }, uid = RB.uidOf(), now = Date.now();
     const who = picked.filter((p) => text.includes("@" + p.name));
     const msg = { at: now, fromUid: uid, fromName: me.name, kind: photo ? "photo" : "text", tag: "", text, durMs: 0, viewers: t.viewers || [], web: true };
@@ -612,7 +614,7 @@
       let cur = null; try { const g = await href.get(); cur = g.exists ? g.data() : null; } catch (e) { cur = null; }
       const helpers = ((cur && cur.helpers) || []).filter((h) => !who.some((w) => w.uid === h.uid)).concat(who.map((w) => ({ uid: w.uid, name: w.name, solvedAt: 0 })));
       const line = "🤝 " + who.map((w) => first(w.name)).join(", ") + (who.length > 1 ? " were" : " was") + " asked to help";
-      b.set(href, { ownerUid: uid, ownerName: me.name, key: "t:" + t.id, title: "Plot " + t.plotNo + " · " + t.step + " " + ((step(t.step) || {}).title || ""), helpers, viewers: Array.from(new Set([uid].concat(helpers.map((h) => h.uid)))),
+      b.set(href, { ownerUid: uid, ownerName: me.name, key: "t:" + t.id, title, helpers, viewers: Array.from(new Set([uid].concat(helpers.map((h) => h.uid)))),
         history: (t.events || []).slice(-60).map((e) => ({ at: e.at, text: String(e.text).slice(0, 300) })), createdAt: (cur && cur.createdAt) || now, updatedAt: now, ownerDone: false, lastMsgAt: now + 1, lastMsgBy: uid, lastMsgText: text.slice(0, 120) }, { merge: true });
       b.set(href.collection("msgs").doc(), { at: now, fromUid: uid, fromName: me.name, text: line, line: true });
       b.set(href.collection("msgs").doc(), { at: now + 1, fromUid: uid, fromName: me.name, text, line: false });
@@ -622,9 +624,9 @@
     (M[t.id] = M[t.id] || []).push(Object.assign({ id: "w" + now }, msg));
   }
 
-  function bindNote(root, f) {
+  function bindNote(root, t, title) {
     const ta = root.querySelector("#pfnote"); if (!ta) return;
-    const t = taskOf(f.id, S.pfOpen), at = root.querySelector("#pfat"), err = root.querySelector("#pferr");
+    const at = root.querySelector("#pfat"), err = root.querySelector("#pferr");
     S.pfPicked = S.pfPicked || [];
     const people = () => D.members.filter((m) => m.status === "active" && m.uid !== RB.uidOf());
     const desig = (u) => ((RB.seatOfUid(u) || {}).designation || "");
@@ -643,7 +645,7 @@
     const go = async (photo) => {
       const text = ta.value.trim(); if (!text && !photo) return;
       err.textContent = "";
-      try { await send(t, text, photo, S.pfPicked); S.pfDraft = ""; S.pfPicked = []; RB.toast("Sent"); RB.render(); }
+      try { await send(t, title, text, photo, S.pfPicked); S.pfDraft = ""; S.pfPicked = []; RB.toast("Sent"); RB.render(); }
       catch (e) { err.textContent = "Not sent: " + (e.message || e); }
     };
     root.querySelector("#pfsend").onclick = () => go(null);
@@ -661,6 +663,11 @@
       sp.onclick = () => { a.playbackRate = R[(R.indexOf(a.playbackRate) + 1) % R.length]; sp.textContent = a.playbackRate + "x"; };
     });
   }
+
+  const photoBtn = (m) => { const d = b64(m.data); return d ? `<button class="plimg" data-pfimg="${esc(m.id)}" aria-label="Open the photo"><img alt="" src="data:image/jpeg;base64,${d}"></button>` : ""; };
+  /** The Material page (material.js) shows the same Timeline and note box for its steps. */
+  RB.pf = { timeline, noteBox, load: loadMsgs, photo: photoBtn, msgs: (tasks) => tasks.flatMap((t) => M[t.id] || []),
+    bind(root, t, title) { if (t) bindNote(root, t, title); bindVoice(root); root.querySelectorAll("[data-pfimg]").forEach((b) => (b.onclick = () => viewer(b.querySelector("img").src))); } };
 
   // ------------------------------------------------------------------ section
   RB.sections.plot = {
@@ -697,7 +704,8 @@
       root.querySelectorAll("[data-pfline]").forEach((b) => (b.onclick = () => { const no = b.dataset.pfline; markLine(f, S.pfOpen, no, marksOf(f, S.pfOpen)[no] ? null : "found"); }));
       root.querySelectorAll("[data-pfnn]").forEach((b) => (b.onclick = () => { const no = b.dataset.pfnn; markLine(f, S.pfOpen, no, marksOf(f, S.pfOpen)[no] ? null : "nn"); }));
       root.querySelectorAll("[data-pfopt]").forEach((b) => (b.onclick = () => { const no = b.dataset.pfopt, pk = String(no).match(/^\d+/)[0], k = marksOf(f, S.pfOpen)[pk]; markLine(f, S.pfOpen, pk, k && k.v === no ? null : no); }));
-      bindNote(root, f); bindVoice(root);
+      const nt = S.pfOpen && taskOf(f.id, S.pfOpen);
+      bindNote(root, nt, nt && "Plot " + nt.plotNo + " · " + nt.step + " " + ((step(nt.step) || {}).title || "")); bindVoice(root);
       const need = S.pfTab === "timeline" ? tasksOf(f.id) : S.pfOpen && taskOf(f.id, S.pfOpen) ? [taskOf(f.id, S.pfOpen)] : [];
       loadMsgs(need);
     },

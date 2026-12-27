@@ -82,6 +82,8 @@ data class TeamMember(
     val numbers: List<String> get() = (listOf(phone) + more).filter { it.isNotBlank() }.distinctBy { it.filter(Char::isDigit).takeLast(9) }
     val waNumber: String get() = wa.ifBlank { phone }
     val active: Boolean get() = status == Team.ACTIVE
+    /** 27 Dec A contractor signed in with his WhatsApp number: he sees only his demands and his own cards, nothing of the office. */
+    val contractor: Boolean get() = status == Team.CONTRACTOR
     /** His designation or one of his "Also does" jobs is this SOP role. */
     fun does(role: String): Boolean = designation == role || role in also
     val pending: Boolean get() = status == Team.PENDING
@@ -219,7 +221,12 @@ data class TeamTask(
     val picks: Map<String, String> = emptyMap(),
     /** Plot files: who is CC on this step and for what (uid -> "start,done,late"), written by the cloud from the SOP's Notify columns. */
     val cc: Map<String, String> = emptyMap(),
+    /** 27 Dec Material: one step of a store demand (its card and rules are in [MatFlow]); null = any other task. */
+    val mat: Mat? = null,
 ) {
+    /** A step the cloud opens and nobody checks (Plot files, Material): Done closes it and the next step opens by itself. */
+    val auto: Boolean get() = plot || mat != null
+
     /** [uid] has seen [m] on the Timeline (blue ticks). */
     fun saw(m: TeamMsg, uid: String): Boolean = uid in m.seenBy || (msgSeen[uid] ?: 0L) >= m.at
     /** [uid] played the voice note / opened the photo [m]. */
@@ -246,6 +253,7 @@ object Team {
     const val PENDING = "pending"
     const val ACTIVE = "active"
     const val REMOVED = "removed"
+    const val CONTRACTOR = "contractor"
 
     /** The pilot company: staff only see "Ask to join" this team. */
     const val HOME_TEAM = "Rafiq Builders"
@@ -543,7 +551,11 @@ object TeamRepo {
                 val was = _me.value
                 _me.value = m
                 if (m.status == Team.REMOVED) { removed(t); return@addSnapshotListener }
-                if (m.active) SignInGate.markJoined(appCtx)
+                if (m.active || m.contractor) SignInGate.markJoined(appCtx)
+                if (m.contractor) {
+                    if (was?.contractor != true) { listenContractor(t, u.uid); TeamWorker.schedule(appCtx) }
+                    return@addSnapshotListener
+                }
                 Seats.applyMine(appCtx, m.uid, m.seatId)
                 // The website's settings for him, kept on the phone so every alarm works offline (S-OFFLINE).
                 // 28 Nov (B3) The owner is treated like the team when his "Lock my phone like the team" is on.
@@ -618,6 +630,18 @@ object TeamRepo {
             _me.value?.let { m -> _me.value = named(m); Seats.applyMine(appCtx, m.uid, m.seatId) }
         }
         touch(force = true)
+    }
+
+    /** A contractor's phone: his own cards only (the rules refuse everything else). His demands are read by their screen. */
+    private fun listenContractor(t: String, me: String) {
+        inner.forEach { it.remove() }
+        val team = db().collection("teams").document(t)
+        inner = listOf(team.collection("tasks").whereEqualTo("toUid", me).healingListener { s, _ ->
+            s ?: return@healingListener
+            val list = s.documents.map { withPendingTicks(taskOf(it)) }
+            _tasks.value = list
+            scope.launch { CrashLog.guard(appCtx, "Contractor sync") { TeamSync.apply(appCtx, list, foreground, complete = !s.metadata.isFromCache) } }
+        }, StoreDemand.listenNews(appCtx, team, me))
     }
 
     private fun stopListening() {
@@ -855,6 +879,60 @@ object TeamRepo {
         else e.message?.takeIf { e is IllegalStateException } ?: "Couldn't join: ${e.message ?: e.javaClass.simpleName}"
     }
 
+    // ------------------------------------------------------------ a contractor's sign-in (27 Dec): his WhatsApp number, allowed by the office
+
+    /** What the office answered: null = not asked yet, "wait" = waiting for Allow, "ok", else why not. */
+    val conAnswer = MutableStateFlow<String?>(null)
+    private var conReg: ListenerRegistration? = null
+
+    /** Sends his number and waits for the office. Returns the problem, or null when it was sent. */
+    suspend fun contractorIn(c: Context, number: String): String? = try {
+        init(c)
+        if (auth().currentUser == null) auth().signInAnonymously().await()
+        _user.value = auth().currentUser
+        val t = findHomeTeam()?.first ?: throw IllegalStateException("No internet. Check it, then try again.")
+        val ref = db().collection("teams").document(t).collection("conIn").document(uid!!)
+        conAnswer.value = "wait"
+        ref.set(mapOf("wa" to number.filter { it.isDigit() || it == '+' }.take(16), "at" to System.currentTimeMillis())).await()
+        p().edit().putString("con_team", t).apply()
+        contractorWait(c)
+        null
+    } catch (e: Exception) {
+        conAnswer.value = null
+        CrashLog.record(appCtx, e, "Contractor sign-in")
+        e.message?.takeIf { e is IllegalStateException } ?: "Couldn't send your number. Check the internet and try again."
+    }
+
+    /** Listens for the answer, also after the app was closed meanwhile. */
+    fun contractorWait(c: Context) {
+        init(c)
+        val t = p().getString("con_team", null) ?: return
+        val u = uid ?: return
+        conReg?.remove()
+        conReg = db().collection("teams").document(t).collection("conIn").document(u).healingListener { s, _ ->
+            val res = s?.getString("res")
+            // An answer from before this request is no answer yet.
+            if (s == null || s.metadata.hasPendingWrites()) return@healingListener
+            conAnswer.value = if (!s.exists()) null else res ?: "wait"
+            if (res == "ok") {
+                conReg?.remove(); conReg = null
+                p().edit().remove("con_team").apply()
+                setTeamId(t)
+                start(appCtx)
+            }
+        }
+    }
+
+    fun contractorStop() {
+        conReg?.remove(); conReg = null
+        conAnswer.value = null
+        if (!::appCtx.isInitialized) return
+        p().edit().remove("con_team").apply()
+        if (auth().currentUser?.isAnonymous == true) { auth().signOut(); _user.value = null }
+    }
+
+    val contractorAsking: Boolean get() = ::appCtx.isInitialized && p().getString("con_team", null) != null
+
     /** "Welcome, Name · Designation": set when he joined his seat. Null = already settled. */
     fun welcome(): String? = if (::appCtx.isInitialized) p().getString("welcome", null) else null
     fun clearWelcome() { if (::appCtx.isInitialized) p().edit().remove("welcome").apply() }
@@ -1032,7 +1110,9 @@ object TeamRepo {
         val allowed = _me.value?.giveTo
         return _members.value.filter { it.active && it.uid != u && (allowed == null || it.uid in allowed) }
             // 14 Dec (PHONE30) plain A to Z by name.
-            .sortedBy { it.name.trim().lowercase() }
+            .sortedBy { it.name.trim().lowercase() } +
+            // 27 Dec Contractors come after the team, only for the owner and whoever the office switched it on for.
+            (if (_me.value?.can("giveCon", false) == true) _members.value.filter { it.contractor }.sortedBy { it.name.trim().lowercase() } else emptyList())
     }
 
     /** The team member with this phone number, if any. */
@@ -1212,6 +1292,12 @@ object TeamRepo {
         (f["extCount"] as? Int)?.let { x = x.copy(extCount = it) }
         (f["firstDue"] as? Long)?.let { x = x.copy(firstDue = it) }
         (f["reminderAt"] as? Long)?.let { x = x.copy(reminderAt = it) }
+        (f["waitAt"] as? Long)?.let { x = x.copy(waitAt = it) }
+        (f["waitReason"] as? String)?.let { x = x.copy(waitReason = it) }
+        (f["waitUntil"] as? Long)?.let { x = x.copy(waitUntil = it) }
+        (f["waitTimed"] as? Boolean)?.let { x = x.copy(waitTimed = it) }
+        if ((f["ticks"] as? Map<*, *>)?.isEmpty() == true) x = x.copy(ticks = emptyMap())
+        x.mat?.let { x = x.copy(mat = it.with(f)) }
         // Plot files: a tick or untick ("ticks.N" set or deleted) shows at once too, not after the cloud answers.
         val tk = f.filterKeys { it.startsWith("ticks.") }
         if (tk.isNotEmpty()) x = x.copy(ticks = x.ticks.toMutableMap().apply {
@@ -1342,12 +1428,12 @@ object TeamRepo {
         val mark = OnTime.label(t, now)?.let { m -> " · $m" + if (first > 0L && m != "No date") " · first deadline ${TeamUi.shortWhen(first)}" else "" }.orEmpty()
         // v0.48.1 A meeting action the owner gave himself: nobody else to check it, so Done closes it.
         // Plot files: nobody checks a plot step; Done closes it and the cloud opens the next step(s).
-        val self = t.fromUid == t.toUid || t.plot
+        val self = t.fromUid == t.toUid || t.auto
         update(t, mapOf("status" to (if (self) Team.CHECKED else Team.DONE), "doneAt" to now, "askAt" to 0L, "stuckAt" to 0L) +
             (if (self) mapOf("checkedAt" to now) else emptyMap()),
             (if (t.proofAt > 0L) "✅ Done with photo" else "✅ Done by ${t.toFirst}") + mark)
         // v0.48 Done after the first deadline: one tap on why it was late.
-        if (first > 0L && now - first > 60_000L && !t.plot) ReasonAsk.askTeamTask(t, ReasonAsk.LATE)
+        if (first > 0L && now - first > 60_000L && !t.auto && _me.value?.active == true) ReasonAsk.askTeamTask(t, ReasonAsk.LATE)
     }
 
     /** 29 Nov (N10) He reopened his Done before the giver checked it: the task is open again for both. */
@@ -1821,6 +1907,14 @@ object TeamRepo {
         val me = memberOf(meDoc)
         _me.value = me
         if (me.status == Team.REMOVED) return leaveLocal()
+        if (me.contractor) {
+            val s = team.collection("tasks").whereEqualTo("toUid", u.uid).get().await()
+            val list = s.documents.map { withPendingTicks(taskOf(it)) }
+            _tasks.value = list
+            TeamSync.apply(c, list, foreground, complete = !s.metadata.isFromCache)
+            team.collection("demands").whereEqualTo("con", u.uid).get().await().let { StoreDemand.tellNews(c, it.documents) }
+            return
+        }
         if (!me.active) return
         runCatching { _team.value = teamOf(team.get().await()) }
         runCatching { _members.value = team.collection("members").get().await().documents.map { memberOf(it) } }
@@ -1972,5 +2066,6 @@ object TeamRepo {
         ownerSim2 = s.getString("ownerSim2").orEmpty(),
         picks = (s.get("picks") as? Map<*, *>)?.entries?.mapNotNull { (k, v) -> (k as? String)?.let { it to v.toString() } }?.toMap() ?: emptyMap(),
         cc = (s.get("cc") as? Map<*, *>)?.entries?.mapNotNull { (k, v) -> (k as? String)?.let { it to v.toString() } }?.toMap() ?: emptyMap(),
+        mat = Mat.of(s),
     )
 }

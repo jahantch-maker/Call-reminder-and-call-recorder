@@ -1020,7 +1020,9 @@ fun TeamNotDoneSheet(t: TeamTask, onSent: () -> Unit = {}, onDismiss: () -> Unit
 @Composable
 internal fun TeamReasonDialog(
     title: String, body: String, quick: List<String>, button: String, onDismiss: () -> Unit,
-    top: (@Composable () -> Unit)? = null, ready: Boolean = true, onSend: (String, List<TeamAttach>) -> Unit,
+    top: (@Composable () -> Unit)? = null, ready: Boolean = true,
+    /** False hides photos and voice (a contractor's change goes to the store as words). */
+    extrasOn: Boolean = true, onSend: (String, List<TeamAttach>) -> Unit,
 ) {
     var reason by remember { mutableStateOf("") }
     var extras by remember { mutableStateOf<List<TeamAttach>>(emptyList()) }
@@ -1037,7 +1039,7 @@ internal fun TeamReasonDialog(
                 OutlinedTextField(reason, { reason = it }, label = { Text("Reason *") }, trailingIcon = voiceMic(reason) { reason = it },
                     modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), maxLines = 3)
                 // PHONE2: voice notes and photos with the reason; they go on the Timeline after it.
-                TeamExtrasBlock(extras) { extras = it }
+                if (extrasOn) TeamExtrasBlock(extras) { extras = it }
             }
         },
         confirmButton = { Button(onClick = { onSend(reason, extras) }, enabled = ready && reason.isNotBlank()) { Text(button) } },

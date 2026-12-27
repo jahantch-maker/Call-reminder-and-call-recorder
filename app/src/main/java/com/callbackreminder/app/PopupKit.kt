@@ -473,12 +473,12 @@ private fun TaskAlertScreen(
 }
 
 /** 28 Nov One new plot file step for the popup: [plot] "Plot 5.05 · Umair · Stage 1", [step] "Step 2", [due] the deadline line. */
-data class PlotRow(val id: String, val title: String, val plot: String, val step: String, val due: String, val from: String) {
-    fun pack(): String = listOf(id, title, plot, step, due, from).joinToString(SEP)
+data class PlotRow(val id: String, val title: String, val plot: String, val step: String, val due: String, val from: String, val mat: Boolean = false) {
+    fun pack(): String = listOf(id, title, plot, step, due, from, if (mat) "m" else "").joinToString(SEP)
 
     companion object {
         private const val SEP = "\u0001"
-        fun from(s: String): PlotRow? = s.split(SEP).takeIf { it.size == 6 }?.let { PlotRow(it[0], it[1], it[2], it[3], it[4], it[5]) }
+        fun from(s: String): PlotRow? = s.split(SEP).takeIf { it.size >= 6 }?.let { PlotRow(it[0], it[1], it[2], it[3], it[4], it[5], it.getOrNull(6) == "m") }
     }
 }
 
@@ -491,7 +491,8 @@ private fun PlotAlertBody(rows: List<PlotRow>) {
     val onePlot = rows.map { it.plot }.distinct().size == 1
     val oneFrom = rows.map { it.from }.distinct().size == 1
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text((if (rows.size == 1) "New plot file task" else "${rows.size} new plot file tasks").uppercase(),
+        val what = if (rows.all { it.mat }) "material" else if (rows.none { it.mat }) "plot file" else "office"
+        Text((if (rows.size == 1) "New $what task" else "${rows.size} new $what tasks").uppercase(),
             modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
             color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp)
         Spacer(Modifier.height(18.dp))

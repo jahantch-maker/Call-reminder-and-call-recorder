@@ -162,7 +162,8 @@ object ReasonAsk {
     }
 
     fun askTeamTask(t: TeamTask, kind: String, newDue: Long = 0L) {
-        if (t.toUid != TeamRepo.uid) return
+        // A contractor is not asked why: late reasons are for the office team.
+        if (t.toUid != TeamRepo.uid || TeamRepo.me.value?.contractor == true) return
         val sub = when (kind) {
             MOVE, EXT -> "${t.title} · to ${TeamUi.shortWhen(newDue)}"
             else -> "${t.title} · was due ${TeamUi.shortWhen(OnTime.promise(t))}"

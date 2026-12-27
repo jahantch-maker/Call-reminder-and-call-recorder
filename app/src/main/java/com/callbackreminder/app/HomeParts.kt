@@ -59,7 +59,7 @@ private val Tight = TextStyle(lineHeight = 1.2.em)
 @Composable
 internal fun TightText(content: @Composable () -> Unit) = ProvideTextStyle(LocalTextStyle.current.merge(Tight), content)
 
-/** The three kinds of task on Home: m My tasks, f Follow-ups, a Assigned to me (a My task a manager gave you). */
+/** The three kinds of task on Home: m My tasks, f Follow-ups, a From team (a My task a manager gave you). */
 internal object HomeKinds {
     fun of(ctx: Context, w: WorkItem, tasks: List<TeamTask>): Char = when (w.kind) {
         WorkItem.Kind.CALL, WorkItem.Kind.TEXT -> 'f'
@@ -170,7 +170,7 @@ internal data class TodayCounts(val m: Pair<Int, Int>, val f: Pair<Int, Int>, va
     val total get() = m.second + f.second + a.second + d.second
 }
 
-/** Today: one ring in four colours (My tasks, Follow-ups, Assigned to me, Dossier), a legend and See all ›. */
+/** Today: one ring in four colours (My tasks, Follow-ups, From team, Dossier), a legend and See all ›. */
 @Composable
 internal fun TodayCard(c: TodayCounts, onOpen: () -> Unit) {
     val cs = MaterialTheme.colorScheme
@@ -205,7 +205,7 @@ internal fun TodayCard(c: TodayCounts, onOpen: () -> Unit) {
                 Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         KindKey(typeColor('m'), "My tasks ${c.m.first}/${c.m.second}")
-                        KindKey(typeColor('a'), "Assigned to me ${c.a.first}/${c.a.second}")
+                        KindKey(typeColor('a'), "From team ${c.a.first}/${c.a.second}")
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         KindKey(typeColor('f'), "Follow-ups ${c.f.first}/${c.f.second}")
@@ -283,7 +283,7 @@ internal fun ReviewCard(
             val bg = if (dark) bar.copy(alpha = 0.16f) else lerp(bar, Color.White, 0.9f)
             val fg = if (dark) lerp(bar, Color.White, 0.45f) else lerp(bar, Color.Black, 0.45f)
             val label = "${sec.emoji} ${sec.title}" + if (sec == ReviewSection.STUCK) list.first().chips.firstOrNull()?.let { " · $it needs help" }.orEmpty() else ""
-            // 13 Dec (PHONE23) New tasks open My tasks › Assigned to me at the New group.
+            // 13 Dec (PHONE23) New tasks open My tasks › From team at the New group.
             NeedRow(label, list.size, bar, bg, fg) {
                 if (sec == ReviewSection.NEW_GIVEN) { MyTasksUi.showNew.value = true; TeamUi.request.value = TeamUi.MY_TASKS } else onOpen(1, sec.key)
             }
@@ -304,7 +304,7 @@ internal fun ReviewCard(
         }
         SubHead("YOUR TASKS")
         Row(Modifier.padding(start = 2.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            KindKey(typeColor('m'), "My tasks"); KindKey(typeColor('f'), "Follow-ups"); KindKey(typeColor('a'), "Assigned to me")
+            KindKey(typeColor('m'), "My tasks"); KindKey(typeColor('f'), "Follow-ups"); KindKey(typeColor('a'), "From team")
         }
         SplitRow("🔴 Overdue", if (dark) Color(0xFFFF8A80) else Color(0xFFE5484D), overdue) { onOpen(2, null) }
         SplitRow("⚪ No date", cs.onSurfaceVariant, noDate) { onOpen(3, null) }
@@ -359,7 +359,7 @@ private fun SubHead(text: String) = Text(
     maxLines = 1, modifier = Modifier.padding(start = 2.dp, top = 8.dp, bottom = 5.dp),
 )
 
-/** Overdue / No date: name, a bar split My tasks · Follow-ups · Assigned to me, the count and ›. */
+/** Overdue / No date: name, a bar split My tasks · Follow-ups · From team, the count and ›. */
 @Composable
 private fun SplitRow(label: String, color: Color, kinds: List<Char>, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme

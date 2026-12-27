@@ -45,10 +45,13 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
@@ -65,6 +68,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -222,7 +226,7 @@ private fun QtyDialog(l: Line, qty: Int, onDone: () -> Unit) {
     )
 }
 
-/** The house on top of every shop screen. Tap to pick another. */
+/** The location on top of every shop screen. Tap to pick another. */
 @Composable
 private fun RowScope.HouseBar(house: String, end: @Composable () -> Unit, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
@@ -230,25 +234,28 @@ private fun RowScope.HouseBar(house: String, end: @Composable () -> Unit, onClic
         Modifier.weight(1f).heightIn(min = 46.dp).clip(RoundedCornerShape(14.dp)).background(cs.primaryContainer).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Rounded.Home, contentDescription = null, tint = cs.onPrimaryContainer, modifier = Modifier.size(22.dp))
+        Icon(Icons.Rounded.Place, contentDescription = null, tint = cs.onPrimaryContainer, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(9.dp))
         Column(Modifier.weight(1f)) {
             T("Demand for", 10.sp, FontWeight.SemiBold, cs.onSurfaceVariant)
-            T(house.ifEmpty { "Pick a house" }, 15.sp, FontWeight.ExtraBold, cs.onPrimaryContainer)
+            T(house.ifEmpty { "Pick a location" }, 15.sp, FontWeight.ExtraBold, cs.onPrimaryContainer)
         }
         end()
     }
 }
 
 @Composable
-private fun HousePicker(houses: List<String>, now: String, onDismiss: () -> Unit) {
+private fun HousePicker(all: List<String>, now: String, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
+    val me by TeamRepo.me.collectAsState()
+    val locs by StoreDemand.myLocs.collectAsState()
+    val houses = (locs?.let { l -> all.filter { it in l } } ?: all) + listOfNotNull(StoreDemand.REFILL.takeIf { StoreDemand.canRefill(me) })
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Demand for which house?") },
+        title = { Text("Demand for which location?") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                if (houses.isEmpty()) Text("No houses yet. The office adds them on the website, in Settings › Store items.")
+                if (houses.isEmpty()) Text(if (me?.contractor == true) "No location is set for you yet. Please call the office." else "No locations yet. The office adds them on the website, in Settings › Material.")
                 houses.forEach { h ->
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).selectable(h == now) { StoreDemand.edit(ctx) { it.copy(house = h) }; onDismiss() }.padding(12.dp),
@@ -271,7 +278,7 @@ fun StoreShopScreen(onBack: () -> Unit, onMyDemands: () -> Unit, onSent: () -> U
     val cs = MaterialTheme.colorScheme
     DisposableEffect(Unit) {
         StoreDemand.loadCart(ctx)
-        val regs = listOfNotNull(StoreDemand.listenCatalogue(ctx), StoreDemand.listenMine())
+        val regs = listOfNotNull(StoreDemand.listenCatalogue(ctx), StoreDemand.listenMine(), StoreDemand.listenLocs())
         onDispose { regs.forEach { it.remove() } }
     }
     val cat = StoreDemand.catalogue.collectAsState().value ?: return
@@ -579,13 +586,17 @@ private fun CartPage(cart: StoreDemand.Cart, onBack: () -> Unit, onAddMore: () -
     var pickDay by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
+    val me by TeamRepo.me.collectAsState()
+    // L32 The owner tries the whole flow alone: every card comes to his own phone and nobody else sees anything.
+    var test by rememberSaveable { mutableStateOf(false) }
+    var recording by remember { mutableStateOf(false) }
     val pick = rememberTeamPhotoPicker(multi = true) { b -> StoreDemand.edit(ctx) { it.copy(notePhotos = it.notePhotos + StoreDemand.keepPhoto(ctx, b)) } }
 
     fun send() {
         busy = true
         problem = null
         scope.launch {
-            val r = runCatching { StoreDemand.send(ctx, day.atTime(23, 59).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()) }
+            val r = runCatching { StoreDemand.send(ctx, day.atTime(23, 59).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), test) }
             busy = false
             r.onSuccess {
                 Toast.makeText(ctx, "Demand $it sent", Toast.LENGTH_SHORT).show()
@@ -611,7 +622,7 @@ private fun CartPage(cart: StoreDemand.Cart, onBack: () -> Unit, onAddMore: () -
                         Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(10.dp))
                     }
-                    Text(if (busy) "Sending…" else if (cart.house.isEmpty()) "Pick a house to send" else "Send demand · ${cart.house}", fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (busy) "Sending…" else if (cart.house.isEmpty()) "Pick a location to send" else (if (test) "Send test demand · " else "Send demand · ") + cart.house, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         },
@@ -632,13 +643,14 @@ private fun CartPage(cart: StoreDemand.Cart, onBack: () -> Unit, onAddMore: () -
             else item {
                 Surface(shape = Card16, color = cs.surface, shadowElevation = 1.dp) {
                     Column(Modifier.padding(horizontal = 9.dp)) {
+                        val refill = cart.house == StoreDemand.REFILL
                         cart.lines.forEachIndexed { i, l ->
                             if (i > 0) HorizontalDivider(color = cs.surfaceVariant)
                             Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                                 PicBox(l.pic, 48.dp, 44.dp)
                                 Column(Modifier.weight(1f).padding(horizontal = 9.dp)) {
                                     T(l.name, 14.sp, FontWeight.Bold, maxLines = 2)
-                                    T(listOf(l.size, if (l.site) "to your site" else "from store").filter { it.isNotEmpty() }.joinToString(" · "), 11.5.sp, FontWeight.SemiBold, cs.onSurfaceVariant, maxLines = 2)
+                                    T(listOf(l.size, if (refill) "to the store" else if (l.site) "to your site" else "from store").filter { it.isNotEmpty() }.joinToString(" · "), 11.5.sp, FontWeight.SemiBold, cs.onSurfaceVariant, maxLines = 2)
                                 }
                                 QtyControl(l, l.qty)
                             }
@@ -667,6 +679,29 @@ private fun CartPage(cart: StoreDemand.Cart, onBack: () -> Unit, onAddMore: () -
                     colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = cs.surface, unfocusedContainerColor = cs.surface, unfocusedBorderColor = cs.outlineVariant),
                     modifier = Modifier.fillMaxWidth(),
                 )
+            }
+            item {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (cart.voice.isEmpty()) {
+                        TeamHoldToRecord(onState = { recording = it }, onRecorded = { b, ms -> StoreDemand.setVoice(ctx, b, ms) }, size = 38.dp)
+                        T(if (recording) "Recording…" else "Add a voice note (optional)", 13.sp, color = if (recording) cs.error else cs.onSurfaceVariant, maxLines = 2)
+                    } else {
+                        val b = remember(cart.voice) { StoreDemand.voice(ctx) }
+                        VoicePlayer("cart-${cart.voice}", b, cart.voiceMs, TeamMedia.waveFor(cart.voiceMs), cs.onSurface, Modifier.weight(1f))
+                        IconButton(onClick = { TeamMedia.stopPlaying(); StoreDemand.setVoice(ctx, null) }) { Icon(Icons.Rounded.Close, contentDescription = "Remove voice note") }
+                    }
+                }
+            }
+            if (me?.role == Team.OWNER && me?.active == true) item {
+                Surface(shape = Card16, color = if (test) Tones.amber.bg else cs.surface, shadowElevation = 1.dp) {
+                    Row(Modifier.fillMaxWidth().clickable { test = !test }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                            T("Test demand", 14.sp, FontWeight.Bold)
+                            T("Every card comes only to your phone. Nobody in the team sees it.", 12.sp, color = cs.onSurfaceVariant, maxLines = 3)
+                        }
+                        Switch(checked = test, onCheckedChange = { test = it })
+                    }
+                }
             }
             if (cart.notePhotos.isNotEmpty()) item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -703,24 +738,22 @@ private fun CartPage(cart: StoreDemand.Cart, onBack: () -> Unit, onAddMore: () -
     }
 }
 
-private fun needed(ms: Long): String {
-    val d = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
-    return "needed " + when (d) {
-        LocalDate.now() -> "today"
-        LocalDate.now().plusDays(1) -> "tomorrow"
-        else -> d.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH))
-    }
-}
-
-/** His own demands, newest first, each part with its four steps. */
+/** His own demands, newest first, each part with its four steps. A contractor's whole app: his cards are on top (L14). */
 @Composable
-fun MyDemandsScreen(onBack: () -> Unit, onNew: () -> Unit) {
+fun MyDemandsScreen(onBack: (() -> Unit)?, onNew: () -> Unit) {
+    val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
     DisposableEffect(Unit) {
         val reg = StoreDemand.listenMine()
         onDispose { reg?.remove() }
     }
+    val me by TeamRepo.me.collectAsState()
     val mine by StoreDemand.mine.collectAsState()
+    val tasks by TeamRepo.tasks.collectAsState()
+    val now = System.currentTimeMillis()
+    val cards = if (me?.contractor == true) tasks.filter { it.toUid == me?.uid && it.open }.sortedBy { it.due.takeIf { d -> d > 0L } ?: Long.MAX_VALUE } else emptyList()
+    var opened by rememberSaveable { mutableStateOf<String?>(null) }
+    var leaving by remember { mutableStateOf(false) }
     Scaffold(
         containerColor = cs.background,
         floatingActionButton = {
@@ -736,51 +769,118 @@ fun MyDemandsScreen(onBack: () -> Unit, onNew: () -> Unit) {
         ) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
-                    T("My demands", 22.sp, FontWeight.ExtraBold)
+                    if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
+                    T("My demands", 22.sp, FontWeight.ExtraBold, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+                    if (onBack == null) IconButton(onClick = { leaving = true }) { Icon(Icons.Rounded.Settings, contentDescription = "Your account") }
                 }
             }
-            if (mine.isEmpty()) item { Text("No demands yet. Tap New demand to order material for a house.", color = cs.onSurfaceVariant, modifier = Modifier.padding(12.dp)) }
+            if (cards.isNotEmpty()) item {
+                Row(Modifier.padding(horizontal = 3.dp)) {
+                    ChipHeading("NEEDS YOU", modifier = Modifier.weight(1f))
+                    T("${cards.size}", 11.5.sp, FontWeight.Bold, cs.onSurfaceVariant)
+                }
+            }
+            items(cards, key = { "t${it.id}" }) { t ->
+                ContractorCard(t, now, opened == t.id) { opened = if (opened == t.id) null else t.id }
+            }
+            if (mine.isEmpty()) item { Text("No demands yet. Tap New demand to order material for a location.", color = cs.onSurfaceVariant, modifier = Modifier.padding(12.dp)) }
             mine.forEach { d ->
-                item(key = "h${d.no}") {
+                item(key = "h${d.id}") {
                     Row(Modifier.padding(start = 3.dp, end = 3.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        T("${d.house} · ${d.no}", 14.sp, FontWeight.Bold, modifier = Modifier.weight(1f))
-                        T(needed(d.needBy), 11.5.sp, FontWeight.SemiBold, cs.onSurfaceVariant)
+                        T("${if (d.refill) "Store" else d.house} · ${d.id}", 14.sp, FontWeight.Bold, modifier = Modifier.weight(1f))
+                        if (d.test) T("Delete test demand", 12.5.sp, FontWeight.Bold, cs.error, Modifier.clickable { StoreDemand.deleteTest(d) }.padding(vertical = 4.dp))
+                        else T("needed ${MatFlow.day(d.needBy)}", 11.5.sp, FontWeight.SemiBold, cs.onSurfaceVariant)
                     }
                 }
-                items(d.parts, key = { it.no }) { PartCard(it) }
+                items(d.parts, key = { it.no }) { PartCard(d, it) }
             }
         }
     }
+    if (leaving) AlertDialog(
+        onDismissRequest = { leaving = false },
+        title = { Text(me?.name.orEmpty()) },
+        text = { Text("Signed in with ${PhoneNo.show(me?.phone.orEmpty())}. If you sign out, the office must allow you again.") },
+        confirmButton = { TextButton(onClick = { leaving = false }) { Text("Stay") } },
+        dismissButton = { TextButton(onClick = { leaving = false; TeamRepo.signOut() }) { Text("Sign out", color = cs.error) } },
+    )
+}
+
+/** A card on the contractor's screen: "Receive at site", or a task somebody in the office gave him (L34). */
+@Composable
+private fun ContractorCard(t: TeamTask, now: Long, open: Boolean, onToggle: () -> Unit) {
+    if (t.mat != null) return MatTaskCard(t, now, false, 0L, false, RowPos.SINGLE, open, onToggle, { TeamRepo.markDone(t) })
+    // Photo proof: Done asks for the photo inside the opened card.
+    val done = { if (t.photoProof && t.proofAt == 0L) { if (!open) onToggle() } else TeamRepo.markDone(t) }
+    TaskCard(
+        title = t.title, done = false, onTick = done, time = t.due.takeIf { it > 0L }?.let { Fmt.dueLabel(it) }, late = t.due in 1..now, person = t.fromFirst,
+        chips = TeamUi.receiverChips(t), noTimeChip = false, urgent = t.urgent, banner = TeamUi.banner(LocalContext.current, t, TeamRepo.uid),
+        expanded = open, onClick = onToggle, pos = RowPos.SINGLE,
+    ) { TeamReceiverPanel(t, null, onDone = done, onReminder = null, onMove = null) }
 }
 
 @Composable
-private fun PartCard(p: StoreDemand.Part) {
+private fun PartCard(d: StoreDemand.Demand, p: StoreDemand.Part) {
+    val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val one = p.lines.singleOrNull()
-    Surface(shape = Card16, color = cs.surface, shadowElevation = 1.dp) {
+    var open by rememberSaveable(p.no) { mutableStateOf(false) }
+    var change by remember { mutableStateOf<Int?>(null) }
+    val free = p.lines.indices.any { it !in p.held && p.lines[it].qty > 0 }
+    Surface(shape = Card16, color = cs.surface, shadowElevation = 1.dp, onClick = { open = !open }) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                PicBox(p.lines.firstOrNull()?.pic.orEmpty(), 54.dp, 46.dp)
-                Column(Modifier.padding(start = 11.dp)) {
+                PicBox(picOf(d, p.lines.firstOrNull()), 54.dp, 46.dp)
+                Column(Modifier.weight(1f).padding(start = 11.dp)) {
                     T(if (one != null) "${one.name} · ${num(one.qty)} ${one.unit}" else "${p.section} · ${p.lines.size} items", 15.sp, FontWeight.Bold, maxLines = 2)
-                    T("${p.no} · " + if (p.site) "goes to your site" else "from the store", 11.5.sp, color = cs.onSurfaceVariant)
+                    T("${p.no} · " + if (d.refill) "for the store" else if (p.site) "goes to your site" else "from the store", 11.5.sp, color = cs.onSurfaceVariant)
                 }
+                Icon(if (open) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, contentDescription = if (open) "Close" else "Open", tint = cs.onSurfaceVariant)
             }
             Spacer(Modifier.height(9.dp))
-            Steps(if (p.site) StoreDemand.SITE_STEPS else StoreDemand.STORE_STEPS, p.status)
+            if (p.status == "cancelled") T("Cancelled", 13.sp, FontWeight.Bold, cs.error)
+            else StoreDemand.steps(p, d.refill).let { (labels, at) -> Steps(labels, at) }
+            if (p.news.isNotBlank()) T(p.news.replaceFirstChar { it.uppercase() }, 12.sp, FontWeight.SemiBold, cs.onSurfaceVariant, Modifier.padding(top = 7.dp), maxLines = if (open) 6 else 2)
+            if (open) {
+                Spacer(Modifier.height(6.dp))
+                p.lines.forEachIndexed { i, l ->
+                    HorizontalDivider(color = cs.surfaceVariant)
+                    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+                        PicBox(picOf(d, l), 36.dp, 34.dp)
+                        Column(Modifier.weight(1f).padding(horizontal = 9.dp)) {
+                            T(listOf(l.name, l.size).filter { it.isNotBlank() }.joinToString(" "), 13.sp, FontWeight.SemiBold, maxLines = 2)
+                            T(if (l.qty == 0) "cancelled" else "${num(l.qty)} ${l.unit}", 12.sp, color = if (l.qty == 0) cs.error else cs.onSurfaceVariant)
+                        }
+                        if (i !in p.held && l.qty > 0) T("Change", 13.sp, FontWeight.Bold, cs.primary, Modifier.clickable { change = i }.padding(8.dp))
+                    }
+                }
+                if (!free && p.status !in setOf("cancelled", "collected", "received")) T("To change this now, call the store manager.", 11.5.sp, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp), maxLines = 2)
+            }
+        }
+    }
+    change?.let { i ->
+        val l = p.lines[i]
+        var n by remember { mutableStateOf(l.qty) }
+        TeamReasonDialog(
+            "Change or cancel", "${listOf(l.name, l.size).filter { it.isNotBlank() }.joinToString(" ")}, asked ${num(l.qty)} ${l.unit}. 0 means cancel.",
+            listOf("Not needed", "Wrong quantity", "Wrong size"), if (n == 0) "Cancel item" else "Change", { change = null },
+            top = { QtyStepper(n, l.unit) { n = it } }, ready = n != l.qty, extrasOn = false,
+        ) { r, _ ->
+            change = null
+            StoreDemand.change(d, d.parts.indexOf(p), i, n, r.trim())
+            Toast.makeText(ctx, "Sent to the store", Toast.LENGTH_SHORT).show()
         }
     }
 }
 
+private fun picOf(d: StoreDemand.Demand, l: Line?): String = l?.pic.orEmpty().ifEmpty { l?.photo?.takeIf { it.isNotEmpty() }?.let { "d_${d.id}_$it" }.orEmpty() }
+
 @Composable
-private fun Steps(steps: List<Pair<String, String>>, status: String) {
+private fun Steps(steps: List<String>, at: Int) {
     val cs = MaterialTheme.colorScheme
-    val at = steps.indexOfFirst { it.first == status }.coerceAtLeast(0)
     // The first step is done the moment it is sent, the last one once he has the goods; the one between is where it is now.
     fun done(i: Int) = i < at || (i == at && (at == 0 || at == steps.lastIndex))
     Row {
-        steps.forEachIndexed { i, (_, label) ->
+        steps.forEachIndexed { i, label ->
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     fun bar(on: Boolean, show: Boolean) = if (!show) Color.Transparent else if (on) InCart else cs.surfaceVariant

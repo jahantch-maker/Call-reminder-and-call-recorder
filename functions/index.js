@@ -207,3 +207,6 @@ exports.pkHolidays = onDocumentWritten({ document: "teams/{team}/config/holimpor
     await ref.set({ found: [], error: String(e.message || e), doneAt: Date.now() }, { merge: true });
   }
 });
+
+// ------------------------------------------------------------------ Material demands (27 Dec): see material.js
+Object.assign(exports, require("./material")({ db, dueOf, FALLBACK }));

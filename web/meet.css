@@ -2,7 +2,7 @@
 /* left menu items with one line under the name, and a count */
 .gnav button.two{align-items:flex-start;padding-top:9px;padding-bottom:9px;border-radius:14px}.gnav button.two .li{margin-top:2px}
 .gnav button small{display:block;font-size:11.5px;font-weight:500;color:var(--onv);margin-top:1px}.gnav button.on small{color:#C9CCD6}
-.gcnt{display:inline-block;background:#1F3A93;color:#fff;font-size:11px;font-weight:800;border-radius:9px;padding:1px 7px;margin-left:6px}.gnav button.on .gcnt{background:#fff;color:var(--on)}
+.gcnt{display:inline-block;background:#1F3A93;color:#fff;font-size:11px;font-weight:800;border-radius:9px;padding:1px 7px;margin-left:6px}.gnav button.on .gcnt,html[data-theme="dark"] .gnav button.on .gcnt{background:var(--sf);color:var(--on)}
 /* M3 a running meeting: green dot on the Meetings icon; its page shows only the main left menu */
 .ri{position:relative}.mlive{position:absolute;top:-3px;right:-3px;width:11px;height:11px;border-radius:50%;background:#2E9E5B;box-shadow:0 0 0 3px #222326}
 .app.mrun .top,.app.mrun .gnav,.app.mrun .gpick,.app.mrun .tabs{display:none!important}

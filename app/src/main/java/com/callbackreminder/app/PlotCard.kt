@@ -130,8 +130,9 @@ object PlotUi {
 
     /** For MyTaskStore.setDone: a plot step's tick is blocked until its checklist is ticked. */
     fun blockedFor(c: Context, myTaskId: Long): String? {
-        if (!TeamRepo.activeNow) return null
-        val t = TeamUi.taskOfMyTask(c, myTaskId, TeamRepo.tasks.value)?.takeIf { it.plot && it.open } ?: return null
+        if (!TeamRepo.activeNow && TeamRepo.me.value?.contractor != true) return null
+        val t = TeamUi.taskOfMyTask(c, myTaskId, TeamRepo.tasks.value)?.takeIf { it.auto && it.open } ?: return null
+        if (t.mat != null) return MatFlow.blocked(t)
         if (t.waitAt > 0L) return "Waiting for plot owner: tap it again when he comes, then Done"
         return doneBlocked(t, PlotFiles.sop.value?.step(t.step))
     }
@@ -359,14 +360,14 @@ private fun PlotPanel(t: TeamTask, s: PlotFiles.Step, sop: PlotFiles.Sop, open: 
     ) { r, extras -> returning = false; PlotActions.returnStep(t, s, r.trim()); sendExtras(t, extras) }
 }
 
-private fun boldLead(lead: String, rest: String) = buildAnnotatedString {
+internal fun boldLead(lead: String, rest: String) = buildAnnotatedString {
     withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(lead) }
     append(rest)
 }
 
 /** A focus-lost hook for the number box. */
 @Composable
-private fun Modifier.onFocusLeft(block: () -> Unit): Modifier {
+internal fun Modifier.onFocusLeft(block: () -> Unit): Modifier {
     var had by remember { mutableStateOf(false) }
     return this.onFocusChanged { if (had && !it.isFocused) block(); had = it.isFocused }
 }
@@ -403,7 +404,7 @@ private fun PlotLineRow(
  * (only the person who added it, only until Done), + for more, and "N photos · name · time". Tap opens full screen.
  */
 @Composable
-private fun PlotLinePhotos(t: TeamTask, photos: List<TeamMsg>, open: Boolean, onAdd: () -> Unit, onRemove: (TeamMsg) -> Unit) {
+internal fun PlotLinePhotos(t: TeamTask, photos: List<TeamMsg>, open: Boolean, onAdd: () -> Unit, onRemove: (TeamMsg) -> Unit) {
     val cs = MaterialTheme.colorScheme
     var viewAt by remember { mutableStateOf<Int?>(null) }
     if (photos.isEmpty()) {
@@ -443,7 +444,7 @@ private fun PlotLinePhotos(t: TeamTask, photos: List<TeamMsg>, open: Boolean, on
 }
 
 @Composable
-private fun PlotLink(label: String, onClick: () -> Unit) {
+internal fun PlotLink(label: String, onClick: () -> Unit) {
     Text(label, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
         modifier = Modifier.clickable(onClick = onClick).padding(vertical = 5.dp))
 }
@@ -478,7 +479,7 @@ private fun PlotLineHelpSheet(step: String, l: PlotFiles.Line, onDismiss: () -> 
 }
 
 @Composable
-private fun PlotSheetButton(label: String, onClick: () -> Unit) {
+internal fun PlotSheetButton(label: String, onClick: () -> Unit) {
     Surface(onClick = onClick, shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth().height(52.dp)) {
         Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             Text(label, fontWeight = FontWeight.Bold, fontSize = 16.sp)
@@ -531,7 +532,10 @@ private fun PlotWhoSheet(t: TeamTask, s: PlotFiles.Step, whatsApp: Boolean, onDi
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PlotWaitDialog(onDismiss: () -> Unit, onStart: (String, Long, Boolean) -> Unit) {
+internal fun PlotWaitDialog(
+    onDismiss: () -> Unit, title: String = "Waiting for plot owner", body: String = "Write why. Your time stops while waiting and is given back when he comes.",
+    whenHead: String = "WHEN WILL HE COME? (OPTIONAL)", onStart: (String, Long, Boolean) -> Unit,
+) {
     val ctx = LocalContext.current
     val z = java.time.ZoneId.systemDefault()
     var reason by remember { mutableStateOf("") }
@@ -541,13 +545,13 @@ private fun PlotWaitDialog(onDismiss: () -> Unit, onStart: (String, Long, Boolea
     var pickTime by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Waiting for plot owner") },
+        title = { Text(title) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Write why. Your time stops while waiting and is given back when he comes.")
+                Text(body)
                 OutlinedTextField(reason, { reason = it }, label = { Text("Reason *") }, trailingIcon = voiceMic(reason) { reason = it },
                     modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), maxLines = 3)
-                ChipHeading("WHEN WILL HE COME? (OPTIONAL)", modifier = Modifier.padding(top = 4.dp))
+                ChipHeading(whenHead, modifier = Modifier.padding(top = 4.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(selected = day != null, onClick = { pickDay = true },
                         label = { Text(day?.let { "📅 " + PlotUi.comes(it.atStartOfDay(z).toInstant().toEpochMilli(), false) } ?: "📅 Pick date") },
@@ -606,7 +610,7 @@ object PlotActions {
      * He came: the timer runs again and (N7) the due time moves later by exactly the duty time waited (his timetable;
      * nights, off days and holidays not counted). N8 the wait is kept in the step's list.
      */
-    fun stopWaiting(c: Context, t: TeamTask) {
+    fun stopWaiting(c: Context, t: TeamTask, came: String = "Plot owner came") {
         val now = System.currentTimeMillis()
         val dutyMs = TeamRules.minutesSince(c, t.waitAt, now) * 60_000L
         // A step created paused (2.1) starts its time now.
@@ -615,7 +619,7 @@ object PlotActions {
         val wait = mapOf("from" to t.waitAt, "to" to now, "dutyMs" to dutyMs, "reason" to t.waitReason, "comesAt" to t.waitUntil)
         TeamRepo.plotUpdate(t, mapOf("waitAt" to 0L, "waitReason" to "", "waitUntil" to 0L, "waitTimed" to false, "due" to newDue, "deadline" to newDue,
             "waits" to com.google.firebase.firestore.FieldValue.arrayUnion(wait)),
-            "▶ Plot owner came · waited ${PlotUi.hm(dutyMs)}" + if (newDue != t.due && newDue > 0L) " · due ${TeamUi.shortWhen(newDue)}" else "")
+            "▶ $came · waited ${PlotUi.hm(dutyMs)}" + if (newDue != t.due && newDue > 0L) " · due ${TeamUi.shortWhen(newDue)}" else "")
         TaskAlarms.cancelComes(c, t.id)
     }
 
