@@ -228,14 +228,19 @@ object TeamSync {
                 last[t.id] = sig(t)
             }
             // Tasks that left his list (read from the server): the giver gave them to someone else.
+            // A material card leaves only when the owner deleted its demand (L38): it goes from this phone too, even when done.
             val ids = tasks.map { it.id }.toSet()
+            val matLocal = TeamLinks.set(c, "matLocal")
             if (complete) recv.keys.filter { it !in ids }.forEach { id ->
-                recv.remove(id)?.toLongOrNull()?.let { MyTaskStore.get(it) }?.takeIf { !it.done }?.let { local ->
-                    MyTaskStore.delete(local.id)
-                    clearTold(c, id)
-                    notify(c, "gone:$id", "Task given to someone else", local.title, mine = null, kind = NotifKind.MY_TASKS, web = WebRules.N_NEW_TASK)
-                }
+                val local = recv.remove(id)?.toLongOrNull()?.let { MyTaskStore.get(it) } ?: return@forEach
+                val mat = matLocal.remove(local.id.toString())
+                if (local.done && !mat) return@forEach
+                MyTaskStore.delete(local.id)
+                clearTold(c, id)
+                if (!local.done) notify(c, "gone:$id", if (mat) "Demand deleted" else "Task given to someone else", local.title,
+                    mine = null, kind = NotifKind.MY_TASKS, web = WebRules.N_NEW_TASK)
             }
+            TeamLinks.putSet(c, "matLocal", matLocal)
             if (complete) recvFu.keys.filter { it !in ids }.forEach { id ->
                 recvFu.remove(id)?.toLongOrNull()?.let { link -> FollowUps.finishCall(link); FollowUps.stopTexts(link) }
             }

@@ -104,7 +104,7 @@
     return `<div class="opn"><div><h5>Items</h5><div class="itb h"><span></span><span></span><span>Asked</span><span>In stock</span><span>Bought</span><span>Came</span></div>${its}
         ${chips ? `<div class="md-ch">${chips}</div>` : ""}${d.note ? `<div class="md-note">“${esc(d.note)}”</div>` : ""}
         ${photos.length ? `<div class="md-ch">${photos.map((m) => RB.pf.photo(m)).join("")}</div>` : ""}
-        <div class="md-ch"><button class="btnt" data-mttl="1">${S.mdTl ? "Close Timeline" : "Open Timeline"}</button>${(d.parts || []).length > 1 ? `<button class="btnt" data-mtwhole="${esc(d.id)}">Whole demand ${esc(d.id)}</button>` : ""}${d.test && RB.isOwner() ? `<button class="btnt md-red" data-mtdel="${esc(d.id)}">Delete test demand</button>` : ""}</div></div>
+        <div class="md-ch"><button class="btnt" data-mttl="1">${S.mdTl ? "Close Timeline" : "Open Timeline"}</button>${(d.parts || []).length > 1 ? `<button class="btnt" data-mtwhole="${esc(d.id)}">Whole demand ${esc(d.id)}</button>` : ""}${RB.isOwner() ? `<button class="btnt md-red" data-mtdel="${esc(d.id)}">${d.test ? "Delete test demand" : "Delete demand"}</button>` : ""}</div></div>
       <div><h5>Steps</h5>${steps}</div>
       ${S.mdTl ? `<div class="md-tl"><h5>Timeline</h5>${ts.length ? RB.pf.timeline(ts, true) : '<div class="muted">Nothing on the Timeline yet.</div>'}</div>` : ""}
       ${r.t ? `<div class="md-tl">${RB.pf.noteBox(STEP[r.t.mstep])}</div>` : ""}</div>`;
@@ -123,7 +123,7 @@
       root.querySelectorAll("[data-mtrow]").forEach((e) => { const f = () => { S.mdOpen = S.mdOpen === e.dataset.mtrow ? null : e.dataset.mtrow; S.mdTl = false; S.pfDraft = ""; S.pfPicked = []; RB.render(); }; e.onclick = f; e.onkeydown = (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); f(); } }; });
       on("[data-mttl]", () => { S.mdTl = !S.mdTl; RB.render(); });
       on("[data-mtwhole]", (e) => { S.mdq = e.dataset.mtwhole + "."; S.mdSt = S.mdLoc = S.mdWho = ""; RB.render(); });
-      on("[data-mtdel]", (e) => RB.confirm(`Delete test demand ${esc(e.dataset.mtdel)}? All its cards and photos go too, also from your phone.`, "Delete", () => { S.mdOpen = null; return RB.Store.del("demands", e.dataset.mtdel); }, true));
+      on("[data-mtdel]", (e) => RB.confirm(`Delete demand ${esc(e.dataset.mtdel)}? All its cards, Timelines and photos go too, also from every team member's phone. This cannot be undone.`, "Delete", () => { S.mdOpen = null; return RB.Store.del("demands", e.dataset.mtdel); }, true));
       const q = root.querySelector("#mtq"); q.oninput = () => { S.mdq = q.value; RB.render(); };
       const r = S.mdOpen && rows().find((x) => x.key === S.mdOpen); if (!r) return;
       RB.pf.bind(root, r.t, "Demand " + r.no + " · " + (r.t ? STEP[r.t.mstep] : "") + " · " + r.p.sec);

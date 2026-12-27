@@ -313,8 +313,8 @@ service cloud.firestore {
             ? isOwner(t) && d == 'T' + string(request.resource.data.no) && getAfter(/databases/$(database)/documents/teams/$(t)/demandNo/t).data.n == request.resource.data.no
             : d == string(request.resource.data.no) && getAfter(/databases/$(database)/documents/teams/$(t)/demandNo/n).data.n == request.resource.data.no);
         allow update: if signedIn() && (isCon(t) || isActive(t)) && mine() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['chg']);
-        // A test demand, or one from before the store tasks existed: the owner deletes it, the cloud removes its tasks and photos.
-        allow delete: if signedIn() && isActive(t) && isOwner(t) && (resource.data.get('test', false) == true || !('opened' in resource.data));
+        // 27 Dec (L38) The owner deletes any demand (test or real); the cloud removes all its tasks, their Timelines and its photos.
+        allow delete: if signedIn() && isActive(t) && isOwner(t);
         match /photos/{p} {
           allow read: if signedIn() && (isActive(t) || (isCon(t) && me() in [get(/databases/$(database)/documents/teams/$(t)/demands/$(d)).data.by, get(/databases/$(database)/documents/teams/$(t)/demands/$(d)).data.get('con', '')]));
           allow create: if signedIn() && canDemand(t) && !exists(/databases/$(database)/documents/teams/$(t)/demands/$(d))
