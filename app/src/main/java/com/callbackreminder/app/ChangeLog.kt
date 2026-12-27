@@ -35,7 +35,10 @@ object ChangeLog {
                 "Material steps have their own alert settings from the office: urgent and not urgent, when one arrives and at its due time",
                 "The store manager can mark a demand not urgent on the Check and order card",
             ),
-            fixed = listOf("Material steps that are not urgent no longer open full screen the moment they arrive"),
+            fixed = listOf(
+                "Material steps that are not urgent no longer open full screen the moment they arrive",
+                "Timeline: ticking and unticking Order sent keeps one line, and the same action repeated right after itself shows once",
+            ),
         ),
         Entry(
             "0.81.1", "27 Dec",

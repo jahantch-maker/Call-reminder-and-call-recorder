@@ -246,6 +246,11 @@ class DisplaySizeTest(private val size: Int, private val phone: String) {
         MatFlow.flow.value = mapOf("who" to mapOf("buy" to listOf("b", "c")))
         assertTrue(MatFlow.buyers(team).map { it.uid } == listOf("b", "c"))
         MatFlow.flow.value = emptyMap()
+        // One line for one thing on the Timeline.
+        val log = listOf(TaskEvent(1L, "sent"), TaskEvent(2L, "called"))
+        assertTrue(Team.goneLines(log, null, 3L) { it == "sent" } == log.take(1))
+        assertTrue(Team.goneLines(log, "called", 3L) { false } == log.drop(1) && Team.goneLines(log, "sent", 3L) { false }.isEmpty())
+        assertTrue(Team.goneLines(log, "called", 700_000L) { false }.isEmpty())
     }
 
     @Test

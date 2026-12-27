@@ -234,7 +234,8 @@ object MatFlow {
         val m = t.mat!!
         val f = mutableMapOf<String, Any>("ticks.sent" to if (!on) FieldValue.delete() else mapOf("at" to System.currentTimeMillis(), "name" to me()?.name.orEmpty(), "value" to ""))
         if (m.step == "check") f["how"] = if (on) "vendor" else ""
-        TeamRepo.plotUpdate(t, f, if (on) "📦 Order sent" + if (m.vendorName.isBlank()) "" else " to ${m.vendorName}" else "Order not sent yet")
+        // Ticking and unticking leaves one line at most.
+        TeamRepo.plotUpdate(t, f, if (on) "📦 Order sent" + (if (m.vendorName.isBlank()) "" else " to ${m.vendorName}") else null) { it.startsWith("📦 Order sent") || it == "Order not sent yet" }
     }
 
     fun set(t: TeamTask, field: String, value: String) = TeamRepo.plotUpdate(t, mapOf(field to value), null)
