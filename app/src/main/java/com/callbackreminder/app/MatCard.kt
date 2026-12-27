@@ -287,10 +287,7 @@ private fun MatPanel(t: TeamTask, m: Mat, open: Boolean, onDone: () -> Unit) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             val label = when (m.step) { "pay" -> "Paid"; "hand" -> "Handed over"; "site" -> "Received"; "verify" -> "Verified"; else -> "Done" }
             BarSlot(Icons.Rounded.Check, label, Tones.done.pair, if (ready) onDone else null, true, Modifier.weight(1f))
-            if (m.step == "check") BarSlot(Icons.Rounded.Person, "To purchaser", chipColors(ChipTone.ORANGE), if (buy.isEmpty()) null else ({
-                val list = MatFlow.buyers(t)
-                if (list.size > 1) ask = MatAsk.PICK_BUYER else { MatFlow.toPurchaser(t, list.firstOrNull()); onDone() }
-            }), true, Modifier.weight(1f))
+            if (m.step == "check") BarSlot(Icons.Rounded.Person, "To purchaser", chipColors(ChipTone.ORANGE), if (buy.isEmpty()) null else ({ ask = MatAsk.PICK_BUYER }), true, Modifier.weight(1f))
             if (m.step == "verify") BarSlot(Icons.AutoMirrored.Rounded.Undo, "Not correct", Tones.late.pair, { ask = MatAsk.NOT_CORRECT }, true, Modifier.weight(1f))
             if (what != null) BarSlot(
                 null, if (waiting) (if (what == "vendor") "Vendor answered" else "${what.removePrefix("the ").replaceFirstChar { it.uppercase() }} came") else if (m.step == "site") "Not come yet" else "Waiting for $what",
@@ -334,15 +331,7 @@ private fun MatPanel(t: TeamTask, m: Mat, open: Boolean, onDone: () -> Unit) {
             listOf("Quantity is less", "Quality is bad", "Goods not there"), "Not correct", close) { r, extras -> close(); sendExtras(t, extras); MatFlow.notCorrect(t, r.trim()) }
         MatAsk.CHANGE -> MatChange(t, m, close)
         MatAsk.ASK_BUYER -> MatAskBuyer(t, m, buyer, close)
-        MatAsk.PICK_BUYER -> AlertDialog(
-            onDismissRequest = close, title = { Text("To which purchaser?") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MatFlow.buyers(t).forEach { b -> MatChoice(b.name, "") { close(); MatFlow.toPurchaser(t, b); onDone() } }
-                }
-            },
-            confirmButton = { TextButton(onClick = close) { Text("Cancel") } },
-        )
+        MatAsk.PICK_BUYER -> MatPickBuyer(t.test, MatFlow.buyers(), close) { b -> close(); MatFlow.toPurchaser(t, b.takeUnless { t.test }); onDone() }
         null -> Unit
     }
 }
@@ -630,6 +619,21 @@ internal fun QtyStepper(n: Int, unit: String, onChange: (Int) -> Unit) {
         step(Icons.Rounded.Add, "One more", n + 1)
     }
 }
+
+/** The people chosen on the website (Steps and people, Buy). Nobody chosen: nothing is sent, except a test, which always comes to the owner. */
+@Composable
+internal fun MatPickBuyer(test: Boolean, buyers: List<TeamMember>, onDismiss: () -> Unit, onPick: (TeamMember?) -> Unit) = AlertDialog(
+    onDismissRequest = onDismiss, title = { Text(if (buyers.isEmpty()) "No purchaser chosen" else "To which purchaser?") },
+    text = {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (buyers.isEmpty()) Text("The owner chooses the purchasers on the website: Settings › Material › Steps and people › Buy.")
+            if (test) Text("Test demand: the Buy card comes to you, not to the purchaser.")
+            buyers.forEach { b -> MatChoice(b.name, b.designation) { onPick(b) } }
+            if (test && buyers.isEmpty()) MatChoice("Send to me (test)", "") { onPick(null) }
+        }
+    },
+    confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+)
 
 /** Something is short: a ready message to the purchaser with the Timeline's own @ (Helping), never a new task (L12). */
 @Composable
