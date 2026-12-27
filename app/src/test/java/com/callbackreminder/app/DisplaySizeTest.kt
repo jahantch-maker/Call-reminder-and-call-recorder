@@ -240,6 +240,12 @@ class DisplaySizeTest(private val size: Int, private val phone: String) {
         assertTrue(MatFlow.blocked(mat("recv", ticks = all + ("L0" to "10") + ("grn" to "88")))!!.startsWith("30 "))
         assertTrue(MatFlow.blocked(mat("buy", ticks = mapOf("sent" to ""))) == null && MatFlow.blocked(mat("buy", city = "other", ticks = mapOf("sent" to ""))) != null)
         assertTrue(MatFlow.count(mat("bill", ticks = mapOf("B0" to "40"))) == (1 to 3))
+        // To purchaser shows the people ticked on the website, and nobody when none is.
+        val team = listOf("a", "b", "c").map { TeamMember(it, it, "", "", Team.MEMBER, "", emptyList(), "active", 0L, 0L) }
+        assertTrue(MatFlow.buyers(team).isEmpty())
+        MatFlow.flow.value = mapOf("who" to mapOf("buy" to listOf("b", "c")))
+        assertTrue(MatFlow.buyers(team).map { it.uid } == listOf("b", "c"))
+        MatFlow.flow.value = emptyMap()
     }
 
     @Test

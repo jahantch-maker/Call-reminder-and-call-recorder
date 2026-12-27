@@ -79,14 +79,18 @@
   const TIMES = [1, 2, 3, 4, 6, 8].map((n) => ["h" + n, n + (n === 1 ? " hour" : " hours")]).concat([1, 2, 3, 4, 5, 7].map((n) => ["d" + n, n + (n === 1 ? " day" : " days")]));
   const flow = () => D.storeFlow || {};
   const staff = () => D.members.filter((m) => m.status === "active").sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+  /** The people the store manager can send a purchase to: the ones ticked, else whoever holds (or covers) the designation. The phone's MatFlow.buyers does the same. */
+  const buyers = () => { const l = [].concat((flow().who || {}).buy || "Purchaser"), s = staff(), hit = (f) => { const r = s.filter(f); return r.length ? r : null; }; return hit((m) => l.includes(m.uid)) || hit((m) => l.includes(m.designation)) || s.filter((m) => (m.also || []).some((a) => l.includes(a))); };
   function steps() {
     const f = flow(), des = RB.desigList().map((d) => d.name);
     const who = (k, d) => {
-      const v = (f.who || {})[k] || d, list = [].concat(v), many = Array.isArray(v) && v.length > 1, cur = Array.isArray(v) ? (many ? "*" : "u:" + v[0]) : "d:" + v;
+      if (k === "buy") { const l = buyers(); return `<div class="mdby">${l.map((m) => `<span>${esc(m.name)}</span>`).join("") || '<span class="no1">Nobody chosen</span>'}<button class="btnt" data-flbuy>${l.length ? "✎ Change" : "＋ Choose people"}</button></div>`; }
+      const v = (f.who || {})[k] || d, list = [].concat(v), cur = Array.isArray(v) ? "u:" + v[0] : "d:" + v;
+      const none = !staff().some((m) => list.includes(m.uid) || list.includes(m.designation) || (m.also || []).some((a) => list.includes(a)));
       const o = (val, t) => `<option value="${esc(val)}" ${cur === val ? "selected" : ""}>${esc(t)}</option>`;
-      return `<select data-flwho="${k}" aria-label="Who gets it">${many ? o("*", "He picks: " + list.map((u) => RB.first((RB.member(u) || {}).name)).join(", ")) : ""}<optgroup label="Designation">${Array.from(new Set(des.concat(Array.isArray(v) ? [] : v))).sort().map((n) => o("d:" + n, n + (staff().some((m) => m.designation === n || (m.also || []).includes(n)) ? "" : " (nobody)"))).join("")}</optgroup><optgroup label="One person">${staff().map((m) => o("u:" + m.uid, m.name)).join("")}</optgroup>${k === "buy" ? '<option value="+">Several people, he picks…</option>' : ""}</select>`;
+      return `<select data-flwho="${k}" aria-label="Who gets it" class="${none ? "no1" : ""}">${none && Array.isArray(v) ? o("u:" + v[0], "Nobody chosen") : ""}<optgroup label="Designation">${Array.from(new Set(des.concat(Array.isArray(v) ? [] : v))).sort().map((n) => o("d:" + n, n + (staff().some((m) => m.designation === n || (m.also || []).includes(n)) ? "" : " (nobody)"))).join("")}</optgroup><optgroup label="One person">${staff().map((m) => o("u:" + m.uid, m.name)).join("")}</optgroup></select>`;
     };
-    return `<div class="card st-card"><div class="pr2 sp6 h"><span></span><span>Task</span><span>Who gets it${RB.stInfo("The person whose phone gets this step. A designation: whoever holds it (or covers it) gets the step, so it follows the seat when somebody changes. One person: always him. If nobody holds it, the step comes to the owner with a warning.")}</span><span>Time${RB.stInfo("How long he has. Hours and days count only in his own duty hours; off days and holidays are skipped. Example: 3 hours, given at 8 PM when duty ends at 9 PM, is due at 1 PM the next day.")}</span><span>He must fill in${RB.stInfo("On: he can't press Done before it is filled in. Each one has its own ⓘ.")}</span></div>
+    return `<div class="card st-card"><div class="pr2 sp6 h"><span></span><span>Task</span><span>Who gets it${RB.stInfo("The person whose phone gets this step. A designation: whoever holds it (or covers it) gets the step, so it follows the seat when somebody changes. One person: always him. If nobody holds it, the box is red and the step comes to the owner with a warning. Buy: choose one or more people; the store manager taps “To purchaser” on his phone, sees only these people and picks one. Example: Bilal and Hamza.")}</span><span>Time${RB.stInfo("How long he has. Hours and days count only in his own duty hours; off days and holidays are skipped. Example: 3 hours, given at 8 PM when duty ends at 9 PM, is due at 1 PM the next day.")}</span><span>He must fill in${RB.stInfo("On: he can't press Done before it is filled in. Each one has its own ⓘ.")}</span></div>
       ${STEPS.map(([k, t, d, w, tm, ex], i) => `<div class="pr2 sp6"><span class="no">${i + 1}</span><div><b>${t}</b><small>${d}</small></div>${w ? who(k, w) : "<b>The contractor</b>"}<select data-fltime="${k}" aria-label="Time for ${t}">${TIMES.map(([v, l]) => `<option value="${v}" ${((f.time || {})[k] || tm) === v ? "selected" : ""}>${l}</option>`).join("")}</select><div class="ex">${ex.map(([id, l, on, inf]) => { const v = f[id] === undefined ? on : f[id]; return `<div><button class="sw ${v ? "on" : ""}" role="switch" aria-checked="${!!v}" aria-label="${l}" data-flsw="${id}"></button>${l}${RB.stInfo(inf)}</div>`; }).join("") || `<span class="sub">${k === "bilty" ? "Bilty amount, always" : "Nothing extra"}</span>`}</div></div>`).join("")}
       ${RB.stField("Extra line on the WhatsApp order", "This line is added at the end of every order the phone types for a vendor on WhatsApp. Leave it empty for none. Example: Please send the bill with the goods.", `<input id="flwa" class="md-wide" maxlength="160" value="${esc(f.waText || "")}" placeholder="None" aria-label="Extra line on the WhatsApp order">`)}</div>`;
   }
@@ -200,15 +204,12 @@
     if (one("#conadd")) RB.contractorsBind(root);
     all("[data-flwho]", (e) => (e.onchange = () => {
       const k = e.dataset.flwho, v = e.value, name = STEPS.find((s) => s[0] === k)[1], put = (w, t) => { saveFlow({ who: Object.assign({}, flow().who || {}, { [k]: w }) }, name + " goes to " + t); RB.render(); };
-      if (v === "*") return;
-      if (v !== "+") return put(v[0] === "u" ? [v.slice(2)] : v.slice(2), v[0] === "u" ? (RB.member(v.slice(2)) || {}).name : v.slice(2));
-      const cur = [].concat((flow().who || {})[k] || []);
-      RB.render();   // the drop-down goes back to what is saved until Save is pressed
-      RB.form("Who can buy?", [{ k: "u", label: "PEOPLE", type: "chips", options: staff().map((m) => m.name), value: staff().filter((m) => cur.includes(m.uid)).map((m) => m.name), hint: "Tick two or more. The store manager picks one of them on his card." }], "Save", async (r) => {
-        const l = staff().filter((m) => r.u.includes(m.name)).map((m) => m.uid); if (!l.length) return "Tick at least one person.";
-        put(l, r.u.join(", "));
-      });
+      put(v[0] === "u" ? [v.slice(2)] : v.slice(2), v[0] === "u" ? (RB.member(v.slice(2)) || {}).name : v.slice(2));
     }));
+    if (one("[data-flbuy]")) one("[data-flbuy]").onclick = () => RB.form("Who can buy?", [{ k: "u", label: "PEOPLE", type: "chips", options: staff().map((m) => m.name), value: buyers().map((m) => m.name), hint: "Tick one or more. When the store manager taps “To purchaser”, he sees only these people and picks one." }], "Save", async (r) => {
+      const l = staff().filter((m) => r.u.includes(m.name)).map((m) => m.uid); if (!l.length) return "Tick at least one person.";
+      saveFlow({ who: Object.assign({}, flow().who || {}, { buy: l }) }, "Buy goes to " + r.u.join(", ")); RB.render();
+    });
     all("[data-fltime]", (e) => (e.onchange = () => { const k = e.dataset.fltime; saveFlow({ time: Object.assign({}, flow().time || {}, { [k]: e.value }) }, STEPS.find((s) => s[0] === k)[1] + " time " + e.selectedOptions[0].textContent); }));
     all("[data-flsw]", (b) => (b.onclick = () => { const v = !b.classList.contains("on"); b.classList.toggle("on", v); b.setAttribute("aria-checked", v); saveFlow({ [b.dataset.flsw]: v }, b.getAttribute("aria-label") + (v ? " on" : " off")); }));
     if (one("#flwa")) one("#flwa").onchange = (e) => saveFlow({ waText: e.target.value.trim() }, "extra line on the WhatsApp order");

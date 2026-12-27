@@ -29,6 +29,11 @@ object ChangeLog {
 
     val entries = listOf(
         Entry(
+            "0.81.1", "27 Dec",
+            new = listOf("Material: To purchaser now always shows the purchasers chosen on the website, and you tap the one who should buy"),
+            fixed = listOf("Material: when no purchaser is chosen, the app says so and does not send the card"),
+        ),
+        Entry(
             "0.81.0", "27 Dec",
             new = listOf(
                 "Material demands now go from person to person by themselves: check and order, buy, bilty, payment, goods received, verify and hand over",

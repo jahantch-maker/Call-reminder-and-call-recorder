@@ -244,11 +244,9 @@ object MatFlow {
     )
 
     /** Purchasers the website names for "Buy": one goes straight, several = he picks. */
-    fun buyers(t: TeamTask): List<TeamMember> {
-        if (t.test) return emptyList()
+    fun buyers(all: List<TeamMember> = TeamRepo.members.value.filter { it.active }): List<TeamMember> {
         val who = (flow.value["who"] as? Map<*, *>)?.get("buy") ?: "Purchaser"
         val list = (who as? List<*>)?.map(::str) ?: listOf(str(who))
-        val all = TeamRepo.members.value.filter { it.active }
         return all.filter { it.uid in list }.ifEmpty { all.filter { it.designation in list } }.ifEmpty { all.filter { m -> m.also.any { it in list } } }
     }
 
