@@ -162,7 +162,7 @@ module.exports = ({ db, dueOf, FALLBACK }) => {
   const matDemand = onDocumentWritten({ document: "teams/{team}/demands/{no}", region: "asia-south1", retry: true }, async (event) => {
     const teamRef = db.doc(`teams/${event.params.team}`), no = event.params.no;
     const a = event.data.after.exists ? event.data.after.data() : null, b = event.data.before.exists ? event.data.before.data() : null;
-    if (!a) {   // Deleted (a test demand): its tasks with their Timelines and its photos go too.
+    if (!a) {   // Deleted by the owner (any demand): its tasks with their Timelines and its photos go too.
       const old = await teamRef.collection("tasks").where("demand", "==", no).get();
       for (const d of old.docs) await db.recursiveDelete(d.ref);
       return db.recursiveDelete(event.data.before.ref.collection("photos"));

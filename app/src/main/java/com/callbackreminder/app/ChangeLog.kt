@@ -29,6 +29,15 @@ object ChangeLog {
 
     val entries = listOf(
         Entry(
+            "0.82.1", "27 Dec",
+            new = listOf(
+                "The owner can delete any material demand on the website, not only a test one",
+            ),
+            fixed = listOf(
+                "When a demand is deleted, all its material cards leave every phone, also the ones already done",
+            ),
+        ),
+        Entry(
             "0.82.0", "27 Dec",
             new = listOf(
                 "New demand: an Urgent switch, for when work is waiting for the material. Every step of that demand shows Urgent",
